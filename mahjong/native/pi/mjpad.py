@@ -47,18 +47,26 @@ def decode(word):
     return d
 
 
+VGUARD_WIN = 0.25   # 横を押してから この秒数の間に 出た 上下は うたがう
+VGUARD_MS = 0.08    # うたがう間は、この秒数 つづかないと 上下として 受けつけない
 HOLD = float(os.environ.get('MJPAD_HOLD', '100')) / 1000.0   # 押したのを 最低 この秒数(100ms)は 押したままに する(無線の受信機は、押しても 20〜100ms しか 値が出ないことがある)
 
 
 class Holder:
     """一瞬だけ読めた押しを、ゲームが 受けとれる長さ(HOLD)まで のばす。 のばすのは 押した瞬間(立ち上がり)の 1回だけ: 指を はなしたあとに 次の押しが 来ても、はなした すきまは そのまま 残る(連打が 押しっぱなしに ならない)。 反対の方向(左↔右、上↔下)が 押されたら、すぐに そちらへ ゆずる"""
-    def __init__(self, hold=HOLD): self.hold = hold; self.until = {}; self.on = {}; self.rel = {}
+    def __init__(self, hold=HOLD): self.hold = hold; self.until = {}; self.on = {}; self.rel = {}; self.hlast = 0.0; self.raw = {}; self.vs = {}
     def apply(self, b, now):
         if self.hold <= 0:   # 有線: のばさない。 これまでと まったく同じ動き(実機で 確認ずみ)
             eff = dict(b)
             for a, c in (('left', 'right'), ('up', 'down')):
                 if b[a] and b[c]: eff[c] = False   # 同時に読めたら 左・上を 優先(読みまちがい)
             return eff
+        b = dict(b)
+        if b['left'] or b['right']: self.hlast = now
+        for k in ('up', 'down'):   # 横を連打しているとき、一瞬だけ 上・下が 混ざることがある(カーソルが 左はしに とんでしまう)。 横を押した直後(0.25秒)に出た 上下は、80ms 以上つづいたときだけ 本物と みなす
+            if b[k] and not self.raw.get(k): self.vs[k] = now
+            self.raw[k] = b[k]
+            if b[k] and now - self.hlast < VGUARD_WIN and now - self.vs.get(k, 0) < VGUARD_MS: b[k] = False
         for k, v in b.items():
             if k not in ('left', 'right', 'up', 'down'):   # 決定(A)・戻る(B)・スタート・セレクト: 押しが とぎれても すぐ 押しなおしたら ひとつづきの 1回 として あつかう(受信機が 1回の押しを 「押す・はなれる・押す」と 読んでも、2回 押した事にならない)
                 if v: self.until[k] = now + self.hold
