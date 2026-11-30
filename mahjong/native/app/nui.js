@@ -739,7 +739,7 @@
     { k: 'rules', label: '麻雀のルール設定' }, { k: 'teacher', label: '麻雀先生' }, { k: 'help', label: '遊び方' },
     { k: 'speed', label: '対戦相手の速さ', gap: true }, { k: 'cpulv', label: '対戦相手の強さ' },
     { k: 'vol', label: '音量ボリューム', gap: true }, { k: 'buzz', label: '本体ブザーの音量' }, { k: 'swap', label: '決定ボタンの入れ替え' },
-    { k: 'credits', label: '開発者', gap: true }, { k: 'reset', label: 'リセット(はじめから)' }, { k: 'dbg', label: 'デバッグ(あとで消す)' }, // ← 一時的に復活(昇段の1点前・4局から などの確認用)。 確認がおわったら この項目を消す
+    { k: 'credits', label: '開発者', gap: true }, { k: 'logs', label: '記録(調べるとき用)' }, { k: 'reset', label: 'リセット(はじめから)' }, { k: 'dbg', label: 'デバッグ(あとで消す)' }, // ← 一時的に復活(昇段の1点前・4局から などの確認用)。 確認がおわったら この項目を消す
    
     { k: 'back', label: 'もどる', gap: true, back: true },
   ];
@@ -810,6 +810,7 @@
       else if (s.k === 'swap') R(swapOn() ? '入れ替え' : 'ふつう');
       else if (s.k === 'buzz') R(BZ_JP[buzzLv()]);
       else if (s.k === 'rules' || s.k === 'credits' || s.k === 'help' || s.k === 'vol') R('▶');
+      else if (s.k === 'logs') R(diagOn() ? 'オン  ▶' : '▶');
       y += PT;
     });
     if (S.volP) { // 音量ボリューム: 中央の窓に BGM・効果音・声
@@ -823,6 +824,54 @@
       text('◀ ▶ で 大きさを変える　B か A: もどる', SW / 2, y0 + h - 38, 18, [210, 225, 212], 1);
     }
   }
+  /* ---------- 記録(調べるとき用): 設定 → 記録。 「記録を取る」オン/オフ・「記録を見る」・「記録を消す」。 ふだんは オフ(余計な処理・書き込みをしない) ---------- */
+  const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった' };
+  const LOG_PER = 17;
+  const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
+  function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
+    let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
+    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) out.push({ t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/\s+/g, ' ')).slice(0, 18) }); });
+    return out.reverse();
+  }
+  function drawLogs() {
+    gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 150);
+    text('記録(調べるとき用)', SW / 2, 10, 28, YEL, 1);
+    const X0 = 166, X1 = 666, rows = [['記録を取る', diagOn() ? 'オン' : 'オフ'], ['記録を見る', '▶'], ['記録を消す', '']];
+    rows.forEach((r, i) => { const y = 62 + i * 52, sel = (S.logIdx || 0) === i; panel(X0, y, X1 - X0, 44, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(r[0], X0 + 18, y + 8, 24, BLACK);
+      if (i === 0) { const on = diagOn(); rrect(X1 - 118, y + 6, 100, 32, 16, on ? [200, 50, 40] : [120, 125, 120]); text(r[1], X1 - 68, y + 9, 22, WHITE, 1); } else if (r[1]) text(r[1], X1 - 18, y + 8, 24, BLACK, 2); });
+    const sel = (S.logIdx || 0) === 3, bw = 200, bx = (SW - bw) / 2, by = 236; rrect(bx - (sel ? 3 : 0), by + 2 - (sel ? 3 : 0), bw + (sel ? 6 : 0), 36 + (sel ? 6 : 0), 18, sel ? YEL : [210, 225, 212]); rrect(bx + 2, by + 4, bw - 4, 32, 16, sel ? [60, 130, 100] : [40, 90, 70]); text('◀ もどる', SW / 2, by + 8, 22, [235, 245, 235], 1);
+    ['ふだんは「オフ」です。 音が途切れる・止まるなど', '調べたいときだけ「オン」にして、遊んでください。', '「記録を見る」で、起きたことの一覧が 見られます。'].forEach((l, i) => text(l, SW / 2, 304 + i * 28, 20, [205, 224, 212], 1));
+    if (S.logMsg && __now() < S.logMsg.until) { rrect(206, 410, 420, 38, 12, [44, 138, 77]); text(S.logMsg.t, SW / 2, 416, 22, WHITE, 1); dirty(); }
+  }
+  function logsKey(k) {
+    const i = S.logIdx || 0;
+    if (k === 'up' || k === 'down') { S.logIdx = wrap(i + (k === 'up' ? -1 : 1), 4); return; }
+    if (k === 'back') { S.mode = 'settings'; return; }
+    if (k === 'left' || k === 'right' || k === 'ok') {
+      if (i === 0) { const on = !diagOn(); try { __diag(on); } catch (e) { /* ignore */ } S.logMsg = { t: on ? '記録を はじめました' : '記録を とめました', until: __now() + 1600 }; }
+      else if (i === 1 && k !== 'left') { S.logRaw = null; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; }
+      else if (i === 2 && k === 'ok') { try { __logclear(); } catch (e) { /* ignore */ } S.logMsg = { t: '記録を 消しました', until: __now() + 1600 }; }
+      else if (i === 3 && k === 'ok') S.mode = 'settings';
+    }
+  }
+  function drawLogView() {
+    gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 175);
+    const L = S.logL || [], pages = Math.max(1, Math.ceil(L.length / LOG_PER)), pg = Math.min(S.logPg || 0, pages - 1);
+    text('記録を見る', SW / 2, 4, 26, YEL, 1); text('新しい順   ' + (pg + 1) + ' / ' + pages + ' ページ    ' + L.length + '件' + (diagOn() ? '    (記録中)' : '    (記録は とめています)'), SW / 2, 34, 16, [210, 225, 212], 1);
+    if (!L.length) text('記録は ありません', SW / 2, 200, 26, WHITE, 1);
+    else { text('電源を入れてから', 24, 54, 13, [170, 200, 180]); text('できごと', 190, 54, 13, [170, 200, 180]); text('長さ', 548, 54, 13, [170, 200, 180], 2); text('くわしく', 566, 54, 13, [170, 200, 180]); }
+    L.slice(pg * LOG_PER, pg * LOG_PER + LOG_PER).forEach((r, i) => { const y = 70 + i * 21; if (i % 2 === 0) fill(14, y - 1, SW - 28, 21, [255, 255, 255], 18);
+      text(r.t, 24, y, 16, [255, 236, 170]); text(r.k, 190, y, 16, WHITE); if (r.ms) text(r.ms + 'ms', 548, y, 16, r.ms >= 1000 ? [255, 160, 140] : [255, 214, 150], 2); text(r.d, 566, y + 1, 13, [200, 215, 205]); });
+    text('▲ 新しいほう   ▼ 古いほう      戻る: もどる', SW / 2, 438, 17, [210, 225, 212], 1);
+  }
+  function logviewKey(k) {
+    const pages = Math.max(1, Math.ceil((S.logL || []).length / LOG_PER));
+    if (k === 'up' || k === 'left') S.logPg = Math.max(0, (S.logPg || 0) - 1); else if (k === 'down' || k === 'right') S.logPg = Math.min(pages - 1, (S.logPg || 0) + 1);
+    else if (k === 'back' || k === 'ok') S.mode = 'logs';
+  }
+  window.__logView = (txt) => { S.logRaw = txt; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; dirty(); return true; }; // 試験用: 記録の文字を わたして 見る画面を出す
+  window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
   /* DEBUG-BEGIN(デバッグ用の画面: 設定の「デバッグ」。 あとで、このブロックと、設定の項目 dbg と、rank.js の debugSetPt を消す) */
   const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', 'もどる'];
   function drawDbg() {
@@ -2715,6 +2764,8 @@
       else if (k === 'ok' && i < RULE_ROWS.length && any) S.ruleDlg = { type: 'confirm', idx: 0 }; // 値を変えたあと、どの行でも A で「この変更で よろしいですか?」
       dirty(); return;
     }
+    if (S.mode === 'logs') { logsKey(k); dirty(); return; }
+    if (S.mode === 'logview') { logviewKey(k); dirty(); return; }
     if (S.mode === 'dbg') { dbgKey(k); dirty(); return; } // DEBUG
     if (S.mode === 'settings') {
       const it = SETS[S.setIdx];
@@ -2743,6 +2794,7 @@
         else if (it.k === 'credits' && k !== 'left') { S.mode = 'credits'; }
         else if (it.k === 'help' && k !== 'left') startHow();
         else if (it.k === 'reset' && k === 'ok') S.resetQ = { idx: 1 };
+        else if (it.k === 'logs' && k !== 'left') { S.mode = 'logs'; S.logIdx = 0; }
         else if (it.k === 'dbg' && k !== 'left') { S.mode = 'dbg'; S.dbgIdx = 0; } // DEBUG
         else if (it.k === 'back' && k === 'ok') S.mode = 'menu';
       }
@@ -3144,11 +3196,11 @@
     if (S.mode === 'diag') { gfx.view(0, 0); S.vx = 0; S.vy = 0; drawDiag(); drawBack(22); return true; }
     if (S.mode === 'howto') { gfx.view(0, 0); S.vx = 0; S.vy = 0; drawHow(); drawBack(24); return true; }
     if (S.mode === 'credits') { gfx.view(0, 0); S.vx = 0; S.vy = 0; drawCredits(); return true; }
-    const full = S.mode === 'title' || S.mode === 'menu' || S.mode === 'dbg' || S.mode === 'settings' || S.mode === 'rules' || S.mode === 'promo';
+    const full = S.mode === 'title' || S.mode === 'menu' || S.mode === 'dbg' || S.mode === 'logs' || S.mode === 'logview' || S.mode === 'settings' || S.mode === 'rules' || S.mode === 'promo';
     const inGame = !full && S.mode !== 'slots' && S.game && !S.result && !S.end && !S.rankP;
     if (full || inGame || S.result || S.rankP) { S.vx = 0; S.vy = 0; } else { S.vx = 56; S.vy = 20; }
     gfx.view(S.vx, S.vy);
-    if (S.mode === 'title') drawTitle(); else if (S.mode === 'menu') drawHome(); else if (S.mode === 'dbg') drawDbg(); else if (S.mode === 'settings') drawSettings(); else if (S.mode === 'promo') drawPromo(); else if (S.mode === 'rules') drawRules(); else if (S.mode === 'slots') { gfx.clear(32, 74, 60); drawSlots(); drawBack(80); }
+    if (S.mode === 'title') drawTitle(); else if (S.mode === 'menu') drawHome(); else if (S.mode === 'dbg') drawDbg(); else if (S.mode === 'logs') drawLogs(); else if (S.mode === 'logview') drawLogView(); else if (S.mode === 'settings') drawSettings(); else if (S.mode === 'promo') drawPromo(); else if (S.mode === 'rules') drawRules(); else if (S.mode === 'slots') { gfx.clear(32, 74, 60); drawSlots(); drawBack(80); }
     else if (S.game && S.cutin && S.ciSnap === S.cutin && typeof gfx.grab === 'function') { gfx.clear(32, 74, 60); gfx.layer(27); } // カットインの間は、卓の絵を 1枚にして貼るだけ(毎コマ 卓ぜんぶを描かない)
     else if (S.game) { gfx.clear(32, 74, 60); drawTable(S.game); drawUra(); if (inGame) { fill(720, 0, 112, 468, [28, 32, 34]); gfx.view(0, 20); drawSide(S.game); if (S.coach) drawCoach(); gfx.view(0, 0); } }
     if (S.rankP) drawRankP();
@@ -3222,7 +3274,7 @@
     if (m === 'boot') { scene = 'BOOT'; pose = 'hello'; } else if (m === 'title') { scene = 'TITLE'; pose = 'hello'; } else if (m === 'menu') { scene = 'HOME'; pose = 'home'; }
     else if (m === 'quiz' || m === 'learn' || m === 'study' || m === 'dict' || m === 'howto' || m === 'diag') { scene = m === 'quiz' ? 'QUIZ' : 'STUDY'; pose = 'teach'; }
     else if (m === 'video') { scene = 'VIDEO'; pose = 'watch'; } else if (m === 'stats') { scene = 'STATS'; pose = 'think'; }
-    else if (m === 'settings' || m === 'dbg' || m === 'rules' || m === 'promo' || m === 'slots' || m === 'credits') { scene = 'SETUP'; pose = 'think'; }
+    else if (m === 'settings' || m === 'dbg' || m === 'logs' || m === 'logview' || m === 'rules' || m === 'promo' || m === 'slots' || m === 'credits') { scene = 'SETUP'; pose = 'think'; }
     if (m === 'quiz' && S.quiz) { const q = S.quiz; try { if (q.phase === 'lvup') { pose = 'celebrate'; msg = 'LVUP'; } else if (q.phase === 'res' && q.res) { if (q.res.r === 'ok') { pose = 'celebrate'; msg = 'QOK'; } else if (q.res.r === 'near') { pose = 'think2'; msg = 'QNEAR'; } else { pose = 'sad'; msg = 'QNG'; } } else if (q.phase === 'end') { pose = (q.total ? q.ok / q.total : 0) >= 0.6 ? 'celebrate' : 'calm'; msg = pose === 'celebrate' ? 'WIN' : ''; } } catch (e) { /* ignore */ } } // クイズ: 正解で喜ぶ / おしい / ちがう で表情
     if (g && (m === 'game' || S.result || S.end || S.rankP)) {
       scene = 'GAME'; pose = 'watch';
