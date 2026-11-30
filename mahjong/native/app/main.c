@@ -40,6 +40,7 @@ static double nowms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
 
 static void bgm_log(const char *what, double ms, const char *path); /* あとで定義(mjdata/stall.log に書く) */
 static double nowms(void);
+static int g_diag = 0; /* 調査用の記録(音の途切れ・メモリの待ち・曲を開く時間など)を取るか。 ふだんは 0(取らない)。 ~/mjdata/diag というファイルを作ると 1(次の起動から)。 MJ_LOG でも 1 */
 /* ---- 画像・文字のキャッシュ ---- */
 typedef struct { char key[200]; unsigned hs; SDL_Texture *tex; int w, h; } Ent;
 static unsigned hashs(const char *s){ unsigned h = 2166136261u; while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; } return h; }
@@ -271,7 +272,7 @@ static void psi_log(void){ /* 1秒ごとに: メモリ・SDカードの待ちが
   static double pm = -1, pi = -1; double m = psi_total("/proc/pressure/memory"), i = psi_total("/proc/pressure/io");
   if ((pm >= 0 && m - pm >= 200) || (pi >= 0 && i - pi >= 300)) { char nm[100]; snprintf(nm, sizeof nm, "メモリの待ち %.0fms / SDカードの待ち %.0fms (1秒のうち)", pm >= 0 && m >= 0 ? m - pm : 0, pi >= 0 && i >= 0 ? i - pi : 0); bgm_log("psi-stall", pm >= 0 && m >= 0 ? m - pm : 0, nm); }
   pm = m; pi = i; }
-static void audio_gap_log(void){ psi_log(); if (au_gap_max > 150) { double g = au_gap_max; au_gap_max = 0; bgm_log("audio-gap", g, "音を出す側が、こんなに呼ばれなかった(途切れ)"); } else au_gap_max = 0; } /* 1秒ごとに見て、長い間隔があれば記録 */
+static void audio_gap_log(void){ if (g_diag) psi_log(); if (au_gap_max > 150) { double g = au_gap_max; au_gap_max = 0; bgm_log("audio-gap", g, "音を出す側が、こんなに呼ばれなかった(途切れ)"); } else au_gap_max = 0; } /* 1秒ごとに見て、長い間隔があれば記録 */
 static void audio_watch(void){ /* 音が止まったとき(出口が壊れたとき)に、自分で開きなおす。 2秒、音を出す側が 動かなかったら。 ふだんは 使わない(MJ_AUDIOWATCH=1 で有効): ゲーム本体が数秒止まった直後にも、まちがって開きなおして、さらに止まることがあった */
   static int on = -1; if (on < 0) on = getenv("MJ_AUDIOWATCH") != NULL; if (!on) return;
   if (!audio_ok) return; double now = nowms(); { static int tst = 0; if (!tst && getenv("MJ_TEST_STALL") && now > 5000) { tst = 1; au_test_dead = 1; fprintf(stderr, "audio: (試験)音の出口が止まったことにします\n"); } } /* 試験用: MJ_TEST_STALL=1 で、5秒後に わざと止める */ if (!au_seen_t) { au_seen_t = now; au_seen = au_beat; return; }
@@ -487,7 +488,8 @@ static void stall_log(const char *kind, double ms){
 }
 static void bgm_log(const char *what, double ms, const char *path){ /* 記録: 専用機では、あとで不具合を調べられるよう「大事な出来事」だけを mjdata/events.log に(1日に数行。 64KBを こえたら 古い方を .old に)。 開発のとき MJ_LOG=1 なら、ぜんぶ stall.log に */
   int dev = getenv("MJ_LOG") != NULL;
-  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall") || !strcmp(what, "boot-stuck");
+  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "boot-stuck"); /* 故障の記録だけ(ふだんも取る・まれ) */
+  if (!key && g_diag && (!strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall"))) key = 1; /* 調査用は ~/mjdata/diag があるときだけ */
   if (!dev && !key) return;
   char p[1500]; snprintf(p, sizeof p, "%s/%s", datadir, dev ? "stall.log" : "events.log");
   if (!dev) { struct stat sb; if (stat(p, &sb) == 0 && sb.st_size > 65536) { char q[1520]; snprintf(q, sizeof q, "%s.old", p); rename(p, q); } }
@@ -536,7 +538,7 @@ int main(int argc, char **argv){
   SDL_RenderSetLogicalSize(ren, W, H); SDL_ShowCursor(SDL_DISABLE);
   SDL_RendererInfo ri; SDL_GetRendererInfo(ren, &ri); printf("renderer: %s\n", ri.name);
   for (int i = 0; i < SDL_NumJoysticks(); i++) { SDL_JoystickOpen(i); }
-  initdata(); crash_dir = datadir; bgm_log("start", 0, ""); /* 記録(MJ_LOG=1 のとき)に 起動の印を 入れる(log_summary.sh が いちばん あたらしい起動から あとだけ 見せるため) */ signal(SIGSEGV, crash_h); signal(SIGABRT, crash_h); signal(SIGBUS, crash_h); signal(SIGILL, crash_h); signal(SIGFPE, crash_h); preload();
+  initdata(); crash_dir = datadir; { char dfp[1500]; snprintf(dfp, sizeof dfp, "%s/diag", datadir); g_diag = (access(dfp, F_OK) == 0) || getenv("MJ_LOG") != NULL; } bgm_log("start", 0, ""); /* 記録(MJ_LOG=1 のとき)に 起動の印を 入れる(log_summary.sh が いちばん あたらしい起動から あとだけ 見せるため) */ signal(SIGSEGV, crash_h); signal(SIGABRT, crash_h); signal(SIGBUS, crash_h); signal(SIGILL, crash_h); signal(SIGFPE, crash_h); preload();
   rt = JS_NewRuntime(); JS_SetMemoryLimit(rt, 192 * 1024 * 1024); JS_SetMaxStackSize(rt, 2 * 1024 * 1024); JS_SetHostPromiseRejectionTracker(rt, rejected, NULL);
   ctx = JS_NewContext(rt); JSValue g = JS_GetGlobalObject(ctx);
   JSValue gfx = JS_NewObject(ctx);
