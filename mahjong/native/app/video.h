@@ -323,7 +323,7 @@ static int bgms_thread(void *u) {
   double st0 = nowms(); int armed = 0;
   AVPacket *pk = av_packet_alloc(); AVFrame *fr = av_frame_alloc();
   while (!B.stop) {
-    if (!armed) { SDL_LockMutex(B.mu); int nn = B.n; SDL_UnlockMutex(B.mu); if (nn >= B.rate / 3 || nowms() - st0 > 300) { armed = 1; B.on = 1; Mix_HookMusic(bgms_hook, NULL); { double ta = nowms() - ts0; if (ta >= 800) bgm_log("bgm-armed", ta, B.path); } } } /* 最初の1秒ぶんがたまったら、鳴らしはじめる */
+    if (!armed) { SDL_LockMutex(B.mu); int nn = B.n; SDL_UnlockMutex(B.mu); if (nn >= B.rate || nowms() - st0 > 800) { /* 鳴らしはじめは 1秒ぶん溜まってから(0.3秒だと、曲の頭で 配牌など 画面が 忙しいとき 溜まる前に 空になった) */ armed = 1; B.on = 1; Mix_HookMusic(bgms_hook, NULL); { double ta = nowms() - ts0; if (ta >= 800) bgm_log("bgm-armed", ta, B.path); } } } /* 最初の1秒ぶんがたまったら、鳴らしはじめる */
     SDL_LockMutex(B.mu); int space = B.cap - B.n; SDL_UnlockMutex(B.mu);
     if (space < 16384) { SDL_Delay(20); continue; } /* いっぱいに近いあいだは、待つ */
     int r = av_read_frame(B.fc, pk);
@@ -354,7 +354,7 @@ static int bgms_open(const char *path, int loop) { /* すぐに返る(曲を開�
   bgms_close(); if (!audio_ok || vid_active()) return 0;
   snprintf(B.path, sizeof B.path, "%s", path);
   { Uint16 fm; int nc; Mix_QuerySpec(&B.rate, &fm, &nc); if (B.rate <= 0) B.rate = 44100; }
-  B.loop = loop; B.cap = B.rate * 6; B.buf = malloc((size_t)B.cap * 4); B.mu = SDL_CreateMutex(); if (!B.buf || !B.mu) { bgms_close(); return 0; }
+  B.loop = loop; B.cap = B.rate * 12; /* 先読みの溜め場所: 12秒ぶん(約2MB)。 6秒だと、音を作る処理が 長く動けなかったとき 空になった */ B.buf = malloc((size_t)B.cap * 4); B.mu = SDL_CreateMutex(); if (!B.buf || !B.mu) { bgms_close(); return 0; }
   Mix_HaltMusic(); B.stop = 0; B.failed = 0; B.th = SDL_CreateThread(bgms_thread, "bgm", NULL); if (!B.th) { bgms_close(); return 0; }
   return 1;
 }
