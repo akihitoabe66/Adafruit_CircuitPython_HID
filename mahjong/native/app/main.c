@@ -265,7 +265,13 @@ static void mem_watch(void){
     char big[200] = ""; for (int k = 0; k < 3; k++) if (top[k] >= 0) { char one[80]; const char *kn = imgs[top[k]].key; size_t kl = strlen(kn); snprintf(one, sizeof one, " %s=%.1f", kl > 26 ? kn + kl - 26 : kn, (double)imgs[top[k]].w * imgs[top[k]].h * 4 / 1048576); strncat(big, one, sizeof big - strlen(big) - 1); }
     char nm[460]; snprintf(nm, sizeof nm, "rss=%.0f avail=%.0f min=%.0f swap=%.0f | 音=%.0f 絵=%.0f(%d枚) 文字=%.0f 層=%.0f 字体=%d | 大きい絵:%s", mem_rss, mem_avail, mem_minav, mem_swap, ck / 1048576, ik / 1048576, nimg, tk / 1048576, lk / 1048576, nfonts, big); bgm_log("memstat", mem_rss, nm); } }
 static JSValue j_mem(JSContext *c, JSValueConst t, int n, JSValueConst *a){ mem_read(); JSValue arr = JS_NewArray(c); JS_SetPropertyUint32(c, arr, 0, JS_NewFloat64(c, mem_rss)); JS_SetPropertyUint32(c, arr, 1, JS_NewFloat64(c, mem_avail)); JS_SetPropertyUint32(c, arr, 2, JS_NewFloat64(c, mem_minav > 1e8 ? mem_avail : mem_minav)); JS_SetPropertyUint32(c, arr, 3, JS_NewFloat64(c, mem_swap)); return arr; } /* [ゲームのメモリMB, 空きMB, これまでの最小の空きMB, スワップMB] */
-static void audio_gap_log(void){ if (au_gap_max > 150) { double g = au_gap_max; au_gap_max = 0; bgm_log("audio-gap", g, "音を出す側が、こんなに呼ばれなかった(途切れ)"); } else au_gap_max = 0; } /* 1秒ごとに見て、長い間隔があれば記録 */
+static double psi_total(const char *path){ /* /proc/pressure の "some" の合計(ms): メモリ・SDカードの待ちで、動けなかった時間。 取れなければ -1 */
+  FILE *f = fopen(path, "r"); if (!f) return -1; char l[200]; double r = -1; while (fgets(l, sizeof l, f)) if (!strncmp(l, "some", 4)) { char *t = strstr(l, "total="); if (t) r = atof(t + 6) / 1000.0; } fclose(f); return r; }
+static void psi_log(void){ /* 1秒ごとに: メモリ・SDカードの待ちが 1秒のうち 200ms をこえたら、記録(音が止まる原因の調査用) */
+  static double pm = -1, pi = -1; double m = psi_total("/proc/pressure/memory"), i = psi_total("/proc/pressure/io");
+  if ((pm >= 0 && m - pm >= 200) || (pi >= 0 && i - pi >= 300)) { char nm[100]; snprintf(nm, sizeof nm, "メモリの待ち %.0fms / SDカードの待ち %.0fms (1秒のうち)", pm >= 0 && m >= 0 ? m - pm : 0, pi >= 0 && i >= 0 ? i - pi : 0); bgm_log("psi-stall", pm >= 0 && m >= 0 ? m - pm : 0, nm); }
+  pm = m; pi = i; }
+static void audio_gap_log(void){ psi_log(); if (au_gap_max > 150) { double g = au_gap_max; au_gap_max = 0; bgm_log("audio-gap", g, "音を出す側が、こんなに呼ばれなかった(途切れ)"); } else au_gap_max = 0; } /* 1秒ごとに見て、長い間隔があれば記録 */
 static void audio_watch(void){ /* 音が止まったとき(出口が壊れたとき)に、自分で開きなおす。 2秒、音を出す側が 動かなかったら。 ふだんは 使わない(MJ_AUDIOWATCH=1 で有効): ゲーム本体が数秒止まった直後にも、まちがって開きなおして、さらに止まることがあった */
   static int on = -1; if (on < 0) on = getenv("MJ_AUDIOWATCH") != NULL; if (!on) return;
   if (!audio_ok) return; double now = nowms(); { static int tst = 0; if (!tst && getenv("MJ_TEST_STALL") && now > 5000) { tst = 1; au_test_dead = 1; fprintf(stderr, "audio: (試験)音の出口が止まったことにします\n"); } } /* 試験用: MJ_TEST_STALL=1 で、5秒後に わざと止める */ if (!au_seen_t) { au_seen_t = now; au_seen = au_beat; return; }
@@ -481,7 +487,7 @@ static void stall_log(const char *kind, double ms){
 }
 static void bgm_log(const char *what, double ms, const char *path){ /* 記録: 専用機では、あとで不具合を調べられるよう「大事な出来事」だけを mjdata/events.log に(1日に数行。 64KBを こえたら 古い方を .old に)。 開発のとき MJ_LOG=1 なら、ぜんぶ stall.log に */
   int dev = getenv("MJ_LOG") != NULL;
-  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed");
+  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall") || !strcmp(what, "boot-stuck");
   if (!dev && !key) return;
   char p[1500]; snprintf(p, sizeof p, "%s/%s", datadir, dev ? "stall.log" : "events.log");
   if (!dev) { struct stat sb; if (stat(p, &sb) == 0 && sb.st_size > 65536) { char q[1520]; snprintf(q, sizeof q, "%s.old", p); rename(p, q); } }
