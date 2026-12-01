@@ -11,7 +11,7 @@ src = []
 for f in LIST:
     src.append('/* ==== %s ==== */\n' % f + open(os.path.join(root, f), encoding='utf-8').read())
 body = '\n;\n'.join(src)
-PARAMS = 'gfx,snd,print,__now,__load,__save,__swapab,__quit,__readtext,__slotlist,__slotload,__slotsave,__slotdel,__shanten'
+PARAMS = 'gfx,snd,print,__now,__load,__save,__swapab,__quit,__readtext,__slotlist,__slotload,__slotsave,__slotdel,__shanten,__diag,__logclear,__dataDir'
 open(os.path.join(out, 'bundle.js'), 'w', encoding='utf-8').write('window.__mjBundle = function (%s) {\n%s\n};\n' % (PARAMS, body))
 chars = sorted(set(c for c in body if ord(c) > 0x2000))
 open(os.path.join(out, 'chars.txt'), 'w', encoding='utf-8').write(''.join(chars))

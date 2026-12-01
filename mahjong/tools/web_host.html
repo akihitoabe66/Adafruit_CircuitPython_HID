@@ -175,10 +175,16 @@
   const quit = () => showMsg('終了しました。ページを読み込み直すと、また始められます。');
   window.__auto = false;
   try { if (new URLSearchParams(location.search).get('you') === 'old') window.__youEnv = 'old'; } catch (e) { /* ignore */ } // ?you=old で、前の「あなた」の絵
+  /* 設定→記録(調べるとき用)の試験: 実機の __diag(オン/オフ)・__logclear(消す)・events.log を まねる。 見本の記録は 初回だけ入れる */
+  const SIM_EV = 'up68s bgm-probe 3952ms ./audio/home.mp3\nup93s bgm-armed 3789ms ./audio/home.mp3\nup646s mem-free 0ms img/map/ 5.2MB\nup2273s audio-gap 1320ms 音を出す側が、こんなに呼ばれなかった(途切れ)\nup2273s psi-stall 420ms メモリの待ち 420ms / SDカードの待ち 90ms (1秒のうち)\nup3600s health 0ms level 0→1 温度71C 電圧低下0\nup4622s bgm-stopped 0ms ./audio/game3.mp3\n';
+  const simDiag = (v) => { if (v !== undefined) sset('mjsim_diag', v ? '1' : '0'); return sget('mjsim_diag') === '1'; };
+  const simLogClear = () => { sset('mjsim_events', ''); sset('mjsim_cleared', '1'); };
+  window.__simReadText = (p) => { if (/events\.log$/.test(p)) { const c = sget('mjsim_cleared') === '1'; return c ? (sget('mjsim_events') || '') : SIM_EV + (sget('mjsim_events') || ''); } return ''; };
   window.__mjBundle(gfx, snd, (...a) => console.log(...a), () => performance.now(),
-    () => sget('mjpi_save'), (s) => sset('mjpi_save', s), noop, quit, () => '',
+    () => sget('mjpi_save'), (s) => sset('mjpi_save', s), noop, quit, (p) => window.__simReadText(p),
     slotKeys, (n) => sget('mjpi_slot_' + n), (n, s) => { sset('mjpi_slot_' + n, s); return true; }, (n) => sdel('mjpi_slot_' + n),
-    (c, f) => shStd(c, f));
+    (c, f) => shStd(c, f),
+    simDiag, simLogClear, '/sim');
   msg.hidden = true;
 
   /* ---------- 画面に出す ---------- */
