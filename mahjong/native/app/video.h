@@ -20,6 +20,7 @@ static JSValue j_vseek(JSContext *c, JSValueConst t, int n, JSValueConst *a) { r
 static JSValue j_vpause(JSContext *c, JSValueConst t, int n, JSValueConst *a) { return JS_UNDEFINED; }
 static JSValue j_vclose(JSContext *c, JSValueConst t, int n, JSValueConst *a) { return JS_UNDEFINED; }
 static int vid_test(const char *p) { fprintf(stderr, "この版は動画なしでビルドされています(FFmpegが見つかりませんでした)\n"); return 1; }
+static void vid_warm_start(const char *p) { (void)p; }
 #else
 typedef struct { Uint8 *d[3]; int ls[3]; double pts; } VF;
 typedef struct { AVPacket **p; int cap, r, w, n; } PQ; /* 読み込んだ(まだ解読していない)パケットの待ち行列 */
@@ -218,6 +219,27 @@ static int vid_open(const char *path, double start) {
   V.open = 1; V.th = SDL_CreateThread(vthread, "vdemux", NULL); V.thv = SDL_CreateThread(vdec_thread, "vdec", NULL); if (V.hasaudio) V.tha = SDL_CreateThread(adec_thread, "adec", NULL);
   return 1;
 }
+/* はじめて ビデオを開くとき、1本目だけ 2秒ほど かかっていた(映像・音を 解読する部品が はじめて動いて、SDカードから 読み込まれるため)。 起動して 少したってから、ごく短い動画(warm.mp4)を 裏で 一度 通して、部品を 先に 読みこんでおく(いちばん低い優先度) */
+static int vid_warm_thread(void *u) {
+  char path[1500]; snprintf(path, sizeof path, "%s", (const char *)u); free(u);
+  SDL_Delay(6000); setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 19);
+  if (access(path, R_OK) != 0) return 0;
+  double t0 = nowms(); AVFormatContext *fc = NULL;
+  if (avformat_open_input(&fc, path, NULL, NULL) < 0) return 0;
+  if (avformat_find_stream_info(fc, NULL) >= 0) {
+    int vs = av_find_best_stream(fc, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0), as = av_find_best_stream(fc, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
+    AVCodecContext *vc = vs >= 0 ? vopen_codec(fc->streams[vs], "MJ_VDEC") : NULL, *ac = (as >= 0 && audio_ok) ? vopen_codec(fc->streams[as], NULL) : NULL;
+    AVPacket *pk = av_packet_alloc(); AVFrame *fr = av_frame_alloc(); int nv = 0, na = 0;
+    while (pk && fr && av_read_frame(fc, pk) >= 0 && (nv < 20 || na < 8)) {
+      if (vc && pk->stream_index == vs) { if (avcodec_send_packet(vc, pk) >= 0) { while (avcodec_receive_frame(vc, fr) >= 0) { nv++; av_frame_unref(fr); } } }
+      else if (ac && pk->stream_index == as) { if (avcodec_send_packet(ac, pk) >= 0) { while (avcodec_receive_frame(ac, fr) >= 0) { na++; av_frame_unref(fr); } } }
+      av_packet_unref(pk);
+    }
+    if (pk) av_packet_free(&pk); if (fr) av_frame_free(&fr); if (vc) avcodec_free_context(&vc); if (ac) avcodec_free_context(&ac);
+  }
+  avformat_close_input(&fc); bgm_log("video-warm", nowms() - t0, "ビデオの部品を 先に 読みこんだ"); return 0;
+}
+static void vid_warm_start(const char *p) { char *c = strdup(p); if (!c) return; SDL_Thread *t = SDL_CreateThread(vid_warm_thread, "vwarm", c); if (t) SDL_DetachThread(t); else free(c); }
 static int vid_active(void) { return V.open; }
 static int vid_update(void) { /* 出す絵があれば、テクスチャに入れる。入れたら 1 */
   if (!V.open || V.seekreq) return 0;
