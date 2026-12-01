@@ -1895,7 +1895,7 @@
     if (typeof gfx.layerBegin === 'function') cached(12, 'qz' + (p._id || (p._id = ++QSEQ)), stat); else stat();
     if (p.kind === 'choice') q.opts.forEach((o, i) => {
       const x = 30 + (i % 2) * 394, y = 202 + Math.floor(i / 2) * 62, sel = q.idx === i;
-      panel(x, y, 378, 54, 14, sel ? YEL : WHITE, sel ? [160, 110, 0] : GREEN, sel ? 4 : 3, 255); rrect(x + 10, y + 10, 34, 34, 17, sel ? [160, 110, 0] : GREEN); text('ABCD'[i], x + 27, y + 12, 24, WHITE, 1);
+      panel(x, y, 378, 54, 14, sel ? YEL : WHITE, sel ? [160, 110, 0] : GREEN, sel ? 4 : 3, 255); rrect(x + 10, y + 10, 34, 34, 17, sel ? [160, 110, 0] : GREEN); text('1234'[i], x + 27, y + 15, 24, WHITE, 1); /* コントローラーの A・B ボタンと まぎらわしいので、数字に。 丸の まんなかに くるよう 位置も直した */
       const sub = p.cat === 'push' ? ({ push: '手を進める牌を切って 勝負', mawashi: '安全寄りに 受けつつ 進める', fold: '手を崩して 安全牌だけ 切る' })[o.id] : null; // 押し引き: 3つの選びかたの意味を、小さく添える
       richDraw(o.lines, x + 44 + 167, y + (sub ? 3 : Math.round((54 - o.h) / 2)), o.sz, INK, 0, true); if (sub) text(sub, x + 44 + 167, y + 32, 15, [90, 90, 80], 1);
     });
