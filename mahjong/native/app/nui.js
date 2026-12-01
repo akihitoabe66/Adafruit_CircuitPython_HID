@@ -826,13 +826,30 @@
   }
   /* ---------- 記録(調べるとき用): 設定 → 記録。 「記録を取る」オン/オフ・「記録を見る」・「記録を消す」。 ふだんは オフ(余計な処理・書き込みをしない) ---------- */
   const evlog = (kind, ms, d) => { try { if (S._dg && typeof __evlog === 'function') __evlog(kind, Math.round(ms || 0), d || ''); } catch (e) { /* ignore */ } }; // 調べる用の記録(「記録を取る」がオンのときだけ events.log へ)
+  const SC_SUB_NOISE = ['自分の番', 'CPUの番', '鳴き選択']; // 何度も かわる小さな状態は、節目の記録にはしない(各行に そえるだけ)
+  function sceneLabel() { // いまの場面を 短い言葉で(東二局 結果 / ホーム など)。 [全体, 大きな場面(節目の判定用)]
+    const m = S.mode, g = S.game; let big = '', sub = '';
+    if (m === 'boot') big = '起動中'; else if (m === 'title') big = 'タイトル'; else if (m === 'menu' && !S.game) big = 'ホーム';
+    else if (m === 'settings' || m === 'logs' || m === 'logview' || m === 'rules' || m === 'dbg') big = m === 'logs' || m === 'logview' ? '設定(記録)' : '設定'; else if (m === 'quiz') big = 'クイズ'; else if (m === 'study' || m === 'learn' || m === 'dict' || m === 'howto') big = '勉強'; else if (m === 'diag') big = '診断'; else if (m === 'stats') big = '成績';
+    else if (m === 'video') { big = 'ビデオ'; if (S.vid && S.vid.view === 'play') sub = '再生中'; } else if (S.map) big = '地図'; else if (S.reveal) big = '新雀士'; else if (S.cert) big = '認定証';
+    if (g && (m === 'game' || S.result || S.end || S.rankP)) { try { big = g.kyokuLabel(); } catch (e) { big = '対局'; } sub = S.end ? '対局終了' : S.rankP ? '昇段' : S.result ? '結果' : S.dice ? 'サイコロ' : S.deal ? '配牌' : S.cutin ? 'カットイン' : S.ryu ? '流局' : S.self ? '自分の番' : S.react ? '鳴き選択' : 'CPUの番'; }
+    else if (!big) big = m || '?';
+    return [big + (sub ? ' ' + sub : ''), big, sub];
+  }
+  function sceneTick(force) { // 場面が かわったら、C に知らせ(各行にそえる)、節目なら 記録にも 残す
+    if (!S._dg) return; let r; try { r = sceneLabel(); } catch (e) { return; }
+    if (!force && r[0] === S._sc) return; const first = S._sc == null || force; S._sc = r[0];
+    try { __evscene(r[0]); } catch (e) { /* ignore */ }
+    if (first || r[1] !== S._scBig || (r[2] && SC_SUB_NOISE.indexOf(r[2]) < 0)) evlog('scene', 0, r[0]);
+    S._scBig = r[1];
+  }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
     let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
-    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) out.push({ t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); });
+    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start', t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
     return out.reverse();
   }
   function drawLogs() {
@@ -850,7 +867,7 @@
     if (k === 'up' || k === 'down') { S.logIdx = wrap(i + (k === 'up' ? -1 : 1), 4); return; }
     if (k === 'back') { S.mode = 'settings'; return; }
     if (k === 'left' || k === 'right' || k === 'ok') {
-      if (i === 0) { const on = !diagOn(); try { __diag(on); } catch (e) { /* ignore */ } S._dg = diagOn(); S.logMsg = { t: on ? '記録を はじめました' : '記録を とめました', until: __now() + 1600 }; }
+      if (i === 0) { const on = !diagOn(); try { __diag(on); } catch (e) { /* ignore */ } S._dg = diagOn(); if (S._dg) { try { sceneTick(true); } catch (e) { /* ignore */ } } else { try { __evscene(''); } catch (e) { /* ignore */ } S._sc = null; } S.logMsg = { t: on ? '記録を はじめました' : '記録を とめました', until: __now() + 1600 }; }
       else if (i === 1 && k !== 'left') { S.logRaw = null; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; }
       else if (i === 2 && k === 'ok') { try { __logclear(); } catch (e) { /* ignore */ } S.logMsg = { t: '記録を 消しました', until: __now() + 1600 }; }
       else if (i === 3 && k === 'ok') S.mode = 'settings';
@@ -861,9 +878,11 @@
     const L = S.logL || [], pages = Math.max(1, Math.ceil(L.length / LOG_PER)), pg = Math.min(S.logPg || 0, pages - 1);
     text('記録を見る', SW / 2, 4, 26, YEL, 1); text('新しい順   ' + (pg + 1) + ' / ' + pages + ' ページ    ' + L.length + '件' + (diagOn() ? '    (記録中)' : '    (記録は とめています)'), SW / 2, 34, 16, [210, 225, 212], 1);
     if (!L.length) text('記録は ありません', SW / 2, 200, 26, WHITE, 1);
-    else { text('電源を入れてから', 24, 54, 13, [170, 200, 180]); text('できごと', 190, 54, 13, [170, 200, 180]); text('長さ', 548, 54, 13, [170, 200, 180], 2); text('くわしく', 566, 54, 13, [170, 200, 180]); }
-    L.slice(pg * LOG_PER, pg * LOG_PER + LOG_PER).forEach((r, i) => { const y = 70 + i * 21; if (i % 2 === 0) fill(14, y - 1, SW - 28, 21, [255, 255, 255], 18);
-      text(r.t, 24, y, 16, [255, 236, 170]); text(r.k, 190, y, 16, WHITE); if (r.ms) text(r.ms + 'ms', 548, y, 16, r.ms >= 1000 ? [255, 160, 140] : [255, 214, 150], 2); text(r.d, 566, y + 1, 13, [200, 215, 205]); });
+    else { const H = [170, 200, 180]; text('電源を入れてから', 24, 54, 13, H); text('できごと', 150, 54, 13, H); text('どの場面で', 360, 54, 13, H); text('長さ', 628, 54, 13, H, 2); text('くわしく', 640, 54, 13, H); }
+    L.slice(pg * LOG_PER, pg * LOG_PER + LOG_PER).forEach((r, i) => { const y = 70 + i * 21; if (r.big) fill(14, y - 1, SW - 28, 21, [255, 214, 70], 40); else if (i % 2 === 0) fill(14, y - 1, SW - 28, 21, [255, 255, 255], 18);
+      text(r.t, 24, y, 16, [255, 236, 170]);
+      if (r.big) { text(r.k, 150, y, 16, YEL); text(r.sc, 360, y, 16, YEL); return; }
+      text(r.k, 150, y, 16, WHITE); text((r.sc || '').slice(0, 11), 360, y + 1, 14, [190, 225, 255]); if (r.ms) text(r.ms + 'ms', 628, y, 16, r.ms >= 1000 ? [255, 160, 140] : [255, 214, 150], 2); text(r.d, 640, y + 2, 12, [200, 215, 205]); });
     text('▲ 新しいほう   ▼ 古いほう      戻る: もどる', SW / 2, 438, 17, [210, 225, 212], 1);
   }
   function logviewKey(k) {
@@ -3302,7 +3321,7 @@
     const o = perf.o || {}, jp = (k) => (k ? (OLED_JP[k] || k) : '');
     return (S.padGuide ? 'padguide=1\n' : '') + 'scene=' + jp(scene) + '\npose=' + pose + '\nmsg=' + jp(msg) + '\nspd=' + (o.spd == null ? '' : o.spd) + '\ndraw=' + (o.draw == null ? '' : o.draw) + '\nmax=' + (o.max == null ? '' : o.max) + '\nkey=' + (o.key == null ? '' : o.key) + '\naudio=' + audio + '\nrss=' + mm[0] + '\navail=' + mm[1] + '\nminav=' + mm[2] + '\nswap=' + mm[3] + '\nup=' + Math.floor(__now() / 1000) + '\n' + pet;
   }
-  let oledT = 0; setInterval(() => { try { padGuideTick(); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') { gfx.status(oledState()); } } catch (e) { /* ignore */ } }, 400); /* 案内の判定は 画面を描かないときも 動かす(描きなおしは 案内が出る瞬間に dirty で) */
+  let oledT = 0; setInterval(() => { try { padGuideTick(); } catch (e) { /* ignore */ } try { sceneTick(); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') { gfx.status(oledState()); } } catch (e) { /* ignore */ } }, 400); /* 案内の判定は 画面を描かないときも 動かす(描きなおしは 案内が出る瞬間に dirty で) */
   const perfCtx = () => { // いま どの画面で なにをしていたか(遅れの記録に添える)
     let t = S.mode || '?'; const g = S.game;
     if (S.mode === 'game' && g) t += ' 番' + g.turn + (S.self ? ' 自分' : '') + (S.react ? ' 鳴き' : '') + (S.banner ? ' 演出' : '') + (S.result ? ' 結果' : '') + (S.intro ? ' 開始' : '') + (S.dice ? ' サイコロ' : '') + (S.deal ? ' 配牌' : '') + (S.coach ? ' 解説' : '');

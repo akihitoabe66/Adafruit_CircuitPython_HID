@@ -40,6 +40,7 @@ static double nowms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
 
 static void bgm_log(const char *what, double ms, const char *path); /* あとで定義(mjdata/stall.log に書く) */
 static double nowms(void);
+static char g_scene[96] = ""; /* いまの場面(東二局・結果 など)。 JS が知らせる。 記録の各行に そえる(調べるとき用) */
 static int g_diag = 0; /* 調査用の記録(音の途切れ・メモリの待ち・曲を開く時間など)を取るか。 ふだんは 0(取らない)。 ~/mjdata/diag というファイルを作ると 1(次の起動から)。 MJ_LOG でも 1 */
 /* ---- 画像・文字のキャッシュ ---- */
 typedef struct { char key[200]; unsigned hs; SDL_Texture *tex; int w, h; } Ent;
@@ -350,6 +351,8 @@ static void bgm_log(const char *what, double ms, const char *path);
 static JSValue j_evlog(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* ゲーム(JS)から 調べる用の記録を 1行 書く(~/mjdata/diag があるときだけ) */
   if (!g_diag || n < 1) return JS_UNDEFINED; const char *k = JS_ToCString(c, a[0]); const char *d = n > 2 ? JS_ToCString(c, a[2]) : NULL; double ms = 0; if (n > 1) JS_ToFloat64(c, &ms, a[1]);
   if (k) bgm_log(k, ms, d ? d : ""); if (k) JS_FreeCString(c, k); if (d) JS_FreeCString(c, d); return JS_UNDEFINED; }
+static JSValue j_evscene(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* いまの場面を 知らせる(記録に そえる) */
+  const char *k = n > 0 ? JS_ToCString(c, a[0]) : NULL; snprintf(g_scene, sizeof g_scene, "%s", k ? k : ""); if (k) JS_FreeCString(c, k); return JS_UNDEFINED; }
 static JSValue j_logclear(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* 記録(events.log・stall.log とその .old)を 消す */
   static const char *nm[] = { "events.log", "events.log.old", "stall.log", "stall.log.old" }; char p[1500];
   for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s/%s", datadir, nm[i]); remove(p); } return JS_UNDEFINED; }
@@ -503,7 +506,7 @@ static void bgm_log(const char *what, double ms, const char *path){ /* 記録: �
   if (!dev && !key) return;
   char p[1500]; snprintf(p, sizeof p, "%s/%s", datadir, dev ? "stall.log" : "events.log");
   if (!dev) { struct stat sb; if (stat(p, &sb) == 0 && sb.st_size > 65536) { char q[1520]; snprintf(q, sizeof q, "%s.old", p); rename(p, q); } }
-  FILE *fp = fopen(p, "a"); if (fp) { double up = 0; FILE *uf = fopen("/proc/uptime", "r"); if (uf) { if (fscanf(uf, "%lf", &up) < 1) up = 0; fclose(uf); } fprintf(fp, "up%.0fs %s %.0fms %s\n", up, what, ms, path ? path : ""); fclose(fp); }
+  FILE *fp = fopen(p, "a"); if (fp) { double up = 0; FILE *uf = fopen("/proc/uptime", "r"); if (uf) { if (fscanf(uf, "%lf", &up) < 1) up = 0; fclose(uf); } fprintf(fp, "up%.0fs %s %.0fms %s%s%s\n", up, what, ms, path ? path : "", (g_diag && g_scene[0]) ? " | " : "", (g_diag && g_scene[0]) ? g_scene : ""); fclose(fp); }
   if (dev) fprintf(stderr, "%s %.0fms %s\n", what, ms, path ? path : ""); }
 extern const char *crash_dir;
 static void crash_h(int sig){ /* 落ちたとき、原因を ~/mjdata/crash.log に書く */
@@ -556,7 +559,7 @@ int main(int argc, char **argv){
   reg(gfx, "health", j_health, 0); reg(gfx, "unload", j_unload, 1); reg(gfx, "ls", j_ls, 2); reg(gfx, "free", j_free, 1); reg(gfx, "clear", j_clear, 3); reg(gfx, "present", j_present, 0); reg(gfx, "keyLat", j_keylat, 0); reg(gfx, "view", j_view, 2); reg(gfx, "clip", j_clip, 4); reg(gfx, "layerBegin", j_layerbegin, 1); reg(gfx, "layerEnd", j_layerend, 0); reg(gfx, "layer", j_layer, 1); reg(gfx, "status", j_status, 1); reg(gfx, "mem", j_mem, 0); reg(gfx, "preload", j_preload, 1); reg(gfx, "grab", j_grab, 1); reg(gfx, "shot", j_shot, 1); JS_SetPropertyStr(ctx, gfx, "bold", JS_TRUE); /* 太字(字の大きさをマイナスで指定)に対応している、という印。古い本体(再ビルド前)では、JSが太字を使わないようにする */ reg(gfx, "snap", j_snap, 1);
   JS_SetPropertyStr(ctx, g, "gfx", gfx);
   JSValue snd = JS_NewObject(ctx); reg(snd, "play", j_play, 2); reg(snd, "playAt", j_playat, 3); reg(snd, "cancelAt", j_cancelat, 0); reg(snd, "len", j_len, 1); reg(snd, "stopAll", j_stopall, 0); reg(snd, "pauseAll", j_pause, 0); reg(snd, "resumeAll", j_resume, 0); reg(snd, "music", j_music, 2); reg(snd, "musicVol", j_mvol, 1); reg(snd, "musicInfo", j_musicinfo, 0);
-  JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__evlog", j_evlog, 3); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));
+  JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__evlog", j_evlog, 3); reg(g, "__evscene", j_evscene, 1); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));
   { /* 動画の置き場所: ~/mjdata/video、SDカードのbootの mjdata(Windowsからも見えるところ)。それぞれ、直下も探す */
     static const char *bases[] = { "/boot/firmware/mjdata", "/boot/mjdata", NULL }; JSValue arr = JS_NewArray(ctx); int k = 0; char b[1400];
     snprintf(b, sizeof b, "%s/video", datadir); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, datadir));
