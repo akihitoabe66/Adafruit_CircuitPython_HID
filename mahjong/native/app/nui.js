@@ -1335,7 +1335,7 @@
       if (capped && !pl.includes(dk) && NSND.has('v:shugyo')) { pl.push(dk); try { localStorage.setItem('mj_capvoice', JSON.stringify(pl)); } catch (e) { /* ignore */ } M.capSay = true; M.vUntil = __now() + (NSND.speak(['v:shugyo']) || 3) * 1000; } else if (NSND.has('v:modoru')) M.vUntil = __now() + (NSND.speak(['v:modoru']) || 3) * 1000; // 話している途中で つぎの街に着いても、声が かさならない(終わるのを待つ)
     } dirty();
   }
-  function mapPlay(M) { const d = M.from; S.map = null; try { NSND.mapOff(); } catch (e) { /* ignore */ } S.rankScr = null; S.mode = 'menu'; startGame(null, { town: d }); } // 地図から、その街で 対局(いまの段位の街=ふつう / 下の街=修行)
+  function mapPlay(M) { const d = M.from; S.map = null; try { NSND.mapOff(); } catch (e) { /* ignore */ } S.rankScr = null; S.mode = 'menu'; let l = []; try { l = slotRead(); } catch (e) { l = []; } if (l.length) { S.playQ = { idx: 0, snap: l[0].v.snap, town: d }; dirty(); return; } /* セーブが あるときは 「つづきから / はじめから」を きく(きかずに はじめると、あとで セーブが 消えてしまう) */ startGame(null, { town: d }); } // 地図から、その街で 対局(いまの段位の街=ふつう / 下の街=修行)
   function mapClose(M) { // 対局前の地図を とじる: 巻物が右へ閉じ、海が溶けて、雀卓があらわれる(対局は 閉じはじめに 始める)。 ほかの地図は すぐ消す
     if (M.hdone) return; M.hdone = true; try { NSND.stopSpeak(true); if (!M.here) NSND.mapOff(); } catch (e) { /* ignore */ } // 対局前の地図は、地図の曲を そのまま サイコロの画面まで流して、雀卓が出たとき(handStart)に 対局の曲へ つなぐ
     if (M.here) { M.closing = { t0: __now() }; M.then(); } else { S.map = null; M.then(); } dirty();
@@ -2741,7 +2741,7 @@
     }
     if (S.playQ) { // 麻雀をはじめる: つづきから / はじめから
       if (k === 'up' || k === 'down') S.playQ.idx = 1 - S.playQ.idx; else if (k === 'back') S.playQ = null;
-      else if (k === 'ok') { const q = S.playQ; S.playQ = null; later(() => askTeach(q.idx === 0 ? q.snap : null)); }
+      else if (k === 'ok') { const q = S.playQ; S.playQ = null; later(() => { if (q.idx !== 0 && q.town != null) startGame(null, { town: q.town }); /* 地図から えらんだ街で はじめから */ else askTeach(q.idx === 0 ? q.snap : null); }); }
       return;
     }
     if (S.resetQ) { // リセットの確認(はじめは「やめる」)
