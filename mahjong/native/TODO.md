@@ -476,3 +476,4 @@
 - [ ] メモリのしきい値を ゆるめた(層を捨てる 60→45MB、文字を捨てる 40→30MB、大きな絵の先読み 70→55MB)。 gpu_mem=16 で 約48MB ふえたので。 タイトル直後に mem-free が 48〜54MB で出て、起動の棒のあいだに作った準備を捨てていた
 - [ ] BGMを モノラル(22.05kHz・48kbps・1曲約1MB)に もどした(ステレオ版 f31db6e の ひとつ前の ファイル)。 曲の切りかえで 音が止まる(1〜2秒)のが 減るか、音質は気にならないか。 ステレオに戻すなら: git checkout f31db6e -- mahjong/audio/*.mp3 (トップの 27曲のみ)
 - 記録(ログ)の方針: ふだんは「故障」だけ ~/mjdata/events.log に残す(health / audio-reopen / bgm-stream-fail / bgm-stopped / boot-stuck。 まれ)。 調査したいときだけ `touch ~/mjdata/diag` して ゲームを起動しなおす → 音の途切れ(audio-gap)・メモリ/SDの待ち(psi-stall)・メモリ解放(mem-free)・曲を開く時間(bgm-probe/armed)も events.log に出る。 終わったら `rm ~/mjdata/diag`。 (要ビルド)
+- [ ] ビデオ21番「リーチされたら見るところは4つ」(video/21_reach_look4.mp4・サムネイル img/video/21.webp・題名)を追加。 git pull だけで ビデオの一覧の20番の次(下)に出て、再生できるか(約9分17秒・約9MB)
