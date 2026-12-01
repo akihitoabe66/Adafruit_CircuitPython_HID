@@ -506,7 +506,7 @@ static void bgm_log(const char *what, double ms, const char *path){ /* 記録: �
   if (!dev && !key) return;
   char p[1500]; snprintf(p, sizeof p, "%s/%s", datadir, dev ? "stall.log" : "events.log");
   if (!dev) { struct stat sb; if (stat(p, &sb) == 0 && sb.st_size > 65536) { char q[1520]; snprintf(q, sizeof q, "%s.old", p); rename(p, q); } }
-  FILE *fp = fopen(p, "a"); if (fp) { double up = 0; FILE *uf = fopen("/proc/uptime", "r"); if (uf) { if (fscanf(uf, "%lf", &up) < 1) up = 0; fclose(uf); } fprintf(fp, "up%.0fs %s %.0fms %s%s%s\n", up, what, ms, path ? path : "", (g_diag && g_scene[0]) ? " | " : "", (g_diag && g_scene[0]) ? g_scene : ""); fclose(fp); }
+  FILE *fp = fopen(p, "a"); if (fp) { double up = 0; FILE *uf = fopen("/proc/uptime", "r"); if (uf) { if (fscanf(uf, "%lf", &up) < 1) up = 0; fclose(uf); } time_t tt = time(NULL); struct tm *tm = localtime(&tt); fprintf(fp, "%02d/%02d %02d:%02d:%02d up%.0fs %s %.0fms %s%s%s\n", tm ? tm->tm_mon + 1 : 0, tm ? tm->tm_mday : 0, tm ? tm->tm_hour : 0, tm ? tm->tm_min : 0, tm ? tm->tm_sec : 0, up, what, ms, path ? path : "", (g_diag && g_scene[0]) ? " | " : "", (g_diag && g_scene[0]) ? g_scene : ""); fclose(fp); }
   if (dev) fprintf(stderr, "%s %.0fms %s\n", what, ms, path ? path : ""); }
 extern const char *crash_dir;
 static void crash_h(int sig){ /* 落ちたとき、原因を ~/mjdata/crash.log に書く */

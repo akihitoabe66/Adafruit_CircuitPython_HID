@@ -849,7 +849,7 @@
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
     let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
-    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start', t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
+    const out = []; t.split('\n').forEach((ln) => { const m0 = /^(?:(\d\d\/\d\d \d\d:\d\d:\d\d) )?up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln), m = m0 && [m0[0], m0[2], m0[3], m0[4], m0[5]]; if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start', t: m0[1] || logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
     return out.reverse();
   }
   function drawLogs() {
@@ -878,9 +878,9 @@
     const L = S.logL || [], pages = Math.max(1, Math.ceil(L.length / LOG_PER)), pg = Math.min(S.logPg || 0, pages - 1);
     text('記録を見る', SW / 2, 4, 26, YEL, 1); text('新しい順   ' + (pg + 1) + ' / ' + pages + ' ページ    ' + L.length + '件' + (diagOn() ? '    (記録中)' : '    (記録は とめています)'), SW / 2, 34, 16, [210, 225, 212], 1);
     if (!L.length) text('記録は ありません', SW / 2, 200, 26, WHITE, 1);
-    else { const H = [170, 200, 180]; text('電源を入れてから', 24, 54, 13, H); text('できごと', 150, 54, 13, H); text('どの場面で', 360, 54, 13, H); text('長さ', 628, 54, 13, H, 2); text('くわしく', 640, 54, 13, H); }
+    else { const H = [170, 200, 180]; text('時刻(月/日 時:分:秒)', 24, 54, 13, H); text('できごと', 150, 54, 13, H); text('どの場面で', 360, 54, 13, H); text('長さ', 628, 54, 13, H, 2); text('くわしく', 640, 54, 13, H); }
     L.slice(pg * LOG_PER, pg * LOG_PER + LOG_PER).forEach((r, i) => { const y = 70 + i * 21; if (r.big) fill(14, y - 1, SW - 28, 21, [255, 214, 70], 40); else if (i % 2 === 0) fill(14, y - 1, SW - 28, 21, [255, 255, 255], 18);
-      text(r.t, 24, y, 16, [255, 236, 170]);
+      text(r.t, 24, y + 1, 15, [255, 236, 170]);
       if (r.big) { text(r.k, 150, y, 16, YEL); text(r.sc, 360, y, 16, YEL); return; }
       text(r.k, 150, y, 16, WHITE); text((r.sc || '').slice(0, 11), 360, y + 1, 14, [190, 225, 255]); if (r.ms) text(r.ms + 'ms', 628, y, 16, r.ms >= 1000 ? [255, 160, 140] : [255, 214, 150], 2); text(r.d, 640, y + 2, 12, [200, 215, 205]); });
     text('▲ 新しいほう   ▼ 古いほう      戻る: もどる', SW / 2, 438, 17, [210, 225, 212], 1);
