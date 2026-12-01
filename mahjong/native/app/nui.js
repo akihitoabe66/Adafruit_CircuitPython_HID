@@ -1194,7 +1194,7 @@
   const MAP_PLACE_BASE = ['肥後国(熊本)', '筑前国(福岡)', '讃岐国(香川)', '安芸国(広島)', '山城国(京都)', '摂津国(大阪)', '信濃国(長野)', '越後国(新潟)', '奥州', '駿河国(静岡)', '江戸(東京)', '江戸(東京)'];
   const MAP_SETS = [ // 道すじは 2通り(ふだんは 1=おすすめ)(隠しコマンドの演出テストで 切りかえて 見られる)。 0=赤い線どおり 1=おすすめ(伊勢あり)
     { say: MAP_SAY_BASE, place: MAP_PLACE_BASE },
-    { say: MAP_SAY_BASE.map((x, i) => (i === 6 ? '六段! 伊勢神宮に お参りなのだ。力が わいてくるのだ' : i === 7 ? '七段! 信濃国、長野の 山あいなのだ。空気が おいしいのだ' : x)), place: MAP_PLACE_BASE.map((x, i) => (i === 6 ? '伊勢国(三重)' : i === 7 ? '信濃国(長野)' : x)) }];
+    { say: MAP_SAY_BASE.map((x, i) => (i === 6 ? '六段! 伊勢神宮に お参りなのだ。力が わいてくるのだ' : i === 7 ? '七段! 信濃国、長野の 山あいなのだ。空気が おいしいのだ' : x)), place: MAP_PLACE_BASE.map((x, i) => (i === 6 ? '伊勢国(伊勢)' : i === 7 ? '信濃国(長野)' : x)) }];
   const townName = (d) => { const raw = MAP_SETS[mapSetNo()].place[Math.min(Math.max(d, 0), 11)] || '', m = raw.match(/\((.*)\)/); return d >= 10 ? '江戸' : m ? m[1] : raw.replace(/国$/, ''); }; // 段位 d の街の名前(例: 四段 → 京都)
   const mapSetNo = () => (S.mapSet == null ? 1 : S.mapSet) % MAP2.sets.length;
   // 地図(巻物)の置きかた: 元の絵(1375x768)から 巻物の部分を切り出し、画面の 780x392 に 収まる大きさで出す
@@ -1290,7 +1290,7 @@
     // 下の 帯: ずんだもんの ひとこと(1段ずつ)
     if (uiOn) panel(24, 408, 784, 54, 12, [252, 246, 228], [120, 84, 40], 3, 245);
     if (uiOn) { gfx.image(skin('img/zunda/01.webp'), 32, 413, 44, 44, 255); frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
-    const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d] + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
+    const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国') + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
     let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
     if (M.here) { try { const f = MJ.Rank.info(), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
       if (uiOn && (f.next || f.tenka)) { const w0 = 300, h0 = 78, x0 = SW - w0 - 16 + ox, y0 = 326; /* 右下の枠も、巻物と いっしょに 右から 流れてくる(ox) */ panel(x0, y0, w0, h0, 12, [14, 44, 30], [255, 214, 70], 3, 242); // 下の ひとこと枠(y=418〜)には かぶせない
@@ -1303,7 +1303,7 @@
     if (M.view) { mapGuide(M); /* 操作の案内: 地図の下・画面の中央に、ボタンの絵つきで */ if (M.cur > 0 && !M.ask) { rrect(156, 1, 520, 21, 4, [10, 30, 22], 205); text('前の街に もどって、修行が できます(ポイントは 半分)', 416, 3, -14, [255, 236, 154], 1); } /* 地図の意味の説明: 上の帯(前の街があるときだけ) */ }
     else if (M.here) { if (uiOn) contPill(SW / 2, 6, 'Aボタンで スキップ'); } // 対局の前の地図: 自動で進む。 Aで すぐ進める
     else if (arrived && t - M.endT > 600) contPill(SW / 2, 6); // 説明を読んだあと、決定ボタンで進む(自動では進まない)
-    if (M.ask) { const d = M.from, tr = d < M.cur, nm = MAP_SETS[M.ms].place[d], ai = M.ask.idx; fill(0, 0, SW, SH, [0, 0, 0], 110); panel(196, 96, 440, 232, 14, [252, 246, 228], [120, 84, 40], 4, 250); text(MAP_DAN[d] + '  ' + nm, 416, 106, fitSz(MAP_DAN[d] + '  ' + nm, 26, 400, 16), [150, 30, 20], 1); text(tr ? 'そのころの 相手と 戦います。' : 'いまの 段位の 相手と 戦います。', 416, 150, 20, [60, 40, 20], 1); text(tr ? 'ポイントは 半分。4位でも へりません。' : 'ポイントは ふつうに もらえます。', 416, 182, 18, [90, 66, 40], 1); if (tr) text('昇段は、いまの段位の街で。', 416, 208, 18, [90, 66, 40], 1); ['この街で ' + (tr ? '修行する' : '対戦する'), 'やめる'].forEach((l, i) => { const w = i ? 170 : 230, x2 = i ? 452 : 206, sel = ai === i; panel(x2, 252, w, 50, 10, sel ? YEL : [235, 235, 225], sel ? [160, 110, 0] : [110, 110, 110], sel ? 4 : 2, 255); text(l, x2 + w / 2, 264, 22, BLACK, 1); }); }
+    if (M.ask) { const d = M.from, tr = d < M.cur, nm = MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国'), ai = M.ask.idx; fill(0, 0, SW, SH, [0, 0, 0], 110); panel(196, 96, 440, 232, 14, [252, 246, 228], [120, 84, 40], 4, 250); text(MAP_DAN[d] + '  ' + nm, 416, 106, fitSz(MAP_DAN[d] + '  ' + nm, 26, 400, 16), [150, 30, 20], 1); text(tr ? 'そのころの 相手と 戦います。' : 'いまの 段位の 相手と 戦います。', 416, 150, 20, [60, 40, 20], 1); text(tr ? 'ポイントは 半分。4位でも へりません。' : 'ポイントは ふつうに もらえます。', 416, 182, 18, [90, 66, 40], 1); if (tr) text('昇段は、いまの段位の街で。', 416, 208, 18, [90, 66, 40], 1); ['この街で ' + (tr ? '修行する' : '対戦する'), 'やめる'].forEach((l, i) => { const w = i ? 170 : 230, x2 = i ? 452 : 206, sel = ai === i; panel(x2, 252, w, 50, 10, sel ? YEL : [235, 235, 225], sel ? [160, 110, 0] : [110, 110, 110], sel ? 4 : 2, 255); text(l, x2 + w / 2, 264, 22, BLACK, 1); }); }
     if (arrived && !M.fin) { M.fin = true; if (!M.view && !M.intro) NSND.sfx('start', 0.7); }
     dirty();
   }
