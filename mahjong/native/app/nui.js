@@ -884,6 +884,7 @@
     text('経験値: ◀ ▶ で 10点ずつ(長押しで はやく)。 対局は、そのまま はじまります', SW / 2, 400, 17, [205, 224, 212], 1);
     if (S.dbgMsg && __now() < S.dbgMsg.until) { rrect(116, 426, 600, 34, 10, [44, 138, 77]); text(S.dbgMsg.t, 416, 431, 20, WHITE, 1); dirty(); }
   }
+  window.__dbgStart = (i) => { S.mode = 'dbg'; S.dbgIdx = i; dbgKey('ok'); dirty(); return S.game ? S.game.kyokuLabel() : null; }; // 試験用(デバッグ画面の「i行目」を決定)
   function dbgKey(k) {
     const n = DBG_ROWS.length, i = S.dbgIdx || 0, R = MJ.Rank;
     if (k === 'up' || k === 'down') { S.dbgIdx = wrap(i + (k === 'up' ? -1 : 1), n); return; }
