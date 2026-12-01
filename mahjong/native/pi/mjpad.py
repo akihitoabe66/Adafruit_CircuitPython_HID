@@ -47,8 +47,8 @@ def decode(word):
     return d
 
 
-VGUARD_WIN = 0.25   # 横を押してから この秒数の間に 出た 上下は うたがう
-VGUARD_MS = 0.08    # うたがう間は、この秒数 つづかないと 上下として 受けつけない
+VGUARD_WIN = 0.40   # 横を押してから この秒数の間に 出た 上下は うたがう
+VGUARD_MS = 0.15    # うたがう間は、この秒数 つづかないと 上下として 受けつけない
 HOLD = float(os.environ.get('MJPAD_HOLD', '100')) / 1000.0   # 押したのを 最低 この秒数(100ms)は 押したままに する(無線の受信機は、押しても 20〜100ms しか 値が出ないことがある)
 
 
@@ -82,6 +82,8 @@ class Holder:
             elif eff[a] and eff[c]:   # どちらも のこっている: あとから押したほう
                 loser = a if self.until.get(a, 0) < self.until.get(c, 0) else c
                 eff[loser] = False; self.until[loser] = 0
+        if (eff['left'] or eff['right']) and (eff['up'] or eff['down']):   # 斜め(横と縦が同時): 麻雀では 斜めを 使わない。 横を 優先して、縦を 消す(コントローラーの形で 右を押すと 右上まで 触れてしまうため。 無線だけ)
+            eff['up'] = eff['down'] = False; self.until['up'] = self.until['down'] = 0
         return eff
 
 
