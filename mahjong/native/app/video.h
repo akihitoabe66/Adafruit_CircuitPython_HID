@@ -237,7 +237,7 @@ static int vid_warm_thread(void *u) {
     }
     if (pk) av_packet_free(&pk); if (fr) av_frame_free(&fr); if (vc) avcodec_free_context(&vc); if (ac) avcodec_free_context(&ac);
   }
-  avformat_close_input(&fc); bgm_log("video-warm", nowms() - t0, "ビデオの部品を 先に 読みこんだ"); return 0;
+  avformat_close_input(&fc); if (nowms() - t0 > 1500) bgm_log("video-warm", nowms() - t0, "部品の先読みが 遅かった"); return 0;
 }
 static void vid_warm_start(const char *p) { char *c = strdup(p); if (!c) return; SDL_Thread *t = SDL_CreateThread(vid_warm_thread, "vwarm", c); if (t) SDL_DetachThread(t); else free(c); }
 static int vid_active(void) { return V.open; }

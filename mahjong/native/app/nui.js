@@ -840,8 +840,7 @@
     if (!S._dg) return; let r; try { r = sceneLabel(); } catch (e) { return; }
     if (!force && r[0] === S._sc) return; const first = S._sc == null || force; S._sc = r[0];
     try { __evscene(r[0]); } catch (e) { /* ignore */ }
-    if (first || r[1] !== S._scBig || (r[2] && SC_SUB_NOISE.indexOf(r[2]) < 0)) evlog('scene', 0, r[0]);
-    S._scBig = r[1];
+    S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
   const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い' };
@@ -2212,7 +2211,7 @@
     const now0 = __now(); V.sel = i; V.view = 'play'; V.tFirst = 0; V.p = { f, i, dur: (V.d.dur && V.d.dur[f.name]) || 0, ui: now0 + 2500, paused: false, end: false, hk: '', hkT: 0, step: 0, toast: '', toastT: 0, save: now0, st: [from || 0, 0, 0, 0, 0], sig: '', loading: true }; dirty();
     setTimeout(() => {
       if (!S.vid || S.vid.p !== V.p || S.mode !== 'video') return; // 待っているあいだに、戻る を押していたら やめる
-      const tv0 = __now(); tl('vopen ' + f.path); try { petBump('vw'); } catch (e) { /* ignore */ } const r = __vopen(f.path, from || 0); tl('vopen-done ' + Math.round(__now() - tv0) + 'ms'); S.vid.tOpen = __now(); S.vid.frameLogged = false; S.vid.lateLogged = false; evlog('video-open', __now() - tv0, f.name + (from ? ' 途中から' : ''));
+      const tv0 = __now(); tl('vopen ' + f.path); try { petBump('vw'); } catch (e) { /* ignore */ } const r = __vopen(f.path, from || 0); tl('vopen-done ' + Math.round(__now() - tv0) + 'ms'); S.vid.tOpen = __now(); S.vid.frameLogged = false; S.vid.lateLogged = false; if (__now() - tv0 >= 500) evlog('video-open', __now() - tv0, f.name + (from ? ' 途中から' : '')); /* 遅いときだけ */
       if (!r) { V.view = 'list'; V.p = null; V.err = 'ひらけませんでした(この機械では動画が使えないかもしれません)'; try { NSND.home(); } catch (e) { /* ignore */ } dirty(); return; }
       const now = __now(), p = V.p; p.loading = false; p.dur = r.dur || 0; p.ui = now + 2500; p.save = now; p.st = [from || 0, r.dur || 0, 0, 0, 0];
       V.d.last = f.name; (V.d.dur = V.d.dur || {})[f.name] = r.dur || 0; vSave(); dirty();
@@ -2227,7 +2226,7 @@
   }
   function vTick(now) { // 動画を見ているあいだ、毎コマ呼ばれる
     const V = S.vid; if (!V || V.view !== 'play' || !V.p) return;
-    const p = V.p, st = __vstate(); if (!st) return; if (!V.tFirst) { V.tFirst = 1; tl('vtick-first pos=' + st[0].toFixed(1) + ' dur=' + st[1]); } if (V.tOpen && !V.frameLogged) { const el = __now() - V.tOpen; if (st[4]) { V.frameLogged = true; evlog('video-frame', el, 'pos=' + st[0].toFixed(1)); } else if (el > 1500 && !V.lateLogged) { V.lateLogged = true; evlog('video-late', el, 'pos=' + st[0].toFixed(1)); } } p.st = st; p.dur = st[1] || p.dur; p.paused = !!st[2];
+    const p = V.p, st = __vstate(); if (!st) return; if (!V.tFirst) { V.tFirst = 1; tl('vtick-first pos=' + st[0].toFixed(1) + ' dur=' + st[1]); } if (V.tOpen && !V.frameLogged) { const el = __now() - V.tOpen; if (st[4]) { V.frameLogged = true; if (el >= 700) evlog('video-frame', el, 'pos=' + st[0].toFixed(1)); /* 遅いときだけ */ } else if (el > 1500 && !V.lateLogged) { V.lateLogged = true; evlog('video-late', el, 'pos=' + st[0].toFixed(1)); } } p.st = st; p.dur = st[1] || p.dur; p.paused = !!st[2];
     if (st[3] && !p.end) { p.end = true; p.ui = now; V.d.done[p.f.name] = true; delete V.d.pos[p.f.name]; vSave(); __vpause(true); }
     if (now - p.save > 8000) { p.save = now; V.d.pos[p.f.name] = Math.floor(st[0]); vSave(); }
     const show = p.paused || p.end || now < p.ui + 3500, sig = (show ? 1 : 0) + '|' + Math.floor(st[0]) + '|' + (p.paused ? 1 : 0) + '|' + (now < p.toastT ? p.toast : '') + '|' + (st[4] ? 1 : 0);
