@@ -346,6 +346,10 @@ static JSValue j_readtext(JSContext *c, JSValueConst t, int n, JSValueConst *a){
 static JSValue j_diag(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* 調査用の記録の オン/オフ(ゲームの 設定→記録 から)。 引数なし=いまの状態。 ~/mjdata/diag の有無で 次の起動にも 引きつぐ */
   if (n > 0) { int on = JS_ToBool(c, a[0]); char fp[1500]; snprintf(fp, sizeof fp, "%s/diag", datadir); if (on) { FILE *f = fopen(fp, "w"); if (f) fclose(f); } else remove(fp); g_diag = on; }
   return JS_NewBool(c, g_diag); }
+static void bgm_log(const char *what, double ms, const char *path);
+static JSValue j_evlog(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* ゲーム(JS)から 調べる用の記録を 1行 書く(~/mjdata/diag があるときだけ) */
+  if (!g_diag || n < 1) return JS_UNDEFINED; const char *k = JS_ToCString(c, a[0]); const char *d = n > 2 ? JS_ToCString(c, a[2]) : NULL; double ms = 0; if (n > 1) JS_ToFloat64(c, &ms, a[1]);
+  if (k) bgm_log(k, ms, d ? d : ""); if (k) JS_FreeCString(c, k); if (d) JS_FreeCString(c, d); return JS_UNDEFINED; }
 static JSValue j_logclear(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* 記録(events.log・stall.log とその .old)を 消す */
   static const char *nm[] = { "events.log", "events.log.old", "stall.log", "stall.log.old" }; char p[1500];
   for (int i = 0; i < 4; i++) { snprintf(p, sizeof p, "%s/%s", datadir, nm[i]); remove(p); } return JS_UNDEFINED; }
@@ -495,7 +499,7 @@ static void stall_log(const char *kind, double ms){
 static void bgm_log(const char *what, double ms, const char *path){ /* 記録: 専用機では、あとで不具合を調べられるよう「大事な出来事」だけを mjdata/events.log に(1日に数行。 64KBを こえたら 古い方を .old に)。 開発のとき MJ_LOG=1 なら、ぜんぶ stall.log に */
   int dev = getenv("MJ_LOG") != NULL;
   int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "boot-stuck"); /* 故障の記録だけ(ふだんも取る・まれ) */
-  if (!key && g_diag && (!strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall"))) key = 1; /* 調査用は ~/mjdata/diag があるときだけ */
+  if (!key && g_diag && (!strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall") || !strcmp(what, "start") || !strncmp(what, "video-", 6) || !strcmp(what, "slow-draw"))) key = 1; /* 調査用は ~/mjdata/diag があるときだけ */
   if (!dev && !key) return;
   char p[1500]; snprintf(p, sizeof p, "%s/%s", datadir, dev ? "stall.log" : "events.log");
   if (!dev) { struct stat sb; if (stat(p, &sb) == 0 && sb.st_size > 65536) { char q[1520]; snprintf(q, sizeof q, "%s.old", p); rename(p, q); } }
@@ -552,7 +556,7 @@ int main(int argc, char **argv){
   reg(gfx, "health", j_health, 0); reg(gfx, "unload", j_unload, 1); reg(gfx, "ls", j_ls, 2); reg(gfx, "free", j_free, 1); reg(gfx, "clear", j_clear, 3); reg(gfx, "present", j_present, 0); reg(gfx, "keyLat", j_keylat, 0); reg(gfx, "view", j_view, 2); reg(gfx, "clip", j_clip, 4); reg(gfx, "layerBegin", j_layerbegin, 1); reg(gfx, "layerEnd", j_layerend, 0); reg(gfx, "layer", j_layer, 1); reg(gfx, "status", j_status, 1); reg(gfx, "mem", j_mem, 0); reg(gfx, "preload", j_preload, 1); reg(gfx, "grab", j_grab, 1); reg(gfx, "shot", j_shot, 1); JS_SetPropertyStr(ctx, gfx, "bold", JS_TRUE); /* 太字(字の大きさをマイナスで指定)に対応している、という印。古い本体(再ビルド前)では、JSが太字を使わないようにする */ reg(gfx, "snap", j_snap, 1);
   JS_SetPropertyStr(ctx, g, "gfx", gfx);
   JSValue snd = JS_NewObject(ctx); reg(snd, "play", j_play, 2); reg(snd, "playAt", j_playat, 3); reg(snd, "cancelAt", j_cancelat, 0); reg(snd, "len", j_len, 1); reg(snd, "stopAll", j_stopall, 0); reg(snd, "pauseAll", j_pause, 0); reg(snd, "resumeAll", j_resume, 0); reg(snd, "music", j_music, 2); reg(snd, "musicVol", j_mvol, 1); reg(snd, "musicInfo", j_musicinfo, 0);
-  JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));
+  JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__evlog", j_evlog, 3); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));
   { /* 動画の置き場所: ~/mjdata/video、SDカードのbootの mjdata(Windowsからも見えるところ)。それぞれ、直下も探す */
     static const char *bases[] = { "/boot/firmware/mjdata", "/boot/mjdata", NULL }; JSValue arr = JS_NewArray(ctx); int k = 0; char b[1400];
     snprintf(b, sizeof b, "%s/video", datadir); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, datadir));

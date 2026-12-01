@@ -825,13 +825,14 @@
     }
   }
   /* ---------- 記録(調べるとき用): 設定 → 記録。 「記録を取る」オン/オフ・「記録を見る」・「記録を消す」。 ふだんは オフ(余計な処理・書き込みをしない) ---------- */
+  const evlog = (kind, ms, d) => { try { if (S._dg && typeof __evlog === 'function') __evlog(kind, Math.round(ms || 0), d || ''); } catch (e) { /* ignore */ } }; // 調べる用の記録(「記録を取る」がオンのときだけ events.log へ)
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
     let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
-    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) out.push({ t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/\s+/g, ' ')).slice(0, 18) }); });
+    const out = []; t.split('\n').forEach((ln) => { const m = /^up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln); if (m) out.push({ t: logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); });
     return out.reverse();
   }
   function drawLogs() {
@@ -849,7 +850,7 @@
     if (k === 'up' || k === 'down') { S.logIdx = wrap(i + (k === 'up' ? -1 : 1), 4); return; }
     if (k === 'back') { S.mode = 'settings'; return; }
     if (k === 'left' || k === 'right' || k === 'ok') {
-      if (i === 0) { const on = !diagOn(); try { __diag(on); } catch (e) { /* ignore */ } S.logMsg = { t: on ? '記録を はじめました' : '記録を とめました', until: __now() + 1600 }; }
+      if (i === 0) { const on = !diagOn(); try { __diag(on); } catch (e) { /* ignore */ } S._dg = diagOn(); S.logMsg = { t: on ? '記録を はじめました' : '記録を とめました', until: __now() + 1600 }; }
       else if (i === 1 && k !== 'left') { S.logRaw = null; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; }
       else if (i === 2 && k === 'ok') { try { __logclear(); } catch (e) { /* ignore */ } S.logMsg = { t: '記録を 消しました', until: __now() + 1600 }; }
       else if (i === 3 && k === 'ok') S.mode = 'settings';
@@ -871,6 +872,7 @@
     else if (k === 'back' || k === 'ok') S.mode = 'logs';
   }
   window.__logView = (txt) => { S.logRaw = txt; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; dirty(); return true; }; // 試験用: 記録の文字を わたして 見る画面を出す
+  try { S._dg = diagOn(); } catch (e) { S._dg = false; }
   window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
   /* DEBUG-BEGIN(デバッグ用の画面: 設定の「デバッグ」。 あとで、このブロックと、設定の項目 dbg と、rank.js の debugSetPt を消す) */
   const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', 'もどる'];
@@ -2189,7 +2191,7 @@
     const now0 = __now(); V.sel = i; V.view = 'play'; V.tFirst = 0; V.p = { f, i, dur: (V.d.dur && V.d.dur[f.name]) || 0, ui: now0 + 2500, paused: false, end: false, hk: '', hkT: 0, step: 0, toast: '', toastT: 0, save: now0, st: [from || 0, 0, 0, 0, 0], sig: '', loading: true }; dirty();
     setTimeout(() => {
       if (!S.vid || S.vid.p !== V.p || S.mode !== 'video') return; // 待っているあいだに、戻る を押していたら やめる
-      const tv0 = __now(); tl('vopen ' + f.path); try { petBump('vw'); } catch (e) { /* ignore */ } const r = __vopen(f.path, from || 0); tl('vopen-done ' + Math.round(__now() - tv0) + 'ms');
+      const tv0 = __now(); tl('vopen ' + f.path); try { petBump('vw'); } catch (e) { /* ignore */ } const r = __vopen(f.path, from || 0); tl('vopen-done ' + Math.round(__now() - tv0) + 'ms'); S.vid.tOpen = __now(); S.vid.frameLogged = false; S.vid.lateLogged = false; evlog('video-open', __now() - tv0, f.name + (from ? ' 途中から' : ''));
       if (!r) { V.view = 'list'; V.p = null; V.err = 'ひらけませんでした(この機械では動画が使えないかもしれません)'; try { NSND.home(); } catch (e) { /* ignore */ } dirty(); return; }
       const now = __now(), p = V.p; p.loading = false; p.dur = r.dur || 0; p.ui = now + 2500; p.save = now; p.st = [from || 0, r.dur || 0, 0, 0, 0];
       V.d.last = f.name; (V.d.dur = V.d.dur || {})[f.name] = r.dur || 0; vSave(); dirty();
@@ -2204,7 +2206,7 @@
   }
   function vTick(now) { // 動画を見ているあいだ、毎コマ呼ばれる
     const V = S.vid; if (!V || V.view !== 'play' || !V.p) return;
-    const p = V.p, st = __vstate(); if (!st) return; if (!V.tFirst) { V.tFirst = 1; tl('vtick-first pos=' + st[0].toFixed(1) + ' dur=' + st[1]); } p.st = st; p.dur = st[1] || p.dur; p.paused = !!st[2];
+    const p = V.p, st = __vstate(); if (!st) return; if (!V.tFirst) { V.tFirst = 1; tl('vtick-first pos=' + st[0].toFixed(1) + ' dur=' + st[1]); } if (V.tOpen && !V.frameLogged) { const el = __now() - V.tOpen; if (st[4]) { V.frameLogged = true; evlog('video-frame', el, 'pos=' + st[0].toFixed(1)); } else if (el > 1500 && !V.lateLogged) { V.lateLogged = true; evlog('video-late', el, 'pos=' + st[0].toFixed(1)); } } p.st = st; p.dur = st[1] || p.dur; p.paused = !!st[2];
     if (st[3] && !p.end) { p.end = true; p.ui = now; V.d.done[p.f.name] = true; delete V.d.pos[p.f.name]; vSave(); __vpause(true); }
     if (now - p.save > 8000) { p.save = now; V.d.pos[p.f.name] = Math.floor(st[0]); vSave(); }
     const show = p.paused || p.end || now < p.ui + 3500, sig = (show ? 1 : 0) + '|' + Math.floor(st[0]) + '|' + (p.paused ? 1 : 0) + '|' + (now < p.toastT ? p.toast : '') + '|' + (st[4] ? 1 : 0);
@@ -3376,7 +3378,7 @@
   window.__draw = function () {
     S.drawSeq = (S.drawSeq || 0) + 1;
     const t0 = __now(); const r = drawBody(); try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
-    if (dt >= 300) tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
+    if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); evlog('slow-draw', dt, perfCtx()); } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
     if (dt >= 80) { (perf.slow = perf.slow || []).unshift(Math.round(dt) + 'ms  ' + perfCtx()); perf.slow.length = Math.min(perf.slow.length, 4); }
     if (t0 - perf.t0 >= 1000) { if (perf.n > 0) { const av = perf.ms / perf.n; perf.o = { spd: Math.round(1000 / Math.max(1, av + 4)), draw: Math.round(av), max: Math.round(perf.mx || 0), key: perf.o ? perf.o.key : '' }; } else if (!perf.o) perf.o = {}; /* 描いた回数は、画面が動かないと減るので、「描ける速さ」(1コマの時間から出す)を出す。 描かなかった秒は、前の値のまま */ perf.shown = '描 ' + perf.n + '回/秒  平均' + (perf.ms / Math.max(1, perf.n)).toFixed(0) + 'ms  最大' + Math.round(perf.mx || 0) + 'ms'; perf.t0 = t0; perf.n = 0; perf.ms = 0; perf.mx = 0; try { const kl = typeof gfx.keyLat === 'function' ? gfx.keyLat() : null; if (kl && kl[2]) perf.key = '押してから画面 平均' + Math.round(kl[0]) + 'ms 最大' + Math.round(kl[1]) + 'ms(' + kl[2] + '回)'; if (kl && kl[2] && perf.o) perf.o.key = Math.round(kl[0]); } catch (e) { /* ignore */ } }
     if (perfOn() || (perf.flash || 0) > t0) { // 遅れの診断(写真に とれるように、左上に 大きめに)
