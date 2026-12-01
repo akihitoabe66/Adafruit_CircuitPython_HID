@@ -118,7 +118,7 @@
       return c.p;
     },
     _say(text) {
-      try { const syn = G.speechSynthesis; if (!syn || !text || S.isIOS) return; const u = new G.SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.pitch = 1.2; u.rate = 1.1; /* 低く遅いと怖い声になるので、明るく少し速めに */ u.volume = Math.min(1, S.rv()); syn.speak(u); } catch (e) { /* ignore */ }
+      try { const syn = G.speechSynthesis; if (!syn || !text || S.isIOS) return; const u = new G.SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.pitch = 1.45; u.rate = 1.45; /* 低く遅いと怖い声になるので、明るく少し速めに */ u.volume = Math.min(1, S.rv()); syn.speak(u); } catch (e) { /* ignore */ }
     },
     clack(vol = 0.5, at = 0, pitch = 1) { S.noise(0.05, 2200 * pitch, vol, 2.5, at); S.tone(170 * pitch, 0.07, 'triangle', vol * 0.8, 70 * pitch, at); },
 
