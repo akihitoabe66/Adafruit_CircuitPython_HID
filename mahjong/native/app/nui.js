@@ -1193,7 +1193,7 @@
   const MAP_SAY_BASE = [ // 段位ごとの、ずんだもんの ひとこと(その段位に 着いたとき)。 ★録音(audio/yk/m_*.mp3 など)の あるセリフは、録音と同じ文章。 かってに 変えない
     'ここは 肥後国、熊本。ぼくの 麻雀の旅が はじまるのだ!', '初段! 筑前国、福岡で 腕だめしなのだ。博多ラーメンが 食べたいのだ', '二段! 海を わたって 讃岐国へ。うどんが おいしそうなのだ', '三段! 安芸国、広島に とうちゃく。強い相手が ふえてきたのだ',
     '四段! 山城国、京の都なのだ。人が いっぱいなのだ', '五段! 摂津国、大阪に 来たのだ。やっと 一人前なのだ', '六段! 信濃国、長野の 山あいなのだ。空気が おいしいのだ', '七段! 北の 越後国、新潟まで 来たのだ。海が きれいなのだ',
-    '八段! 遠い 奥州まで 来たのだ。寒いけど 負けないのだ', '九段! 駿河国、静岡に とうちゃく。富士山が 目の前なのだ', '江戸に とうちゃく! 江戸の名人 2人を 倒して、永世名人を めざすのだ!', '永世名人! ここ江戸で 天下統一なのだ!'];
+    '八段! 遠い 奥州まで 来たのだ。寒いけど 負けないのだ', '九段! 駿河国、静岡に とうちゃく。富士山が 目の前なのだ', '名人、江戸に 到着! 名人2人を 倒して、永世名人を 目指すのだ!', '永世名人! ここ江戸で 天下統一なのだ!'];
   const MAP_PLACE_BASE = ['肥後国(熊本)', '筑前国(福岡)', '讃岐国(香川)', '安芸国(広島)', '山城国(京都)', '摂津国(大阪)', '信濃国(長野)', '越後国(新潟)', '奥州', '駿河国(静岡)', '江戸(東京)', '江戸(東京)'];
   const MAP_SETS = [ // 道すじは 2通り(ふだんは 1=おすすめ)(隠しコマンドの演出テストで 切りかえて 見られる)。 0=赤い線どおり 1=おすすめ(伊勢あり)
     { say: MAP_SAY_BASE, place: MAP_PLACE_BASE },
@@ -1571,7 +1571,7 @@
   function tkMapMsg(tk) { // 名人の地図(江戸)のひとこと: 2人を倒していく道すじ
     if (tk[1] && tk[7]) return '2人を 倒したのだ! つぎは 2人そろう「天下分け目」で 1位なのだ!';
     if (tk[1] || tk[7]) { const b = tk[7] ? 7 : 1, o = b === 7 ? 1 : 7; return '名人の' + tkName(b) + 'を 倒したのだ! つぎは 名人の' + tkName(o) + 'なのだ!'; }
-    return '名人、江戸に いるのだ。 江戸の名人 2人を 倒して、永世名人を めざすのだ!';
+    return '名人、江戸に 到着! 名人2人を 倒して、永世名人を 目指すのだ!';
   }
   function drawEnd(f) {
     gfx.clear(32, 74, 60); fill(0, 0, 720, 428, [36, 80, 64], 255); fill(0, 0, 720, 58, [10, 58, 38]); fill(0, 58, 720, 3, [230, 190, 70]);
@@ -2443,7 +2443,7 @@
       else if (k === 'ok') { if (!(D.ab || 0)) { D.sub = true; D.dc = 0; } else { S.diag = null; startPractice(); return; } } }
     else if (D.pg === 0 && (k === 'up' || k === 'down') && !(k === 'up' && D.fi === 0)) { // 「強さ」の画面: ▲ で、左の項目(総合・攻撃力…)へ。そこに合わせると、右に説明が出る / ▼ で、下の札へもどる
       const fi = D.fi == null ? -1 : D.fi; D.fi = k === 'up' ? (fi < 0 ? 6 : fi - 1) : (fi >= 6 ? -1 : fi < 0 ? -1 : fi + 1); }
-    else if (k === 'up') { if (D.pg !== 0) D.fi = -1; S.bbf = true; } else if (k === 'left') { D.pg = DIAG_ORDER[Math.max(0, DIAG_ORDER.indexOf(D.pg) - 1)]; D.fi = -1; if (D.pg === 2) { D.fz = 'btn'; D.ab = 1; } } else if (k === 'right') { D.pg = DIAG_ORDER[Math.min(3, DIAG_ORDER.indexOf(D.pg) + 1)]; D.fi = -1; if (D.pg === 2) { D.fz = 'btn'; D.ab = 0; } } // アドバイスに入ったら、ボタンに 合わせる(そのまま 決定で 開ける) // 一番上の項目から ▲ で「もどる」へ: どの項目だったかは、おぼえておく(▼ で、そこへ もどる)
+    else if (k === 'up') { if (D.pg !== 0) D.fi = -1; S.bbf = true; } else if (k === 'left') { D.pg = DIAG_ORDER[Math.max(0, DIAG_ORDER.indexOf(D.pg) - 1)]; D.fi = -1; } else if (k === 'right') { D.pg = DIAG_ORDER[Math.min(3, DIAG_ORDER.indexOf(D.pg) + 1)]; D.fi = -1; } // アドバイスに入っても、カーソルは 下の札のまま(ボタンへは ▲) // 一番上の項目から ▲ で「もどる」へ: どの項目だったかは、おぼえておく(▼ で、そこへ もどる)
     else if (k === 'ok' && D.pg >= 2) { S.diag = null; startPractice(); }
     dirty();
   }
@@ -3410,7 +3410,7 @@
   window.__draw = function () {
     S.drawSeq = (S.drawSeq || 0) + 1;
     const t0 = __now(); const r = drawBody(); try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
-    if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); evlog('slow-draw', dt, perfCtx()); } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
+    if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); if (S.mode !== 'boot') evlog('slow-draw', dt, perfCtx()); /* 起動中は 画像や文字を はじめて 用意するので 重いのは ふつう(記録しない) */ } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
     if (dt >= 80) { (perf.slow = perf.slow || []).unshift(Math.round(dt) + 'ms  ' + perfCtx()); perf.slow.length = Math.min(perf.slow.length, 4); }
     if (t0 - perf.t0 >= 1000) { if (perf.n > 0) { const av = perf.ms / perf.n; perf.o = { spd: Math.round(1000 / Math.max(1, av + 4)), draw: Math.round(av), max: Math.round(perf.mx || 0), key: perf.o ? perf.o.key : '' }; } else if (!perf.o) perf.o = {}; /* 描いた回数は、画面が動かないと減るので、「描ける速さ」(1コマの時間から出す)を出す。 描かなかった秒は、前の値のまま */ perf.shown = '描 ' + perf.n + '回/秒  平均' + (perf.ms / Math.max(1, perf.n)).toFixed(0) + 'ms  最大' + Math.round(perf.mx || 0) + 'ms'; perf.t0 = t0; perf.n = 0; perf.ms = 0; perf.mx = 0; try { const kl = typeof gfx.keyLat === 'function' ? gfx.keyLat() : null; if (kl && kl[2]) perf.key = '押してから画面 平均' + Math.round(kl[0]) + 'ms 最大' + Math.round(kl[1]) + 'ms(' + kl[2] + '回)'; if (kl && kl[2] && perf.o) perf.o.key = Math.round(kl[0]); } catch (e) { /* ignore */ } }
     if (perfOn() || (perf.flash || 0) > t0) { // 遅れの診断(写真に とれるように、左上に 大きめに)
