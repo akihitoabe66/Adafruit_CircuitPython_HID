@@ -892,6 +892,7 @@
   }
   window.__logView = (txt) => { S.logRaw = txt; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; dirty(); return true; }; // 試験用: 記録の文字を わたして 見る画面を出す
   try { S._dg = diagOn(); } catch (e) { S._dg = false; }
+  window.__diagMock = (pg) => { S.mode = 'diag'; for (let i = 10; i <= 19; i++) S.lay[i] = null; S.diag = { pg: pg == null ? 0 : pg, d: { good: ['役牌をしっかり 鳴けています', '押し引きの判断が 安定しています'], weak: ['リーチされたあとの 押し引き(現物が少ない)', '点数計算の 符のかぞえかた'], hands: 40, quizN: 30, bars: [], notes: [] }, sg: { total: 72, ax: [] }, dd: { hands: 40, cats: [{ name: '役と点数', items: [], warn: 0 }, { name: '鳴き', items: [], warn: 0 }, { name: '振り込み', items: [], warn: 0 }] }, dc: 0, rk: { hist: [] }, info: null, fz: null, ab: 0 }; dirty(); return true; }; // 試験用: あなたの診断を 見本のデータで 開く
   window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
   /* DEBUG-BEGIN(デバッグ用の画面: 設定の「デバッグ」。 あとで、このブロックと、設定の項目 dbg と、rank.js の debugSetPt を消す) */
   const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', 'もどる'];
@@ -2434,11 +2435,11 @@
     if (k === 'back') { S.mode = 'menu'; S.diag = null; }
     else if (D.pg === 2 && D.fz !== 'btn' && k === 'up') { D.fz = 'btn'; } // アドバイスの下の札から ▲ で、ページの中の ボタン(くわしく見る / 苦手を練習)へ
     else if (D.pg === 2 && D.fz === 'btn') { // ボタンに 合わせているとき: ◀ ▶ で ボタンを切りかえ、決定で 開く、▼ で 札へ、▲ で もどる
-      if (k === 'left' || k === 'right') D.ab = 1 - (D.ab || 0); else if (k === 'down') D.fz = null; else if (k === 'up') { D.fz = null; S.bbf = true; }
+      if (k === 'left' || k === 'right') { const ab = D.ab || 0; if (k === 'left' && ab === 1) D.ab = 0; else if (k === 'right' && ab === 0) D.ab = 1; else { D.fz = null; D.fi = -1; D.pg = DIAG_ORDER[Math.max(0, Math.min(3, DIAG_ORDER.indexOf(D.pg) + (k === 'left' ? -1 : 1)))]; } /* 端のボタンから さらに ◀ ▶ で となりのページへ */ } else if (k === 'down') D.fz = null; else if (k === 'up') { D.fz = null; S.bbf = true; }
       else if (k === 'ok') { if (!(D.ab || 0)) { D.sub = true; D.dc = 0; } else { S.diag = null; startPractice(); return; } } }
     else if (D.pg === 0 && (k === 'up' || k === 'down') && !(k === 'up' && D.fi === 0)) { // 「強さ」の画面: ▲ で、左の項目(総合・攻撃力…)へ。そこに合わせると、右に説明が出る / ▼ で、下の札へもどる
       const fi = D.fi == null ? -1 : D.fi; D.fi = k === 'up' ? (fi < 0 ? 6 : fi - 1) : (fi >= 6 ? -1 : fi < 0 ? -1 : fi + 1); }
-    else if (k === 'up') { if (D.pg !== 0) D.fi = -1; S.bbf = true; } else if (k === 'left') { D.pg = DIAG_ORDER[Math.max(0, DIAG_ORDER.indexOf(D.pg) - 1)]; D.fi = -1; } else if (k === 'right') { D.pg = DIAG_ORDER[Math.min(3, DIAG_ORDER.indexOf(D.pg) + 1)]; D.fi = -1; } // 一番上の項目から ▲ で「もどる」へ: どの項目だったかは、おぼえておく(▼ で、そこへ もどる)
+    else if (k === 'up') { if (D.pg !== 0) D.fi = -1; S.bbf = true; } else if (k === 'left') { D.pg = DIAG_ORDER[Math.max(0, DIAG_ORDER.indexOf(D.pg) - 1)]; D.fi = -1; if (D.pg === 2) { D.fz = 'btn'; D.ab = 1; } } else if (k === 'right') { D.pg = DIAG_ORDER[Math.min(3, DIAG_ORDER.indexOf(D.pg) + 1)]; D.fi = -1; if (D.pg === 2) { D.fz = 'btn'; D.ab = 0; } } // アドバイスに入ったら、ボタンに 合わせる(そのまま 決定で 開ける) // 一番上の項目から ▲ で「もどる」へ: どの項目だったかは、おぼえておく(▼ で、そこへ もどる)
     else if (k === 'ok' && D.pg >= 2) { S.diag = null; startPractice(); }
     dirty();
   }
@@ -2450,15 +2451,24 @@
   }
   const diagFi = (D) => (S.bbf ? -1 : D.fi == null ? -1 : D.fi); // 「もどる」に合わせているときは、項目の枠を出さない
   const diagSlot = (D, f) => D.sub ? 17 : D.pg === 0 ? 10 + (f == null ? diagFi(D) : f) + 1 : D.pg === 1 ? 18 : D.pg === 2 ? 19 : 16; // ホームの絵(20〜27)と ぶつからないように 10〜19 だけ使う // 診断は、ページ(と、強さの画面では 選んだ項目)ごとに、絵を使い回す: 強さ 8通り + 3ページ
-  function drawAdviceBtns(D) { // アドバイスの ボタン: 左の見出しとは 見た目を 変えて(緑の ふくらんだ札)、「押せる」と 分かるように
-    const foc = D.fz === 'btn' && !S.bbf;
-    [['くわしく見る', 524, 160], ['苦手を練習', 692, 126]].forEach((b, bi) => {
-      const on = foc && (D.ab || 0) === bi; rrect(b[1] + 2, 58 + 5, b[2], 46, 14, [0, 0, 0], 120); // 影
-      panel(b[1], 58, b[2], 46, 14, on ? YEL : [52, 140, 84], on ? [120, 80, 0] : [205, 238, 205], on ? 5 : 3, 255); text(b[0] + (bi === 0 ? ' ▶' : ''), b[1] + b[2] / 2, 58 + 11, 20, on ? INK : WHITE, 1); });
+  function drawAdviceBtns(D) { // アドバイスの ボタン: 丸くて 立体の 2つ(青=くわしく見る / だいだい=苦手を練習)。 合っているほうは 黄色く光り、赤い「A」の印(決定ボタンで開く)
+    const foc = D.fz === 'btn' && !S.bbf, pu = 0.5 + 0.5 * Math.sin(__now() / 300), BL = { f: [60, 132, 228], d: [24, 70, 150] }, OR = { f: [246, 154, 52], d: [170, 86, 8] };
+    const circle = (cx, cy, r, c, a) => rrect(cx - r, cy - r, r * 2, r * 2, r, c, a == null ? 255 : a);
+    const mag = (cx, cy, c) => { circle(cx - 3, cy - 3, 9, c); circle(cx - 3, cy - 3, 5, [255, 255, 255]); for (let i = 0; i < 6; i++) fill(cx + 3 + i * 2 - 1, cy + 3 + i * 2 - 1, 5, 5, c); };
+    const tgt = (cx, cy, c) => { circle(cx, cy, 11, c); circle(cx, cy, 7, [255, 255, 255]); circle(cx, cy, 4, c); };
+    const pill = (x, y, w, h, C, sel, label, icon) => {
+      const r = Math.round(h / 2); if (sel) rrect(x - 6, y - 6, w + 12, h + 16, r + 6, [255, 214, 70], Math.round(150 + 90 * pu));
+      rrect(x, y + 6, w, h, r, [0, 0, 0], 90); rrect(x, y + 5, w, h, r, C.d); rrect(x, y, w, h, r, C.f); rrect(x + 8, y + 3, w - 16, Math.round(h * 0.42), Math.round(h * 0.2), [255, 255, 255], 70);
+      const ix = x + r + 2; circle(ix, y + h / 2, h / 2 - 8, [255, 255, 255]); icon(ix, y + h / 2, C.d);
+      text(label, x + w / 2 + (sel ? -14 : 14), y + (h - 26) / 2 - 2, 26, WHITE, 1);
+      if (sel) { circle(x + w - r + 2, y + h / 2, 16, [255, 255, 255]); circle(x + w - r + 2, y + h / 2, 13, [200, 40, 30]); text('A', x + w - r + 2, y + h / 2 - 11, 20, WHITE, 1); }
+    };
+    pill(112, 366, 346, 50, BL, foc && (D.ab || 0) === 0, 'くわしく見る', mag); pill(472, 366, 346, 50, OR, foc && (D.ab || 0) === 1, '苦手を練習', tgt);
+    if (foc) dirty(); // 光る縁取りが 点滅するので、描きつづける
   }
   function drawDiag() {
     const D = S.diag; if (typeof gfx.layerBegin !== 'function') { drawDiagBody(); } else cached(diagSlot(D), 'dg' + D.pg + ':' + (D.pg === 0 ? diagFi(D) : D.pg === 2 ? (D.sub ? 's' + (D.dc || 0) : 'a') : 0) + (S.bbf && D.pg !== 2 ? 'b' : ''), drawDiagBody);
-    if (D.pg === 2) { diagTabs(2, D.sub ? '▲▼ 項目  戻る: アドバイスへ' : D.fz === 'btn' ? '◀ ▶ ボタン切替  決定' : '▲ ボタンへ  ◀ ▶ ページ'); if (!D.sub) drawAdviceBtns(D); } // 札と ボタンは、絵の使い回しの外で描く(カーソルを動かしても 全部は描きなおさない)
+    if (D.pg === 2) { diagTabs(2, D.sub ? '▲▼ 項目  戻る: アドバイスへ' : D.fz === 'btn' ? '◀ ▶ えらぶ  決定  ▼ 札へ' : '▲ ボタンへ  ◀ ▶ ページ'); if (!D.sub) drawAdviceBtns(D); } // 札と ボタンは、絵の使い回しの外で描く(カーソルを動かしても 全部は描きなおさない)
   }
   function drawDiagBody() {
     const D = S.diag, d = D.d, pg = D.pg, sg = D.sg;
@@ -2523,10 +2533,9 @@
     }
     if (pg === 2) { // アドバイス
       const tot = sg.total; tFace(tot != null && tot >= 60 ? 'ok' : 'advice', 'dg2', 22, 56, 76);
-      panel(112, 58, 398, 46, 12, CREAM, GREEN, 3, 255); text('いいところと のばせるところ', 128, 58 + Math.round((46 - 21) / 2) - 1, 21, INK); // 左は 見出し、右は ボタン
-      const sec = (y, ttl, col, items, empty, avail) => { const f = fitRich(items.length ? items.slice(0, 3).map((t) => '・' + t).join('\n') : empty, [20, 19, 18, 17, 16], 668, avail - 62), h = f.h + 62; panel(112, y, 706, h, 12, CREAM, col, 3, 255); text(ttl, 130, y + 10, 21, col); richDraw(f.lines, 130, y + 42, f.sz, INK, 0); return h; };
-      const h1 = sec(112, '★ いいところ', [44, 90, 26], d.good, d.hands < 6 && d.quizN < 6 ? 'まだ、記録が すくないです。遊んだり、クイズを解くと、お知らせします。' : 'いまは、まだ 見つかっていません。', 150);
-      sec(112 + h1 + 10, '▲ のばせるところ', [160, 82, 26], d.weak, 'いまのところ、大きな 苦手は 見つかっていません。すばらしい!', 416 - (112 + h1 + 10));
+            const sec = (y, ttl, col, items, empty, avail) => { const f = fitRich(items.length ? items.slice(0, 3).map((t) => '・' + t).join('\n') : empty, [20, 19, 18, 17, 16], 668, avail - 54), h = f.h + 54; panel(112, y, 706, h, 12, CREAM, col, 3, 255); text(ttl, 130, y + 10, 21, col); richDraw(f.lines, 130, y + 42, f.sz, INK, 0); return h; };
+      const h1 = sec(58, '★ いいところ', [44, 90, 26], d.good, d.hands < 6 && d.quizN < 6 ? 'まだ、記録が すくないです。遊んだり、クイズを解くと、お知らせします。' : 'いまは、まだ 見つかっていません。', 118);
+      sec(58 + h1 + 8, '▲ のばせるところ', [160, 82, 26], d.weak, 'いまのところ、大きな 苦手は 見つかっていません。すばらしい!', 352 - (58 + h1 + 8));
       diagTabs(2, ''); return;
     }
     // 学習の記録
