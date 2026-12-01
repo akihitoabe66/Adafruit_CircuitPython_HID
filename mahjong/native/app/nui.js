@@ -892,15 +892,16 @@
   window.__logView = (txt) => { S.logRaw = txt; S.logL = logLoad(); S.logPg = 0; S.mode = 'logview'; dirty(); return true; }; // 試験用: 記録の文字を わたして 見る画面を出す
   try { S._dg = diagOn(); } catch (e) { S._dg = false; }
   window.__diagMock = (pg) => { S.mode = 'diag'; for (let i = 10; i <= 19; i++) S.lay[i] = null; S.diag = { pg: pg == null ? 0 : pg, d: { good: ['役牌をしっかり 鳴けています', '押し引きの判断が 安定しています'], weak: ['リーチされたあとの 押し引き(現物が少ない)', '点数計算の 符のかぞえかた'], hands: 40, quizN: 30, bars: [], notes: [] }, sg: { total: 72, ax: [] }, dd: { hands: 40, cats: [{ name: '役と点数', items: [], warn: 0 }, { name: '鳴き', items: [], warn: 0 }, { name: '振り込み', items: [], warn: 0 }] }, dc: 0, rk: { hist: [] }, info: null, fz: null, ab: 0 }; dirty(); return true; }; // 試験用: あなたの診断を 見本のデータで 開く
+  window.__mapPreview = (d) => { S.dbgMapDan = d; S.mode = 'dbg'; S.dbgIdx = 7; dbgKey('ok'); dirty(); return true; }; // 試験用
   window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
   /* DEBUG-BEGIN(デバッグ用の画面: 設定の「デバッグ」。 あとで、このブロックと、設定の項目 dbg と、rank.js の debugSetPt を消す) */
-  const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', 'もどる'];
+  const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', '地図「いまここ」の確認(声つき)', 'もどる'];
   function drawDbg() {
     gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 150);
     text('デバッグ(あとで消します)', SW / 2, 8, 28, YEL, 1);
     const R = MJ.Rank, st = R.get(), DANS = R.DAN, nx = DANS[st.dan + 1];
-    DBG_ROWS.forEach((l, i) => { const y = 48 + i * 40, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 36, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 3, 24, BLACK);
-      if (i === 0) { text('◀', 470, y + 5, 22, [90, 90, 80], 1); text(st.pt + '点', 560, y + 4, 26, BLACK, 1); text('▶', 664, y + 5, 22, [90, 90, 80], 1); } });
+    DBG_ROWS.forEach((l, i) => { const y = 42 + i * 36, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 32, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 2, i === 7 ? 20 : 22, BLACK); if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; text('◀', 506, y + 4, 20, [90, 90, 80], 1); text(d < 0 ? '初回(旅のはじまり)' : MJ.DAN_NAME(d) + '・' + townName(d), 610, y + 3, 20, BLACK, 1); text('▶', 712, y + 4, 20, [90, 90, 80], 1); }
+      if (i === 0) { text('◀', 470, y + 3, 22, [90, 90, 80], 1); text(st.pt + '点', 560, y + 2, 24, BLACK, 1); text('▶', 664, y + 3, 22, [90, 90, 80], 1); } });
     text('いまの段位: ' + MJ.DAN_NAME(st.dan) + (nx && nx[1] >= 99999 ? '    永世名人へは 天下分け目で 1位' : nx ? '    つぎの段(' + nx[0] + ')まで あと ' + Math.max(0, nx[1] - st.pt) + '点' : ''), SW / 2, 374, 20, [255, 236, 170], 1);
     text('経験値: ◀ ▶ で 10点ずつ(長押しで はやく)。 対局は、そのまま はじまります', SW / 2, 400, 17, [205, 224, 212], 1);
     if (S.dbgMsg && __now() < S.dbgMsg.until) { rrect(116, 426, 600, 34, 10, [44, 138, 77]); text(S.dbgMsg.t, 416, 431, 20, WHITE, 1); dirty(); }
@@ -910,13 +911,15 @@
     const n = DBG_ROWS.length, i = S.dbgIdx || 0, R = MJ.Rank;
     if (k === 'up' || k === 'down') { S.dbgIdx = wrap(i + (k === 'up' ? -1 : 1), n); return; }
     if (k === 'back') { S.mode = 'settings'; return; }
+    if (i === 7 && (k === 'left' || k === 'right')) { const d0 = S.dbgMapDan == null ? 0 : S.dbgMapDan; S.dbgMapDan = Math.max(-1, Math.min(10, d0 + (k === 'left' ? -1 : 1))); NSND.sfx('select', 0.4); return; }
     if (i === 0 && (k === 'left' || k === 'right')) { const st = R.get(); R.debugSetPt(Math.min(3000, st.pt + (k === 'left' ? -10 : 10))); S.dbgMsg = { t: '経験値を ' + R.get().pt + '点 に しました', until: __now() + 1400 }; NSND.sfx('select', 0.4); return; }
     if (k !== 'ok') return;
     if (i === 1) { const st = R.get(), nx = R.DAN[st.dan + 1]; if (nx && nx[1] >= 99999) { if (st.pt > 3000) R.debugSetPt(R.DAN[10][1]); S.dbgMsg = { t: '永世名人は 点では なれません(下の「天下分け目」で 1位)', until: __now() + 2600 }; } else if (nx) { R.debugSetPt(nx[1] - 1); S.dbgMsg = { t: '昇段の1点前(' + R.get().pt + '点)に しました', until: __now() + 1600 }; } }
     else if (i === 2 || i === 3) { const south = i === 3, K = south ? 7 : 3; S.mode = 'menu'; S.rankScr = null; startGame({ length: south ? 'south' : 'east', chars: pickChars(null, false).map((c) => c.id), dealer: (Math.floor(Math.random() * 4) + K) % 4, kyoku: K, honba: 0, kyotaku: 0, roundWind: south ? 1 : 0, handCount: K, scores: [25000, 25000, 25000, 25000] }, {}); } // 東四局(親は4番めの席)・南四局から。 点は みんな 25000
     else if (i === 4) { R.debugSetPt(R.DAN[10][1]); const ids = [1, 7].concat(pickChars(null, false).map((c) => c.id).filter((id) => id !== 1 && id !== 7)).slice(0, 3); S.mode = 'menu'; S.rankScr = null; startGame({ length: 'east', chars: ids, dealer: Math.floor(Math.random() * 4), kyoku: 3, honba: 0, kyotaku: 0, roundWind: 0, handCount: 3, scores: [25000, 26100, 24450, 24450] }, { dice: true }); } // 名人(1845点)。 天下分け目は 東四局から(サイコロと決戦のカットインは 出す)+徳川家康+水戸黄門。 東風戦で 1位 → 永世名人
     else if (i === 5 || i === 6) { const me = i === 5; S.mode = 'menu'; S.rankScr = null; startGame({ length: 'east', chars: pickChars(null, false).map((c) => c.id), dealer: (Math.floor(Math.random() * 4) + 3) % 4, kyoku: 3, honba: 0, kyotaku: 0, roundWind: 0, handCount: 3, scores: me ? [25000, 26100, 24450, 24450] : [26000, 25200, 24400, 24400] }, {}); } // 東四局。 点の並びは、ひとつ上げれば 1位が入れ替わる(自分が逆転 / CPUが逆転)
-    else if (i === 7) S.mode = 'settings';
+    else if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; S.mode = 'menu'; S.hjU = 0; startMap({ from: Math.max(0, d), to: Math.max(0, d), here: true, preview: true, first: d < 0 }, () => { S.mode = 'dbg'; dirty(); }); } // 地図「いまここ」を、段位をえらんで 見る(声も 流れる)
+    else if (i === 8) S.mode = 'settings';
   }
   /* DEBUG-END */
   /* ---------- 対局のはじめの演出: 顔の登場 → 東一局 → 勝負! → サイコロ ---------- */
@@ -1210,6 +1213,7 @@
   const ARRIVE_T = 1300; // ポーズを とる 長さ(ミリ秒)
   const introSeen = () => { try { return localStorage.getItem('mj_mapintro') === '1'; } catch (e) { return true; } };
   const introMark = () => { try { localStorage.setItem('mj_mapintro', '1'); } catch (e) { /* ignore */ } };
+  const mapInfo = (M) => { if (M.rk && M.rk.preview) { const d = M.from; return { name: MJ.DAN_NAME(d), tenka: d >= 10, tk: {}, s: { games: M.rk.first ? 0 : 5 }, next: d < 10 ? MJ.DAN_NAME(d + 1) : null, left: 120, prog: 0.5, i: d }; } return MJ.Rank.info(); }; // 設定→デバッグの「地図の確認」では、段位を かってに きめて 見られる
   function startMap(rk, then) { // 昇段のあと、認定証のあとに 出す。 rk.from → rk.to を、1段ずつ 歩く(行き止まりの枝は、分かれ道まで 戻って 次へ)
     const from = Math.max(0, Math.min(11, rk.from || 0)), to = Math.max(from, Math.min(11, rk.to || 0)), steps = [];
     const ms = mapSetNo(), L = MAP2.sets[ms].legs;
@@ -1292,13 +1296,13 @@
     if (uiOn) { gfx.image(skin('img/zunda/01.webp'), 32, 413, 44, 44, 255); frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
     const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国') + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
     let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
-    if (M.here) { try { const f = MJ.Rank.info(), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
+    if (M.here) { try { const f = mapInfo(M), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
       if (uiOn && (f.next || f.tenka)) { const w0 = 300, h0 = 78, x0 = SW - w0 - 16 + ox, y0 = 326; /* 右下の枠も、巻物と いっしょに 右から 流れてくる(ox) */ panel(x0, y0, w0, h0, 12, [14, 44, 30], [255, 214, 70], 3, 242); // 下の ひとこと枠(y=418〜)には かぶせない
         if (f.next) { text('つぎの 街まで', x0 + 14, y0 + 6, 15, [255, 236, 170]); text(townName(M.from + 1) + '(' + f.next + ')', x0 + w0 - 14, y0 + 6, 15, WHITE, 2); text('あと', x0 + 14, y0 + 32, 20, WHITE); text(String(f.left), x0 + 136, y0 + 18, 42, [255, 214, 70], 1); text('点', x0 + 196, y0 + 32, 22, WHITE); rrect(x0 + 14, y0 + 66, w0 - 28, 6, 3, [10, 28, 20]); rrect(x0 + 14, y0 + 66, Math.max(6, Math.round((w0 - 28) * f.prog)), 6, 3, [255, 214, 70]); }
         else tkPanel(x0, y0, w0, f.tk || {}); } } catch (e) { /* ignore */ } } // 対局の前の「いまここ」: 場所と、つぎの街までの点(大きく)
     if (M.intro && t >= M.intro.G) { msg = '江戸で 名人を倒し、天下統一するのだ!'; if (!M.intro.v) { M.intro.v = true; try { NSND.speak(['v:tenka']); } catch (e) { /* ignore */ } } } // 旅のはじまり: 二つめの一言(声つき)
     if (uiOn) text(msg, 100, 430, fitSz(msg, 24, 690, 15), [60, 40, 20]);
-    if (!walking && M.go == null && !M.congrats && curDan < 11 && M.vd !== curDan) { M.vd = curDan; let pk = 'm:' + MAP_SETS[M.ms].place[curDan].split('(')[0]; try { if (M.here && curDan < 10 && ((MJ.Rank.get().games || 0) > 0) && NSND.has('mh:' + curDan)) pk = 'mh:' + curDan; /* 名人(10)は 画面の文字が 別の3通り(天下分け目の進み具合)なので、この声は まだ使わない */ } catch (e) { /* ignore */ } /* 2回目以降の「いまここ」は、画面の文字と同じ「いまは ○段、○○に いるのだ」の声(録音のある段位だけ)。 初回は これまでどおり「ここは ○○国、…旅が はじまるのだ」 */ if (NSND.has(pk)) { const wt = Math.max(0, (M.vUntil || 0) - __now()) + 150, tk = M; setTimeout(() => { if (S.map === tk && !tk.go) { const dd = NSND.speak([pk]) || 0; tk.vUntil = __now() + dd * 1000; } }, wt); } } // その土地に着いたとき、ずんだもんの声(録音がある土地だけ)
+    if (!walking && M.go == null && !M.congrats && curDan < 11 && M.vd !== curDan) { M.vd = curDan; let pk = 'm:' + MAP_SETS[M.ms].place[curDan].split('(')[0]; try { if (M.here && curDan < 10 && (M.rk && M.rk.preview ? !M.rk.first : (MJ.Rank.get().games || 0) > 0) && NSND.has('mh:' + curDan)) pk = 'mh:' + curDan; /* 名人(10)は 画面の文字が 別の3通り(天下分け目の進み具合)なので、この声は まだ使わない */ } catch (e) { /* ignore */ } /* 2回目以降の「いまここ」は、画面の文字と同じ「いまは ○段、○○に いるのだ」の声(録音のある段位だけ)。 初回は これまでどおり「ここは ○○国、…旅が はじまるのだ」 */ if (NSND.has(pk)) { const wt = Math.max(0, (M.vUntil || 0) - __now()) + 150, tk = M; setTimeout(() => { if (S.map === tk && !tk.go) { const dd = NSND.speak([pk]) || 0; tk.vUntil = __now() + dd * 1000; } }, wt); } } // その土地に着いたとき、ずんだもんの声(録音がある土地だけ)
     if (M.view && uiOn && !walking && M.go == null && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}, w0 = 300, h0 = 78, x0 = SW - w0 - 16 + ox, y0 = 292; panel(x0, y0, w0, h0, 12, [14, 44, 30], [255, 214, 70], 3, 242); tkPanel(x0, y0, w0, tkv); } catch (e) { /* ignore */ } } // 地図を見る(成績から): 名人で 江戸に 立っているときだけ、右下に 家康・黄門を 倒したかの枠
     if (M.view) { mapGuide(M); /* 操作の案内: 地図の下・画面の中央に、ボタンの絵つきで */ if (M.cur > 0 && !M.ask) { rrect(156, 1, 520, 21, 4, [10, 30, 22], 205); text('前の街に もどって、修行が できます(ポイントは 半分)', 416, 3, -14, [255, 236, 154], 1); } /* 地図の意味の説明: 上の帯(前の街があるときだけ) */ }
     else if (M.here) { if (uiOn) contPill(SW / 2, 6, 'Aボタンで スキップ'); } // 対局の前の地図: 自動で進む。 Aで すぐ進める
