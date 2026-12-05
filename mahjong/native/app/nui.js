@@ -2215,7 +2215,7 @@
     const t00 = __now(); tl('video-list-start'); const sc = vScan(); tl('video-scan ' + Math.round(__now() - t00) + 'ms files=' + sc.files.length); const d = vLoad(), last = sc.files.findIndex((f) => f.name === d.last);
     S.vid = { view: 'list', files: sc.files, dir: sc.dir, d, sel: Math.max(0, last), top: 0, hs: 0, last, ask: null }; S.mode = 'video'; vFit(); dirty(); tl('video-list-ready ' + Math.round(__now() - t00) + 'ms');
   }
-  function vFit() { const V = S.vid, n = V.files.length; V.top = n <= 8 ? 0 : Math.max(0, Math.min(V.sel - 5, n - 8)); } // カーソルは6番目で止まり、そこからは一覧のほうが動く(最後の8本のところだけ、カーソルが下へ進む)
+  function vFit() { const V = S.vid, n = V.files.length; if (n <= 8) { V.top = 0; return; } if (V.sel < V.top + 1) V.top = V.sel - 1; else if (V.sel > V.top + 5) V.top = V.sel - 5; V.top = Math.max(0, Math.min(V.top, n - 8)); } // 下へ: カーソルは6番目で止まり、そこから一覧が動く / 上へ: カーソルは2番目で止まり、そこから一覧が動く(はじめに開いたときは、前回の位置が 6番目)(最後の8本のところだけ、カーソルが下へ進む)
   function vPlay(i, from) {
     const V = S.vid, f = V.files[i];
     if (!f.path || typeof __vopen !== 'function') { V.err = f.path ? 'この画面では 再生できません(実機で 見られます)' : 'この動画は まだ 入っていません(mjdata/video に入れてください)'; dirty(); return; }
@@ -2318,7 +2318,6 @@
       if (!f.path) { rrect(300, y + 8, 54, 24, 11, [140, 140, 130]); text('なし', 327, y + 10, 15, WHITE, 1); }
       else if (isLast) { const lb = '前回' + (ss === 'cont' ? ' ' + vfmt(ps) : ''); rrect(248, y + 8, 106, 24, 11, QRED); text(lb, 301, y + 10, 15, WHITE, 1); } // 前回見た1本だけ、赤い札
       else if (ss === 'cont') { rrect(300, y + 16, 54, 8, 4, [210, 205, 185]); rrect(300, y + 16, Math.max(8, Math.round(54 * Math.min(1, ps / dd))), 8, 4, [90, 150, 100]); } // 途中まで見たものは、進み棒
-      if (isLast) { fill(2, y + 10, 3, 20, YEL); fill(5, y + 12, 3, 16, YEL); fill(8, y + 14, 3, 12, YEL); } // 左の ▶ 印(前回の場所)
     }
     if (V.top > 0) text('▲', 189, 48, 14, YEL, 1); if (V.top + 8 < n) text('▼', 189, 412, 14, YEL, 1);
     if (V.top + 8 < n) { fill(10, 58 + 6 * 44 - 2, 358, 44, [8, 24, 18], 90); fill(10, 58 + 7 * 44 - 2, 358, 46, [8, 24, 18], 150); } // 下の2本を、うすく: まだ つづきが あると分かるように
