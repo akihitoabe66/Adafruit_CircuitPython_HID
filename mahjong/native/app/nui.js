@@ -2328,6 +2328,16 @@
     text(!f.path ? '(動画ファイルが まだ ありません)' : ss === 'done' ? 'もう一度 見られます' : ss === 'cont' ? 'つづき: ' + vfmt(V.d.pos[f.name]) + ' から' : 'まだ 見ていません', 599, 368, 21, ss === 'cont' ? [200, 60, 40] : [70, 100, 60], 1);
     if (V.err) { fill(0, 200, SW, 60, [0, 0, 0], 200); text(V.err, SW / 2, 214, 22, YEL, 1); }
   }
+  const BADGE_A = [230, 184, 48], BADGE_B = [201, 206, 210];
+  function badgeTop(cx, cy, r, col, k) { // 丸い「A」「B」の印(最前面に 描く画面用)。 白いふち + 色の丸 + 文字
+    for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, 255, 255, 255, 255); }
+    const r2 = r - 2; for (let dy = -r2; dy <= r2; dy++) { const w = Math.floor(Math.sqrt(r2 * r2 - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, col[0], col[1], col[2], 255); }
+    gfx.textTop(k, cx, cy - Math.round(r * 0.62), Math.round(r * 1.2), 42, 26, 0, 1);
+  }
+  function hintTop(k, label, x, cy, sz, col, al) { // 「(A) 決定: もう一度 見る」。 al: 0=x から右へ / 1=x が まんなか / 2=x が 右はし
+    const r = Math.round(sz * 0.62), w = gfx.measure(label, sz), tot = r * 2 + 8 + w, x0 = al === 1 ? Math.round(x - tot / 2) : al === 2 ? x - tot : x;
+    badgeTop(x0 + r, cy, r, k === 'A' ? BADGE_A : BADGE_B, k); gfx.textTop(label, x0 + r * 2 + 8, cy - Math.round(sz / 2) - 1, sz, col[0], col[1], col[2], 0);
+  }
   function drawVideoPlay(V) {
     const p = V.p; gfx.clear(0, 0, 0);
     if (!p.st[4]) { // 最初の絵が出るまで: サムネイルを、画面いっぱいに出して、その上に「よみこみ中…」(音も、絵が出るまで 鳴らさない)
@@ -2337,7 +2347,7 @@
     }
     const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
-    if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); TT('決定ボタン: もう一度 見る', SW / 2, 226, 26, WHITE, 1); TT('戻る: 一覧へ もどる', SW / 2, 266, 26, WHITE, 1); }
+    if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); hintTop('A', '決定: もう一度 見る', SW / 2, 240, 26, WHITE, 1); hintTop('B', '戻る: 一覧へ もどる', SW / 2, 284, 26, WHITE, 1); }
     if (!show) return;
     F(0, 0, SW, 46, [0, 0, 0], 255); TT(p.f.title, 20, 8, fitSz(p.f.title, 26, 560, 16), WHITE);
     if (p.paused && !p.end) { F(SW - 200, 6, 184, 34, [255, 220, 40], 255); TT('一時停止中', SW - 108, 9, 24, [30, 30, 20], 1); }
@@ -2349,7 +2359,7 @@
     ic(250, 120, hot === 1); TT('◀◀', 296, 420, 28, ink(hot === 1), 1); TT('10', 346, 428, 18, ink(hot === 1), 1);
     ic(386, 60, false); if (p.paused) TT('▶', 416, 420, 28, WHITE, 1); else { F(405, 424, 8, 24, WHITE); F(419, 424, 8, 24, WHITE); }
     ic(462, 120, hot === 2); TT('10', 490, 428, 18, ink(hot === 2), 1); TT('▶▶', 538, 420, 28, ink(hot === 2), 1);
-    TT('戻る: やめる', SW - 30, 428, 20, [210, 225, 205], 2);
+    hintTop('B', '戻る: やめる', SW - 30, 438, 20, [210, 225, 205], 2);
   }
 
   /* ---------- 麻雀の勉強(入口): 左に「点数計算 / 用語じてん / ビデオ」、右に、えらんだものの見本と進み具合 ---------- */
