@@ -3397,7 +3397,7 @@
       Object.keys(PF).forEach((k) => {
         const g = PF[k], want = g.need() || g.soon();
         if (g.need()) g.used = now;
-        if (want && !g.done) { g.used = g.used || now; if (idle && av >= 55 && !loadedOne) { if (!g.q) g.q = g.files().slice(); const f = g.q.shift(); if (f) { gfx.preload(f); loadedOne = true; } if (!g.q.length) { g.done = true; g.q = null; } } }
+        if (want && !g.done) { g.used = g.used || now; if (idle && av >= (k === 'video' && S.mode === 'video' ? 38 : 55) && !loadedOne) { if (!g.q) g.q = g.files().slice(); if (k === 'video' && S.mode === 'video' && S.vid && S.vid.files) { const pos = (q) => { const i = S.vid.files.findIndex((x) => x.png === q); return i < 0 ? 999 : Math.abs(i - S.vid.sel); }; g.q.sort((x, y) => pos(x) - pos(y)); } /* ビデオの一覧のあいだは、カーソルの近くの絵から先に読む(空きが少なくても 読む): カーソルを動かすたびに 絵を読み込むと、ボタンが引っかかる */ const f = g.q.shift(); if (f) { gfx.preload(f); loadedOne = true; } if (!g.q.length) { g.done = true; g.q = null; } } }
         else if (g.done && !want && idle && now - (g.used || 0) > 20000) { gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; } // 使い終わった絵は、メモリから捨てる
       });
     } catch (e) { /* ignore */ }
