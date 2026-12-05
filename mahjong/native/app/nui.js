@@ -2459,7 +2459,7 @@
   const DIAG_ORDER = [0, 2, 1, 3]; // 下の札の並び: 強さ / アドバイス / ポイント / 学習の記録(中の番号は、0=強さ 1=ポイント 2=アドバイス 3=学習の記録 のまま)
   function diagTabs(pg, hint) { // 下の、ページの札
     const foc = !S.bbf && S.diag && diagFi(S.diag) < 0 && S.diag.fz !== 'btn'; // 下の札に カーソルがあるとき(上の項目や「もどる」に あるときは、いまのページを 目立たせない)
-    ['強さ', 'アドバイス', 'ポイント', '学習の記録'].forEach((t, i) => { const x = 14 + i * 130, on = DIAG_ORDER[i] === pg; panel(x, 428, 122, 32, 9, on ? (foc ? [60, 130, 60] : [40, 84, 54]) : [50, 70, 60], on ? (foc ? [255, 222, 96] : [112, 150, 112]) : [74, 97, 84], on && foc ? 4 : 2, 255); text(t, x + 61, 428 + Math.round((32 - 18) / 2) - 1, 18, on ? WHITE : [185, 201, 189], 1); });
+    ['強さ', 'アドバイス', 'ポイント', '学習の記録'].forEach((t, i) => { const x = 14 + i * 130, on = DIAG_ORDER[i] === pg; panel(x, 428, 122, 32, 9, on ? (foc ? [60, 130, 60] : [40, 84, 54]) : [50, 70, 60], on ? (foc ? [255, 222, 96] : [112, 150, 112]) : [74, 97, 84], on && foc ? 4 : 2, 255); text(t, x + 61, 428 + Math.round((32 - 18) / 2) + 2, 18, on ? WHITE : [185, 201, 189], 1); });
     text(hint, 806, 428 + 8, 16, [210, 225, 205], 2);
   }
   const diagFi = (D) => (S.bbf ? -1 : D.fi == null ? -1 : D.fi); // 「もどる」に合わせているときは、項目の枠を出さない
@@ -2473,8 +2473,8 @@
       const r = Math.round(h / 2); if (sel) rrect(x - 6, y - 6, w + 12, h + 16, r + 6, [255, 214, 70], Math.round(150 + 90 * pu));
       rrect(x, y + 6, w, h, r, [0, 0, 0], 90); rrect(x, y + 5, w, h, r, C.d); rrect(x, y, w, h, r, C.f); rrect(x + 8, y + 3, w - 16, Math.round(h * 0.42), Math.round(h * 0.2), [255, 255, 255], 70);
       const ix = x + r + 2; circle(ix, y + h / 2, h / 2 - 8, [255, 255, 255]); icon(ix, y + h / 2, C.d);
-      text(label, x + w / 2 + (sel ? -14 : 14), y + (h - 26) / 2 - 2, 26, WHITE, 1);
-      if (sel) { circle(x + w - r + 2, y + h / 2, 16, [255, 255, 255]); circle(x + w - r + 2, y + h / 2, 13, [200, 40, 30]); text('A', x + w - r + 2, y + h / 2 - 11, 20, WHITE, 1); }
+      text(label, x + w / 2 + (sel ? -14 : 14), y + (h - 26) / 2 + 3, 26, WHITE, 1);
+      if (sel) { circle(x + w - r + 2, y + h / 2, 16, [255, 255, 255]); circle(x + w - r + 2, y + h / 2, 13, [200, 40, 30]); text('A', x + w - r + 2, y + h / 2 - 9, 20, WHITE, 1); }
     };
     pill(112, 366, 346, 50, BL, foc && (D.ab || 0) === 0, 'くわしく見る', mag); pill(472, 366, 346, 50, OR, foc && (D.ab || 0) === 1, '苦手を練習', tgt);
     if (foc) dirty(); // 光る縁取りが 点滅するので、描きつづける
@@ -2538,7 +2538,7 @@
       if (!c.items.length) { const f = fitRich(dd.hands < 10 ? 'まだ 記録が すくないです。\nあと ' + (10 - dd.hands) + '局ほど 遊ぶと、くわしく お知らせします。' : 'いまのところ、目立つ点は ありません。\nこの調子で 遊んでみましょう。', [22, 20, 18], 520, 300); richDraw(f.lines, 262, 90, f.sz, WHITE, 0); }
       else c.items.forEach((it, i, arr) => {
         const pitch = Math.min(112, Math.floor(344 / arr.length)), y = 66 + i * pitch, col = it.lv === '!' ? [255, 190, 60] : it.lv === '○' ? [90, 210, 120] : [120, 200, 255];
-        rrect(254, y + 3, 24, 24, 12, col); text(it.lv, 266, y + 4, 17, [20, 20, 20], 1);
+        rrect(254, y + 3, 24, 24, 12, col); text(it.lv, 266, y + 7, 17, [20, 20, 20], 1);
         text(it.title, 290, y, 21, it.lv === '○' ? [150, 235, 170] : YEL);
         const f = fitRich(it.l1 + (it.l2 ? '\n' + it.l2 : ''), [20, 19, 18, 17, 16, 15], 512, pitch - 40); richDraw(f.lines, 290, y + 30, f.sz, [225, 238, 225], 0);
       });
