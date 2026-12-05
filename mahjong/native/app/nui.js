@@ -69,7 +69,7 @@
   }
   const toggleTeacher = () => { try { localStorage.setItem('mj_teacher', teacherOn() ? '0' : '1'); } catch (e) { /* ignore */ } S.hint = null; S.waitKey = ''; if (teacherOn() && S.game && !S.game.watching) { S.tmsg = { text: 'おまかせください。おすすめの牌に ★ をつけます', until: __now() + 6000 }; setTimeout(dirty, 6100); } }; // あいさつは、はじめの1局めか、途中で先生を つけた直後だけ
   const speedLabel = () => 'CPUの速さ: ' + MJ.CPU_SPEED_JP[MJ.cpuSpeed()];
-  const COMMON_RULES = { yakitori: false, length: 'east', kuitan: true, aka: 0, ippatsu: true, ura: true, tobi: true, doubleRon: true, sanchahou: true, suchaRiichi: false, kuikae: false, kazoe: true, flower: false, start: 25000 }; // 全国的な(一般的な)ルール。ただし赤ドラは、はじめはなし
+  const COMMON_RULES = { yakitori: false, length: 'east', kuitan: true, aka: 0, ippatsu: true, ura: true, tobi: true, doubleRon: true, sanchahou: true, suchaRiichi: false, suukaikan: false, kuikae: false, kazoe: true, flower: false, start: 25000 }; // 全国的な(一般的な)ルール。ただし赤ドラは、はじめはなし
   try { if (localStorage.getItem('mj_rules_ver') !== '3') { Object.assign(MJ.RULES, COMMON_RULES); MJ.saveRules(); localStorage.setItem('mj_rules_ver', '3'); } } catch (e) { /* ignore */ } // はじめの設定(版が替わったときも、一度だけ入れなおす)
   const homeItems = () => [{ label: '麻雀をはじめる', act: 'play' }, { label: '麻雀クイズ', act: 'quiz' }, { label: '麻雀の勉強', act: 'study' }, { label: '設定', act: 'settings' }];
   const firstOn = (items, from, dir) => { for (let i = 0; i < items.length; i++) { const j = wrap(from + dir * i, items.length); if (!items[j].off) return j; } return from; };
@@ -754,6 +754,7 @@
     { k: 'tobi', label: '飛び(0点より下)', vals: [[true, '終了する'], [false, '続ける']], note: '持ち点が0点より下になったら、ゲームを終わりにするか。' },
     { k: 'doubleRon', label: 'ダブロン', vals: [[true, 'あり'], [false, 'なし(頭ハネ)']], note: '同じ牌で2人が上がれるとき、2人とも上がりにするか。' },
     { k: 'suchaRiichi', label: '四家立直(全員リーチ)', vals: [[false, '続ける'], [true, '流局にする']], note: '4人全員がリーチをかけたとき、その局を流局にするか。 ふつうは、そのまま続けます。' },
+    { k: 'suukaikan', label: '四槓散了(4回目のカン)', vals: [[false, '続ける'], [true, '流局にする']], note: '別々の人が合わせて4回カンしたあと、ロンが なければ、その局を流局にするか。 ふつうは、そのまま続けます(カンは 4回まで)。' },
     { k: 'sanchahou', label: '三家和(3人ロン)', vals: [[true, '流局にする'], [false, '3人とも上がる']], note: '3人が同時にロンしたとき、その局を流局にするか。' },
     { k: 'kuikae', label: '喰い替え', vals: [[false, '禁止'], [true, '許可']], note: '鳴いた直後に、同じ(近い)牌を切ること。ふつうは禁止です。' },
     { k: 'kazoe', label: '数え役満', vals: [[true, 'あり'], [false, 'なし(三倍満まで)']], note: '13飜以上を、役満として数えるか。' },
@@ -1442,7 +1443,7 @@
     }
     const bx = Math.round(531 * K), by = Math.round(506 * K) + 6, bw = Math.round(350 * K), bh = Math.round(46 * K);
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
-    if (f.next) at(706, 529, 26, (f.s.pt - f.base) + ' / ' + (f.next_pt - f.base), DK);
+    if (f.next) { const pt = (f.s.pt - f.base) + ' / ' + (f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
     { const bl = ['◀ もどる', '対戦成績', '対戦相手を見る', '地図を見る'], bwid = [130, 140, 190, 150]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.idx || 0; bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
     if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + rk.delta + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
     if (__auto && globalThis.__shotDir && !S._rkShot) { S._rkShot = 1; gfx.shot(__shotDir + '/rank.bmp'); }
@@ -2657,7 +2658,7 @@
   const PADGUIDE_MS = 300000; // 5分(ワイヤレスコントローラーが 自動で ねむるまでの 時間)
   const padWireless = () => { const nw = __now(); if (S._pwT && nw - S._pwT < 3000) return S._pw; S._pwT = nw; try { const t = __readtext('/dev/shm/mj_pad.txt'); S._pw = !!(t && /kind=wireless/.test(t)); } catch (e) { S._pw = false; } return S._pw; }; // 無線のとき だけ(有線・キーボードでは 出さない)
   const padWaiting = () => { // 人の ボタンを 待っている場面か(動画・サイコロ・演出のあいだは 出さない)
-    if (S.mode === 'boot' || S.mode === 'video' && S.vid && S.vid.view === 'play') return false;
+    if (S.mode === 'boot' || S.mode === 'video' && S.vid && S.vid.view === 'play' && !(S.vid.p && (S.vid.p.paused || S.vid.p.end))) return false; // 動画は 再生中だけ 出さない(一時停止中・見おわったあとは 出す)
     if (S.dice || S.intro || S.cutin || S.ura || S.winRv || S.deal || S.ryu || S.map) return false;
     return true;
   };

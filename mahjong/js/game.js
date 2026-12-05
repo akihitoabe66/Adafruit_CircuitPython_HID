@@ -93,7 +93,7 @@
     capture(cur, drawMode) {
       const id = (t) => (t ? t.id : null), ids = (a) => (a || []).map(id);
       return {
-        snap: this.snapshot(), cur, drawMode, live: ids(this.live), dead: ids(this.dead), rinCount: this.rinCount, kans: this.kans, seq: this.seq, doraInd: ids(this.doraInd),
+        snap: this.snapshot(), cur, drawMode, live: ids(this.live), dead: ids(this.dead), rinCount: this.rinCount, kans: this.kans, kanSeats: (this.kanSeats || []).slice(), seq: this.seq, doraInd: ids(this.doraInd),
         lastDiscard: this.lastDiscard ? { by: this.lastDiscard.by, seq: this.lastDiscard.d.seq } : null,
         discardLog: this.discardLog.map((x) => ({ seq: x.seq, tile: x.tile.id, by: x.by })),
         players: this.players.map((p) => ({
@@ -107,7 +107,7 @@
       const reg = {}, mk = (i) => (i == null ? null : reg[i] || (reg[i] = i >= 136 ? { id: i, t: 34 + (i - 136), red: false, flower: true } : { id: i, t: i >> 2, red: MJ.isRedId(i) })), mkA = (a) => (a || []).map(mk);
       this.blank = false; this.live = mkA(c.live); this.dead = mkA(c.dead); this.rin = this.dead.slice(0, 4); this.rinCount = c.rinCount || 0;
       this.doraAll = [4, 6, 8, 10, 12].map((i) => this.dead[i]); this.uraAll = [5, 7, 9, 11, 13].map((i) => this.dead[i]);
-      this.doraInd = mkA(c.doraInd); this.kans = c.kans || 0; this.seq = c.seq || 0; this.humanReview = null; this.humanLog = []; this.lastFlowers = null;
+      this.doraInd = mkA(c.doraInd); this.kans = c.kans || 0; this.kanSeats = (c.kanSeats || []).slice(); this.seq = c.seq || 0; this.humanReview = null; this.humanLog = []; this.lastFlowers = null;
       this.discardLog = c.discardLog.map((x) => ({ seq: x.seq, tile: mk(x.tile), by: x.by }));
       this.lastDiscard = null;
       this.players.forEach((p, i) => {
@@ -144,7 +144,7 @@
       this.doraAll = [4, 6, 8, 10, 12].map((i) => this.dead[i]);
       this.uraAll = [5, 7, 9, 11, 13].map((i) => this.dead[i]);
       this.doraInd = [this.doraAll[0]];
-      this.kans = 0;
+      this.kans = 0; this.kanSeats = [];
       this.discardLog = [];
       this.seq = 0;
       this.lastDiscard = null;
@@ -397,7 +397,7 @@
       }
       p.drawn = null;
       if (this.ui && MJ.Banter && MJ.Banter.kan) MJ.Banter.kan(this, p);
-      this.kans++;
+      this.kans++; (this.kanSeats || (this.kanSeats = [])).push(p.seat);
       for (const q of this.players) q.ippatsu = false;
       this.sortHand(p);
       this.sync();
@@ -557,6 +557,7 @@
         this.sync();
         if (MJ.RULES.suchaRiichi && this.players.every((q) => q.riichi)) return { type: 'ron', result: await this.abortDraw('四家立直') }; // 4人全員がリーチ: 流局(親は連荘)
       }
+      if (MJ.RULES.suukaikan && this.kans >= 4 && new Set(this.kanSeats || []).size > 1) return { type: 'ron', result: await this.abortDraw('四槓散了') }; // 4回目のカンが 別々の人で、そのあとの打牌も ロンされなかった: 流局(親は連荘)。 1人で4回カンしたときは 続ける(四槓子)
       const callers = decs.filter((x) => ['pon', 'kan', 'chi'].includes(x.d.act));
       callers.sort((a, b) => (a.d.act === 'chi' ? 1 : 0) - (b.d.act === 'chi' ? 1 : 0));
       if (callers.length) {
@@ -585,7 +586,7 @@
       } else if (kind === 'kan') {
         const ts = take(t, 3);
         meld = { kind: 'minkan', t, tiles: ts.concat([tile]), from: p.seat, called: tile };
-        this.kans++;
+        this.kans++; (this.kanSeats || (this.kanSeats = [])).push(q.seat);
       } else {
         use = d.use;
         const opt = o.chi.find((x) => x.use[0] === use[0] && x.use[1] === use[1]);
