@@ -3398,7 +3398,7 @@
         const g = PF[k], want = g.need() || g.soon();
         if (g.need()) g.used = now;
         if (want && !g.done) { g.used = g.used || now; if (idle && av >= 55 && !loadedOne) { if (!g.q) g.q = g.files().slice(); const f = g.q.shift(); if (f) { gfx.preload(f); loadedOne = true; } if (!g.q.length) { g.done = true; g.q = null; } } }
-        else if (g.done && !want && now - (g.used || 0) > 20000) { gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; } // 使い終わった絵は、メモリから捨てる
+        else if (g.done && !want && idle && now - (g.used || 0) > 20000) { gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; } // 使い終わった絵は、メモリから捨てる
       });
     } catch (e) { /* ignore */ }
   }, 90);
@@ -3408,6 +3408,7 @@
     try {
       if (typeof gfx.free !== 'function' || typeof gfx.mem !== 'function') return;
       const av = gfx.mem()[1], now = __now(); if (av >= 45 || av <= 0 || now - (S.memFreeAt || 0) < 15000) return;
+      if (av >= 25 && ((S.mode === 'game' && (S.self || S.react || S.menuP)) || now - (S.lastKeyT || 0) < 1500)) return; // プレーヤーが 操作しているとき(自分の番・鳴きの選択・直後)は 捨てない: 絵を捨てると 描きなおしで ボタンの反応が 遅れる。 本当に足りない(25MB未満)ときだけ すぐ捨てる
       S.memFreeAt = now;
       const k = gfx.free(1); S.lay = []; if (av < 30) gfx.free(2); // 層を捨てたら、JS側の「描きずみ」の記録も消す(また描きなおす)
       S.memFreed = (S.memFreed || 0) + 1; tl('mem-free avail=' + Math.round(av) + ' 層' + k); dirty();
