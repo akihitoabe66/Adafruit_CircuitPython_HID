@@ -1487,7 +1487,7 @@
         let x = 180; const v = r.hands[i];
         v.concealed.forEach(() => { back(x, y, 24, 32); x += 25; });
         (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); }); // 鳴いた牌は もともと 見えている
-        if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i, by = y + 1; if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 2, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 4, 15, WHITE, 1); } } }
+        if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 2, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 4, 15, WHITE, 1); } } }
         y += 36; return;
       }
       rrect(52, y - 2, 740, 36, 6, [30, 70, 56], 150); text(p.name, 62, y + 5, fitSz(p.name, 18, 108, 12), WHITE);
@@ -2885,8 +2885,15 @@
       const r = S.result, rd = r.rd;
       if (rd.reading) { if (k === 'ok') { rd.token++; rd.reading = false; rd.shown = 4; rd.now = -1; NSND.stopSpeak(true); dirty(); } return; }
       if (rd.pop >= 0) { if (k === 'ok' || k === 'back') { rd.pop = -1; dirty(); } return; }
-      if (k === 'left') rd.sel = Math.max(0, rd.sel - 1); else if (k === 'right') rd.sel = Math.min(4, rd.sel + 1);
-      else if (k === 'up') { if (rd.sel === 4) rd.sel = 3; } else if (k === 'down') { if (rd.sel < 4) rd.sel = 4; } // 「次へ」から上 = 右はしの人 / 4人のどれからでも、下 = 「次へ」
+      const ns = []; r.tenpai.forEach((t, i) => { if (!t) ns.push(i); }); // 下の段に「めくる」ボタンが ならぶ ノーテンの人(上から順)
+      if (k === 'left') { rd.rowMode = false; rd.sel = Math.max(0, rd.sel - 1); } else if (k === 'right') { rd.rowMode = false; rd.sel = Math.min(4, rd.sel + 1); }
+      else if (k === 'down') { // 人のカード → ノーテンの人の「めくる」ボタンを 上から順に → 「次へ」
+        if (rd.sel === 4) { /* そのまま */ } else if (!rd.rowMode) { if (ns.includes(rd.sel)) rd.rowMode = true; /* ノーテンの人のカードから ▼ = その人の「めくる」ボタン */ else if (ns.length) { rd.rowMode = true; rd.sel = ns[0]; } else rd.sel = 4; }
+        else { const nx = ns.find((j) => j > rd.sel); if (nx !== undefined) rd.sel = nx; else { rd.rowMode = false; rd.sel = 4; } }
+      } else if (k === 'up') { // 逆: 「次へ」 → いちばん下の ノーテンの人 → ... → いちばん上の人から さらに上で カードへ
+        if (rd.sel === 4) { if (ns.length) { rd.rowMode = true; rd.sel = ns[ns.length - 1]; } else rd.sel = 3; }
+        else if (rd.rowMode) { const pv = ns.filter((j) => j < rd.sel).pop(); if (pv !== undefined) rd.sel = pv; else rd.rowMode = false; }
+      }
       else if (k === 'ok') { if (rd.sel < 4) rd.pop = rd.sel; else { S.result = null; r.done(); } }
       dirty(); return;
     }
