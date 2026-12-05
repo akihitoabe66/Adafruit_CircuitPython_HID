@@ -437,7 +437,8 @@ def compose_zunda(scr, d, age, tick, ever_alive):
         elif scene == 'タイトル': scr.text('TITLE', X, 5)
         else: scr.text16(scene[:3], X, 0)
         pr = zpwr(h)
-        rows(19, ['SPD %s D%s' % (num(d, 'spd'), num(d, 'draw')), 'MX%s KY%s' % (num(d, 'max'), num(d, 'key')), pr])
+        if d.get('vpos'): rows(19, ['NOW %s' % d.get('vpos'), 'ALL %s' % d.get('vdur', ''), pr])   # ビデオ再生中: 何分何秒めか
+        else: rows(19, ['SPD %s D%s' % (num(d, 'spd'), num(d, 'draw')), 'MX%s KY%s' % (num(d, 'max'), num(d, 'key')), pr])
         if d.get('audio') not in (None, '', 'ok'): rows(19, ['AUDIO STOP'])
     else:
         scr.text16('停止!' if ever_alive else '待機中', X, 0, inv=bool(ever_alive)); rows(24, [zpwr(h), 'LOAD ' + sysinfo()[1]])
@@ -738,6 +739,7 @@ def compose0(scr, d, age, tick, ever_alive=False):
         elif msg: scr.text16(msg[:5], TEXT_X, 0, inv=True)
         else: scr.text16(scene[:5], TEXT_X, 0)
         rows = ['SPD %s D%s' % (num(d, 'spd'), num(d, 'draw')), 'MX%s KY%s' % (num(d, 'max'), num(d, 'key')), pwr_row(h)]
+        if d.get('vpos'): rows = ['NOW %s' % d.get('vpos'), 'ALL %s' % d.get('vdur', ''), pwr_row(h)]   # ビデオ再生中: 何分何秒めか
         if d.get('audio') not in (None, '', 'ok'): rows[1] = 'AUDIO STOP'
         rows_at(19, rows, 10)
     else:
