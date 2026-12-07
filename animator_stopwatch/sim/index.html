@@ -71,10 +71,10 @@
   <div class="device-col">
     <div class="case"><div class="lcd"><canvas id="lcd" width="240" height="240"></canvas></div></div>
     <div class="btns">
-      <button class="btn" id="bA" style="width:200px"><b>ボタン(タクトSW)</b>START / STOP<small>Space ・ 押した瞬間に反応</small></button>
+      <button class="btn" id="bA" style="width:200px"><b>ボタン(タクトSW)</b>START → STOP → RESET<small>Space ・ 押すたびに巡回</small></button>
       <div class="btn" style="width:210px;cursor:default;text-align:left;font-size:12px;line-height:1.6">
         <b style="font-size:13px">画面タッチ(液晶をクリック)</b>
-        計測中:タップ=<b>LAP</b><br>停止中:タップ=<b>表示切替</b><br>停止中:長押し=<b>RESET</b><br>リセット後:長押し=<b>MODE</b><small>キー: L / V / R / M</small>
+        計測中:タップ=<b>LAP</b><br>停止中:タップ=<b>表示切替</b><br>リセット後:長押し=<b>MODE</b><small>キー: L / V / M</small>
       </div>
     </div>
   </div>
@@ -159,9 +159,11 @@ function fmtFrames(F) {
 
 function setToast(msg) { sw.toast = msg; sw.toastUntil = performance.now() + 1300; }
 
-function pressA() {                       // START / STOP
+function pressA() {                       // 1ボタン: START → STOP → RESET の順に巡回
   if (sw.state === "running") {
     sw.accMs += vclock - sw.startedAt; sw.state = "stopped";
+  } else if (sw.state === "stopped") {
+    sw.state = "reset"; sw.accMs = 0; sw.laps = [];
   } else {
     sw.startedAt = vclock; sw.state = "running";
   }
@@ -188,8 +190,7 @@ function doMode() {
 /* 画面タッチ: タップ / 長押し */
 function touchTap()  { if (sw.state === "running") doLap(); else doView(); }
 function touchLong() {
-  if (sw.state === "running") return;
-  if (sw.state === "reset") doMode(); else { doReset(); setToast("RESET"); }
+  if (sw.state === "reset") doMode(); else setToast(sw.state === "running" ? "STOP FIRST" : "RESET FIRST");
 }
 
 /* ============================================================
@@ -372,7 +373,6 @@ addEventListener("keydown", e => {
   if (k === " ") { pressA(); flash("bA"); }
   else if (k === "l") { doLap(); }
   else if (k === "v") { doView(); }
-  else if (k === "r") { touchLong(); }
   else if (k === "m") { doMode(); }
   else return;
   e.preventDefault();
