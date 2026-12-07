@@ -24,7 +24,7 @@
     box-shadow: 0 10px 30px rgba(0,0,0,.6), inset 0 0 0 2px #0c0d0f;
   }
   .lcd { width: 360px; height: 360px; border-radius: 50%; background: #000; overflow: hidden; box-shadow: 0 0 0 3px #08090a; }
-  canvas#lcd { width: 360px; height: 360px; display: block; }
+  canvas#lcd { cursor: pointer; touch-action: none; width: 360px; height: 360px; display: block; }
   .btns { display: flex; gap: 10px; }
   .btn {
     width: 124px; padding: 10px 6px; border-radius: 12px; border: 1px solid #3b3f46;
@@ -65,15 +65,17 @@
 </head>
 <body>
 <h1>アニメーター用ストップウォッチ シミュレーター</h1>
-<div class="sub">RP2040 + 240×240 丸型LCD(GC9A01想定) / 1/24秒(コマ)表示 / 6秒・60秒・100秒 切替</div>
+<div class="sub">ESP32 + 240×240 丸型タッチLCD + タクトSW×1 / 1/24秒(コマ)表示 / 6秒・60秒・100秒 切替</div>
 
 <div class="wrap">
   <div class="device-col">
     <div class="case"><div class="lcd"><canvas id="lcd" width="240" height="240"></canvas></div></div>
     <div class="btns">
-      <button class="btn" id="bA"><b>A</b>START / STOP<small>Space</small></button>
-      <button class="btn" id="bB"><b>B</b>LAP / RESET<small>Enter</small></button>
-      <button class="btn" id="bC"><b>C</b>VIEW<small>V ・ 長押し(0.7秒)で<br>MODE切替 / M</small></button>
+      <button class="btn" id="bA" style="width:200px"><b>ボタン(タクトSW)</b>START / STOP<small>Space ・ 押した瞬間に反応</small></button>
+      <div class="btn" style="width:210px;cursor:default;text-align:left;font-size:12px;line-height:1.6">
+        <b style="font-size:13px">画面タッチ(液晶をクリック)</b>
+        計測中:タップ=<b>LAP</b><br>停止中:タップ=<b>表示切替</b><br>停止中:長押し=<b>RESET</b><br>リセット後:長押し=<b>MODE</b><small>キー: L / V / R / M</small>
+      </div>
     </div>
   </div>
 
@@ -164,22 +166,30 @@ function pressA() {                       // START / STOP
     sw.startedAt = vclock; sw.state = "running";
   }
 }
-function pressB() {                       // LAP / RESET
+function doLap() {
   if (sw.state === "running") {
     if (sw.laps.length >= 99) { setToast("LAP FULL"); return; }
     const F = totalFrames();
     const prev = sw.laps.length ? sw.laps[sw.laps.length - 1].frames : null;
     sw.laps.push({ frames: F, diff: prev === null ? null : F - prev });
-  } else {
-    sw.state = "reset"; sw.accMs = 0; sw.laps = [];
   }
 }
-function pressC(long) {                   // VIEW / (長押し)MODE
-  if (!long) { sw.view = sw.view === "dial" ? "list" : "dial"; return; }
+function doReset() {
+  if (sw.state === "running") { setToast("STOP FIRST"); return; }
+  sw.state = "reset"; sw.accMs = 0; sw.laps = [];
+}
+function doView() { sw.view = sw.view === "dial" ? "list" : "dial"; }
+function doMode() {
   if (sw.state === "running") { setToast("STOP FIRST"); return; }
   sw.mode = (sw.mode + 1) % MODES.length;
   sw.state = "reset"; sw.accMs = 0; sw.laps = [];
   setToast("MODE " + MODES[sw.mode].name);
+}
+/* 画面タッチ: タップ / 長押し */
+function touchTap()  { if (sw.state === "running") doLap(); else doView(); }
+function touchLong() {
+  if (sw.state === "running") return;
+  if (sw.state === "reset") doMode(); else { doReset(); setToast("RESET"); }
 }
 
 /* ============================================================
@@ -337,34 +347,33 @@ requestAnimationFrame(loop);
 /* ============================================================
    Inputs
    ============================================================ */
-function bindButton(el, onShort, onLong) {
-  let timer = null, long = false;
+function bindPointer(el, onDown, onTap, onLong) {
+  let timer = null, long = false, armed = false;
   el.addEventListener("pointerdown", e => {
-    e.preventDefault(); el.classList.add("down"); long = false;
+    e.preventDefault(); armed = true; long = false; el.classList.add("down");
+    if (onDown) onDown();
     if (onLong) timer = setTimeout(() => { long = true; onLong(); }, LONG_PRESS_MS);
   });
   const up = () => {
-    el.classList.remove("down");
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (!long && onShort && el._armed) onShort();
-    el._armed = false;
+    el.classList.remove("down"); clearTimeout(timer);
+    if (armed && !long && onTap) onTap();
+    armed = false;
   };
-  el.addEventListener("pointerdown", () => { el._armed = true; });
   el.addEventListener("pointerup", up);
-  el.addEventListener("pointerleave", () => { el._armed = false; up(); });
+  el.addEventListener("pointerleave", () => { armed = false; up(); });
 }
-bindButton($("bA"), pressA);
-bindButton($("bB"), pressB);
-bindButton($("bC"), () => pressC(false), () => pressC(true));
+bindPointer($("bA"), pressA);                         // タクトSW: 押下で即 START/STOP
+bindPointer(cv, null, touchTap, touchLong);           // タッチパネル
 
-const keyHeld = {};
+let spaceTimer = null;
 addEventListener("keydown", e => {
   if (e.repeat || e.target.tagName === "SELECT") return;
-  const k = e.key;
+  const k = e.key.toLowerCase();
   if (k === " ") { pressA(); flash("bA"); }
-  else if (k === "Enter" || k === "l" || k === "L") { pressB(); flash("bB"); }
-  else if (k === "v" || k === "V") { pressC(false); flash("bC"); }
-  else if (k === "m" || k === "M") { pressC(true); flash("bC"); }
+  else if (k === "l") { doLap(); }
+  else if (k === "v") { doView(); }
+  else if (k === "r") { touchLong(); }
+  else if (k === "m") { doMode(); }
   else return;
   e.preventDefault();
 });
@@ -379,7 +388,7 @@ $("face").addEventListener("change", e => {
 });
 
 /* テスト/デバッグ用フック */
-window.__sw = { sw, advance: ms => { vclock += ms; }, pressA, pressB, pressC, fmtFrames, totalFrames };
+window.__sw = { sw, advance: ms => { vclock += ms; }, pressA, doLap, doView, doMode, doReset, touchTap, touchLong, fmtFrames, totalFrames };
 </script>
 </body>
 </html>
