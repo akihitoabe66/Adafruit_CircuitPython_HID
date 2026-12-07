@@ -316,7 +316,7 @@
     if (!cd.fit) { // 入りきる いちばん大きな字で(スクロールさせない)。最後まで入らないときだけ、小さな字で、スクロール
       for (const sz of [26, 24, 22, 20, 18]) {
         const lines = []; wrapText(cd.title, sz + 2, 650).forEach((l) => lines.push({ t: l, h: 1 })); lines.push({ t: '', h: 0 }); wrapText(cd.text, sz, 650).forEach((l) => lines.push({ t: l, h: 0 }));
-        const hh = lines.reduce((a2, l) => a2 + (l.h ? Math.round((sz + 2) * 1.4) : Math.round(sz * 1.4)), 0); cd.fit = { sz, lines, hh }; if (hh <= 322) break;
+        const hh = lines.reduce((a2, l) => a2 + (l.h ? Math.round((sz + 2) * 1.4) : Math.round(sz * 1.4)), 0); cd.fit = { sz, lines, hh }; if (hh <= 352) break;
       }
     }
     const F = cd.fit, top = c.scroll || 0; let y = 54; gfx.clip(10, 50, 700, 330);
@@ -2576,12 +2576,12 @@
 
   /* ---------- クレジット(設定から) ---------- */
   const CREDITS = [
-    ['開発', 'Akihito Abe  (AIの協力: Claude Code / Anthropic)'], ['SPECIAL THANKS', 'Mayumi'],
+    ['開発', 'Akihito Abe\nAnthropic Claude Code Sonnet 5.5\nGemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
     ['音声(あなたの掛け声など)', 'VOICEVOX:ずんだもん'],
     ['音声(CPUの掛け声)', 'Open JTalk(pyopenjtalk)。音響モデル: Mei (MMDAgent Example Characters) CC BY 3.0'],
     ['ビデオ', '「7人孫爺の健康麻雀教室」(麻雀の勉強の動画・サムネイル)'],
     ['BGM・画像', '制作者が用意(生成)したものです。対戦相手は、歴史上の人物をモチーフにしています。'],
-    ['注意', '点数・符の計算や危険度は、学習用の目安です。実際のルール(店・地域・アプリ)によって異なる場合があります。'],
+    ['注意', '点数・符の計算や危険度は、学習用の目安です。実際のルールと異なる場合があります。'],
   ];
   /* ---------- 遊び方(ヘルプ): 設定の中。ボタンの使い方 / 麻雀の遊び方 / 勉強・クイズ・ビデオ ---------- */
   const HOWP = [ // 実際の画面(img/help/pN.webp)に、矢印と番号を重ねた絵と、2行の説明
@@ -2645,7 +2645,7 @@
   function creditLayout() { // 組みかたは、1回だけ計算して 使いまわす(毎回 計算すると 実機で数秒かかる)。ホームが出てしばらくしたら、先に計算しておく
     if (S._credBest) return S._credBest; let best = null;
     for (const sz of [32, 30, 28, 26, 24, 22, 20, 18]) { // 入りきる いちばん大きな字で
-      const items = CREDITS.map((c) => ({ h: c[0], lines: richWrap(c[1], sz, 770) })); const hh = items.reduce((a, it) => a + Math.round((sz - 4) * 1.4) + richH(it.lines, sz) + 6, 0); best = { sz, items }; if (hh <= 352) break;
+      const items = CREDITS.map((c) => ({ h: c[0], lines: richWrap(c[1], sz, 770) })); const hh = items.reduce((a, it) => a + Math.round((sz - 4) * 1.25) + richH(it.lines, sz) + 2, 0); best = { sz, items }; if (hh <= 352) break;
     }
     return (S._credBest = best);
   }
@@ -2653,7 +2653,7 @@
     if (!globalThis.__creditsLive && gfx.image('img/credits.webp', 0, 0, SW, SH, 255)) return; // 内容は 決まっていて 変わらないので、できあがった絵を そのまま出す(計算なし)。作りなおし: tools/make_credits_img.sh
     quizFrame('クレジット', '', '', '決定ボタン・戻る で もどる');
     const best = creditLayout();
-    let y = 56; best.items.forEach((it) => { text(it.h, 30, y, best.sz - 4, YEL); y += Math.round((best.sz - 4) * 1.4); richDraw(it.lines, 30, y, best.sz, WHITE, 0); y += richH(it.lines, best.sz) + 6; });
+    let y = 56; best.items.forEach((it) => { text(it.h, 30, y, best.sz - 4, YEL); y += Math.round((best.sz - 4) * 1.25); richDraw(it.lines, 30, y, best.sz, WHITE, 0); y += richH(it.lines, best.sz) + 2; });
   }
   function drawSlots() {
     gfx.clear(32, 74, 60); text('セーブデータをえらぶ', 360, 18, 28, YEL, 1);
