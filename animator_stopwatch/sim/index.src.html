@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アニメーター用ストップウォッチ シミュレーター</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; background: #15171b; color: #e8eaed;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-size: 14px; line-height: 1.5;
+  }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #9aa0a6; font-size: 12px; margin-bottom: 18px; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; justify-content: center; max-width: 1000px; margin: 0 auto; }
+
+  /* ---- device ---- */
+  .device-col { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .case {
+    width: 400px; height: 400px; border-radius: 50%; padding: 20px;
+    background: radial-gradient(circle at 35% 30%, #5a5e66, #23252a 70%);
+    box-shadow: 0 10px 30px rgba(0,0,0,.6), inset 0 0 0 2px #0c0d0f;
+  }
+  .lcd { width: 360px; height: 360px; border-radius: 50%; background: #000; overflow: hidden; box-shadow: 0 0 0 3px #08090a; }
+  canvas#lcd { width: 360px; height: 360px; display: block; }
+  .btns { display: flex; gap: 10px; }
+  .btn {
+    width: 124px; padding: 10px 6px; border-radius: 12px; border: 1px solid #3b3f46;
+    background: #23262c; color: #e8eaed; cursor: pointer; text-align: center; font: inherit;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  .btn:active, .btn.down { background: #3a3f48; transform: translateY(1px); }
+  .btn b { display: block; font-size: 15px; }
+  .btn small { display: block; color: #9aa0a6; font-size: 11px; line-height: 1.35; margin-top: 2px; }
+
+  /* ---- panel ---- */
+  .panel { flex: 1 1 360px; min-width: 330px; max-width: 520px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: #1d2025; border: 1px solid #2c3036; border-radius: 12px; padding: 12px 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #9aa0a6; letter-spacing: .04em; }
+  .status { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .pill { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: #2c3036; color: #cfd3d8; }
+  .pill.run { background: #1e4d2b; color: #8ff0a4; }
+  .pill.stop { background: #5a4310; color: #ffd27a; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+  .row label { color: #9aa0a6; font-size: 12px; min-width: 92px; }
+  select, input[type=file] { background: #15171b; color: #e8eaed; border: 1px solid #3b3f46; border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; }
+  .modes { display: flex; gap: 6px; }
+  .mode { padding: 3px 12px; border-radius: 99px; border: 1px solid #3b3f46; color: #9aa0a6; font-size: 12px; }
+  .mode.on { background: #e8eaed; color: #15171b; border-color: #e8eaed; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { font-size: 11px; color: #9aa0a6; font-weight: 500; text-align: right; padding: 4px 6px; border-bottom: 2px solid #3b3f46; white-space: nowrap; }
+  td { text-align: right; padding: 5px 6px; border-bottom: 1px solid #2c3036; white-space: nowrap; }
+  td.sheet b, td.sec b, td.fr b { font-weight: 700; font-size: 15px; }
+  td.dim { color: #9aa0a6; }
+  tr.live td { color: #8ab4f8; }
+  .tbl-scroll { max-height: 250px; overflow-y: auto; }
+  .empty { color: #6b7078; text-align: center; padding: 14px 0; font-size: 12px; }
+  .note { color: #9aa0a6; font-size: 12px; margin: 0; }
+  .note code { background: #15171b; padding: 0 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>アニメーター用ストップウォッチ シミュレーター</h1>
+<div class="sub">RP2040 + 240×240 丸型LCD(GC9A01想定) / 1/24秒(コマ)表示 / 6秒・60秒・100秒 切替</div>
+
+<div class="wrap">
+  <div class="device-col">
+    <div class="case"><div class="lcd"><canvas id="lcd" width="240" height="240"></canvas></div></div>
+    <div class="btns">
+      <button class="btn" id="bA"><b>A</b>START / STOP<small>Space</small></button>
+      <button class="btn" id="bB"><b>B</b>LAP / RESET<small>Enter</small></button>
+      <button class="btn" id="bC"><b>C</b>VIEW<small>V ・ 長押し(0.7秒)で<br>MODE切替 / M</small></button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>現在の状態</h2>
+      <div class="status">
+        <span class="big" id="tNow">1:0:0</span>
+        <span class="pill" id="pState">RESET</span>
+        <span class="pill" id="pFrames">0コマ</span>
+      </div>
+      <div class="row" style="margin-top:10px"><label>モード</label>
+        <div class="modes" id="modes"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>ラップ(アプリ画面と同じ並び)</h2>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>シート</th><th>秒</th><th>コマ</th><th>秒(トータル)</th><th>コマ数</th><th>差分</th></tr></thead>
+          <tbody id="laps"></tbody>
+        </table>
+        <div class="empty" id="lapsEmpty">ラップなし(計測中に B を押すと記録)</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>シミュレーター設定</h2>
+      <div class="row"><label>時間の進み</label>
+        <select id="speed"><option value="1">×1(実時間)</option><option value="5">×5</option><option value="20">×20</option></select>
+      </div>
+      <div class="row"><label>描画FPS上限</label>
+        <select id="fpsCap"><option value="60">60(制限なし)</option><option value="30">30</option><option value="20">20</option><option value="10">10</option></select>
+        <span class="pill" id="fpsNow">-- fps</span>
+      </div>
+      <div class="row"><label>針の動き</label>
+        <select id="hand"><option value="smooth">なめらか</option><option value="step">1コマずつ(コマ送り)</option></select>
+      </div>
+      <div class="row"><label>盤面画像の差し替え</label>
+        <input type="file" id="face" accept="image/*">
+      </div>
+      <p class="note">差し替え画像は <b>針・数字なし</b> の正方形を推奨(240×240に縮小して使用。数字は動的に描画)。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Core logic  (CircuitPython版に移植しやすいよう、描画と分離)
+   ============================================================ */
+const FPS = 24;              // 1秒 = 24コマ
+const SHEET_FRAMES = 144;    // 1シート = 6秒 = 144コマ
+const LONG_PRESS_MS = 700;
+const MODES = [
+  { key: 6,   name: "6s",   period: 6,   labels: ["6","1","2","3","4","5"] },
+  { key: 60,  name: "60s",  period: 60,  labels: ["60","10","20","30","40","50"] },
+  { key: 100, name: "100s", period: 100, labels: ["100","10","20","30","40","50","60","70","80","90"] },
+];
+
+const sw = {
+  state: "reset",          // reset | running | stopped
+  mode: 0,
+  accMs: 0,                // 停止中までに積算した時間
+  startedAt: 0,            // running開始時の仮想時刻
+  laps: [],                // {frames, diff}
+  view: "dial",            // dial | list
+  toast: "", toastUntil: 0,
+};
+
+let vclock = 0;            // 仮想時計(ms)。speed倍で進む
+const elapsedMs = () => sw.state === "running" ? sw.accMs + (vclock - sw.startedAt) : sw.accMs;
+const totalFrames = (ms = elapsedMs()) => Math.floor(ms * FPS / 1000);
+
+function fmtFrames(F) {
+  const sheet = Math.floor(F / SHEET_FRAMES) + 1;
+  const rem = F % SHEET_FRAMES;
+  return { sheet, sec: Math.floor(rem / FPS), fr: rem % FPS, tsec: Math.floor(F / FPS), tfr: F % FPS };
+}
+
+function setToast(msg) { sw.toast = msg; sw.toastUntil = performance.now() + 1300; }
+
+function pressA() {                       // START / STOP
+  if (sw.state === "running") {
+    sw.accMs += vclock - sw.startedAt; sw.state = "stopped";
+  } else {
+    sw.startedAt = vclock; sw.state = "running";
+  }
+}
+function pressB() {                       // LAP / RESET
+  if (sw.state === "running") {
+    if (sw.laps.length >= 99) { setToast("LAP FULL"); return; }
+    const F = totalFrames();
+    const prev = sw.laps.length ? sw.laps[sw.laps.length - 1].frames : null;
+    sw.laps.push({ frames: F, diff: prev === null ? null : F - prev });
+  } else {
+    sw.state = "reset"; sw.accMs = 0; sw.laps = [];
+  }
+}
+function pressC(long) {                   // VIEW / (長押し)MODE
+  if (!long) { sw.view = sw.view === "dial" ? "list" : "dial"; return; }
+  if (sw.state === "running") { setToast("STOP FIRST"); return; }
+  sw.mode = (sw.mode + 1) % MODES.length;
+  sw.state = "reset"; sw.accMs = 0; sw.laps = [];
+  setToast("MODE " + MODES[sw.mode].name);
+}
+
+/* ============================================================
+   LCD rendering (240x240, 丸型)
+   ============================================================ */
+const cv = document.getElementById("lcd");
+const g = cv.getContext("2d");
+const C = 120, R = 120;
+let face = new Image();
+let faceReady = false;
+face.onload = () => { faceReady = true; };
+face.src = "__FACE_DATA_URI__";
+
+const FONT = '"Helvetica Neue", Helvetica, Arial, "Hiragino Sans", sans-serif';
+
+function drawDial(ms) {
+  const m = MODES[sw.mode];
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 240, 240);
+  if (faceReady) g.drawImage(face, 0, 0, 240, 240);
+
+  // 数字(モードごとに動的描画 → 盤面画像は数字なしでOK)
+  const n = m.labels.length;
+  g.fillStyle = "#111"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = `bold ${n === 6 ? 21 : 15}px ${FONT}`;
+  m.labels.forEach((t, i) => {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const r = n === 6 ? 79 : 83;
+    g.fillText(t, C + Math.cos(a) * r, C + Math.sin(a) * r + 1);
+  });
+
+  // ラップ位置の目印(盤の縁にオレンジの短い線)
+  g.strokeStyle = "#ff8a00"; g.lineWidth = 2; g.lineCap = "butt";
+  sw.laps.forEach(l => {
+    const a = ((l.frames / FPS) % m.period) / m.period * Math.PI * 2 - Math.PI / 2;
+    g.beginPath();
+    g.moveTo(C + Math.cos(a) * 108, C + Math.sin(a) * 108);
+    g.lineTo(C + Math.cos(a) * 116, C + Math.sin(a) * 116);
+    g.stroke();
+  });
+
+  // 中央付近の表示: モード名 + 状態ドット + コマ数
+  const F = totalFrames(ms);
+  g.font = `bold 10px ${FONT}`; g.fillStyle = "#555";
+  g.fillText(m.name, C - 32, C - 40);
+  g.fillStyle = sw.state === "running" ? "#1fa84a" : sw.state === "stopped" ? "#e0a020" : "#aaa";
+  g.beginPath(); g.arc(C + 22, C - 37, 3, 0, 7); g.fill();
+  g.fillStyle = "#111"; g.font = `13px ${FONT}`;
+  g.fillText(String(F), C + 40, C - 40);
+
+  // 針
+  let t = (ms / 1000);
+  if (document.getElementById("hand").value === "step") t = F / FPS;
+  const deg = ((t % m.period) / m.period) * 360;
+  g.save(); g.translate(C, C); g.rotate(deg * Math.PI / 180);
+  g.fillStyle = "#111";
+  g.beginPath();
+  g.moveTo(-2.4, 24); g.lineTo(-1.1, -100); g.lineTo(0, -106); g.lineTo(1.1, -100); g.lineTo(2.4, 24);
+  g.closePath(); g.fill();
+  g.restore();
+  g.fillStyle = "#2a2a2a"; g.beginPath(); g.arc(C, C, 6.5, 0, 7); g.fill();
+  g.fillStyle = "#9a9a9a"; g.beginPath(); g.arc(C, C, 3.2, 0, 7); g.fill();
+}
+
+function drawList(ms) {
+  g.fillStyle = "#0b0c0e"; g.fillRect(0, 0, 240, 240);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#7d828a"; g.font = `bold 11px ${FONT}`;
+  g.fillText("LAP  " + MODES[sw.mode].name, C, 30);
+  const f = fmtFrames(totalFrames(ms));
+  g.fillStyle = sw.state === "running" ? "#8ff0a4" : "#fff";
+  g.font = `bold 30px ${FONT}`;
+  g.fillText(`${f.sheet}:${f.sec}:${String(f.fr).padStart(2, "0")}`, C, 62);
+  g.font = `15px "SF Mono", Menlo, Consolas, monospace`;
+  const rows = sw.laps.slice(-5);
+  const base = sw.laps.length - rows.length;
+  if (!rows.length) { g.fillStyle = "#555"; g.fillText("— no lap —", C, 135); }
+  rows.forEach((l, i) => {
+    const ff = fmtFrames(l.frames);
+    const y = 98 + i * 24;
+    const idx = String(base + i + 1).padStart(2, " ");
+    g.fillStyle = "#7d828a"; g.textAlign = "right"; g.fillText("#" + idx, 52, y);
+    g.fillStyle = "#fff";   g.fillText(`${ff.sheet}:${ff.sec}:${String(ff.fr).padStart(2, "0")}`, 130, y);
+    g.fillStyle = "#ffb454"; g.fillText(l.diff === null ? "" : "+" + l.diff, 188, y);
+  });
+}
+
+function drawToast() {
+  if (performance.now() > sw.toastUntil) return;
+  g.font = `bold 14px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+  const w = g.measureText(sw.toast).width + 22;
+  g.fillStyle = "rgba(20,20,20,.88)";
+  g.beginPath(); g.roundRect(C - w / 2, 172, w, 26, 13); g.fill();
+  g.fillStyle = "#fff"; g.fillText(sw.toast, C, 186);
+}
+
+function render() {
+  const ms = elapsedMs();
+  g.save();
+  g.clearRect(0, 0, 240, 240);
+  g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.clip();
+  if (sw.view === "dial") drawDial(ms); else drawList(ms);
+  drawToast();
+  g.restore();
+}
+
+/* ============================================================
+   Panel (side UI)
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2, "0");
+
+$("modes").innerHTML = MODES.map((m, i) => `<span class="mode" data-i="${i}">${m.name}</span>`).join("");
+
+function updatePanel() {
+  const F = totalFrames();
+  const f = fmtFrames(F);
+  $("tNow").textContent = `${f.sheet}:${f.sec}:${f.fr}`;
+  const p = $("pState");
+  p.textContent = sw.state.toUpperCase();
+  p.className = "pill " + (sw.state === "running" ? "run" : sw.state === "stopped" ? "stop" : "");
+  $("pFrames").textContent = F + "コマ";
+  document.querySelectorAll(".mode").forEach(e => e.classList.toggle("on", +e.dataset.i === sw.mode));
+}
+
+let lastLapCount = -1;
+function updateLaps() {
+  if (sw.laps.length === lastLapCount && sw.laps.length) return;
+  lastLapCount = sw.laps.length;
+  $("lapsEmpty").style.display = sw.laps.length ? "none" : "block";
+  $("laps").innerHTML = sw.laps.map(l => {
+    const f = fmtFrames(l.frames);
+    return `<tr><td class="sheet"><b>${f.sheet}</b>:</td><td class="sec"><b>${f.sec}</b>:</td><td class="fr"><b>${f.fr}</b></td>` +
+           `<td class="dim">(${f.tsec} : ${f.tfr})</td><td>${l.frames}</td><td>${l.diff === null ? "" : l.diff}</td></tr>`;
+  }).join("");
+  const box = document.querySelector(".tbl-scroll"); box.scrollTop = box.scrollHeight;
+}
+
+/* ============================================================
+   Main loop
+   ============================================================ */
+let lastReal = performance.now(), lastDraw = 0, frames = 0, fpsT = performance.now();
+function speed() { return +$("speed").value; }
+function loop(now) {
+  vclock += (now - lastReal) * speed(); lastReal = now;
+  const cap = +$("fpsCap").value;
+  if (now - lastDraw >= 1000 / cap - 2) {
+    lastDraw = now; render(); frames++;
+  }
+  updatePanel(); updateLaps();
+  if (now - fpsT >= 1000) { $("fpsNow").textContent = frames + " fps"; frames = 0; fpsT = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ============================================================
+   Inputs
+   ============================================================ */
+function bindButton(el, onShort, onLong) {
+  let timer = null, long = false;
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); el.classList.add("down"); long = false;
+    if (onLong) timer = setTimeout(() => { long = true; onLong(); }, LONG_PRESS_MS);
+  });
+  const up = () => {
+    el.classList.remove("down");
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!long && onShort && el._armed) onShort();
+    el._armed = false;
+  };
+  el.addEventListener("pointerdown", () => { el._armed = true; });
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointerleave", () => { el._armed = false; up(); });
+}
+bindButton($("bA"), pressA);
+bindButton($("bB"), pressB);
+bindButton($("bC"), () => pressC(false), () => pressC(true));
+
+const keyHeld = {};
+addEventListener("keydown", e => {
+  if (e.repeat || e.target.tagName === "SELECT") return;
+  const k = e.key;
+  if (k === " ") { pressA(); flash("bA"); }
+  else if (k === "Enter" || k === "l" || k === "L") { pressB(); flash("bB"); }
+  else if (k === "v" || k === "V") { pressC(false); flash("bC"); }
+  else if (k === "m" || k === "M") { pressC(true); flash("bC"); }
+  else return;
+  e.preventDefault();
+});
+function flash(id) { const b = $(id); b.classList.add("down"); setTimeout(() => b.classList.remove("down"), 120); }
+
+$("face").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  const im = new Image();
+  im.onload = () => { face = im; faceReady = true; };
+  im.src = url;
+});
+
+/* テスト/デバッグ用フック */
+window.__sw = { sw, advance: ms => { vclock += ms; }, pressA, pressB, pressC, fmtFrames, totalFrames };
+</script>
+</body>
+</html>
