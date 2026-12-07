@@ -2576,7 +2576,7 @@
 
   /* ---------- クレジット(設定から) ---------- */
   const CREDITS = [
-    ['開発', 'Akihito Abe'], ['SPECIAL THANKS', 'Mayumi'],
+    ['開発', 'Akihito Abe  (AIの協力: Claude Code / Anthropic)'], ['SPECIAL THANKS', 'Mayumi'],
     ['音声(あなたの掛け声など)', 'VOICEVOX:ずんだもん'],
     ['音声(CPUの掛け声)', 'Open JTalk(pyopenjtalk)。音響モデル: Mei (MMDAgent Example Characters) CC BY 3.0'],
     ['ビデオ', '「7人孫爺の健康麻雀教室」(麻雀の勉強の動画・サムネイル)'],
