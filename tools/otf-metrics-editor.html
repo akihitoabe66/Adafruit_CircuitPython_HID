@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OTF 垂直メトリクス実験エディタ</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; --okbg:#e8f6ec; --chg:#fde68a; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151c; --card:#1b2030; --fg:#e6e9f0; --mute:#97a0b5; --line:#2c3347; --acc:#6ea0ff; --warn:#fbbf24; --warnbg:#3a2e12; --ok:#4ade80; --okbg:#12301c; --chg:#5b4a10; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  header, main { max-width:1000px; margin:0 auto; padding:16px 24px 0; }
+  h1 { font-size:20px; margin:0 0 4px; } header p { margin:0; color:var(--mute); }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:26px; text-align:center; background:var(--card); cursor:pointer; margin-top:12px; }
+  #drop.over { border-color:var(--acc); }
+  #drop b { color:var(--acc); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:500; white-space:nowrap; }
+  tr:last-child td, tr:last-child th { border-bottom:none; }
+  input[type=number] { width:96px; font:inherit; padding:3px 6px; border-radius:6px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  input.changed { background:var(--chg); }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; }
+  .mute { color:var(--mute); } .small { font-size:12px; }
+  .warn { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px 12px; margin-top:10px; }
+  .okbox { background:var(--okbg); color:var(--ok); border-radius:8px; padding:8px 12px; margin-top:10px; }
+  button { font:inherit; padding:6px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; margin:2px 4px 2px 0; }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); font-size:15px; padding:9px 20px; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OTF 垂直メトリクス実験エディタ</h1>
+  <p>OTF / TTF の hhea・OS/2・vhea にある垂直メトリクスの数値だけを変更して保存します（字形・名前・その他のテーブルは変更しません）。テーブルのチェックサムは自動で再計算します。</p>
+</header>
+<main>
+  <div class="warn">⚠ 実験用です。変更したフォントは社外に配布しないでください。商用フォントの場合、改変が許諾で禁止されていないか確認してください。最終的な修正はフォントメーカーから正式版を受け取る前提です。</div>
+  <div id="drop"><b>OTF / TTF をドロップ</b>、またはクリックして選択<input id="file" type="file" accept=".otf,.ttf" hidden></div>
+  <div id="out"></div>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tagAt = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o+1), dv.getUint8(o+2), dv.getUint8(o+3));
+
+/* 編集可能なフィールド: [キー, 表示名, テーブル, オフセット, 型, 説明] */
+const FIELDS = [
+  ['hhea.asc',  'hhea Ascender',   'hhea', 4,  'i16', 'macOS / 多くのブラウザ'],
+  ['hhea.desc', 'hhea Descender',  'hhea', 6,  'i16', '負の値'],
+  ['hhea.gap',  'hhea LineGap',    'hhea', 8,  'i16', ''],
+  ['typo.asc',  'OS/2 typoAscender',  'OS/2', 68, 'i16', 'USE_TYPO_METRICS 時'],
+  ['typo.desc', 'OS/2 typoDescender', 'OS/2', 70, 'i16', '負の値'],
+  ['typo.gap',  'OS/2 typoLineGap',   'OS/2', 72, 'i16', ''],
+  ['win.asc',   'OS/2 winAscent',  'OS/2', 74, 'u16', 'Windows GDI 系'],
+  ['win.desc',  'OS/2 winDescent', 'OS/2', 76, 'u16', '正の値で格納'],
+  ['vhea.asc',  'vhea Ascender（縦書き）',  'vhea', 4, 'i16', 'あれば'],
+  ['vhea.desc', 'vhea Descender（縦書き）', 'vhea', 6, 'i16', ''],
+  ['vhea.gap',  'vhea LineGap（縦書き）',   'vhea', 8, 'i16', ''],
+];
+
+let F = null; // {name, buf, tables, orig:{}, upm}
+
+function checksum(bytes, start, len) {
+  let sum = 0; const end = start + len;
+  for (let i = start; i < end; i += 4) {
+    const v = ((bytes[i] << 24) | ((bytes[i+1] || 0) << 16) | ((bytes[i+2] || 0) << 8) | (bytes[i+3] || 0)) >>> 0;
+    sum = (sum + v) >>> 0;
+  }
+  return sum;
+}
+function safeChecksum(bytes, off, len) {   // 4バイト境界までゼロ詰めして計算（範囲外は0）
+  const padded = new Uint8Array(Math.ceil(len / 4) * 4); padded.set(bytes.subarray(off, off + len));
+  return checksum(padded, 0, padded.length);
+}
+
+function load(buf, name) {
+  const dv = new DataView(buf), sig = dv.getUint32(0);
+  if (tagAt(dv, 0) === 'ttcf') throw new Error('TTC/OTC は未対応です。単体の OTF/TTF を使ってください。');
+  if (sig !== 0x4F54544F && sig !== 0x00010000) throw new Error('OTF / TTF として認識できません（WOFF 等は未対応）');
+  const n = dv.getUint16(4), tables = {};
+  for (let i = 0; i < n; i++) { const o = 12 + i * 16; tables[tagAt(dv, o)] = { dir: o, off: dv.getUint32(o + 8), len: dv.getUint32(o + 12), sum: dv.getUint32(o + 4) }; }
+  if (!tables.head || !tables.hhea || !tables['OS/2']) throw new Error('head / hhea / OS/2 のいずれかがありません');
+  const orig = {};
+  for (const [k, , t, o, ty] of FIELDS) { const T = tables[t]; if (!T || o + 2 > T.len) continue; orig[k] = ty === 'i16' ? dv.getInt16(T.off + o) : dv.getUint16(T.off + o); }
+  const os2 = tables['OS/2'], fsSel = dv.getUint16(os2.off + 62), upm = dv.getUint16(tables.head.off + 18);
+  const head = { yMax: dv.getInt16(tables.head.off + 42), yMin: dv.getInt16(tables.head.off + 38) };
+  F = { name, buf, tables, orig, fsSel, upm, head, hasDSIG: !!tables.DSIG };
+}
+
+function currentValues() {
+  const v = {}; for (const k of Object.keys(F.orig)) { const el = $('#f_' + k.replace('.', '_')); v[k] = el ? parseInt(el.value, 10) : F.orig[k]; }
+  v.useTypo = $('#useTypo').checked; return v;
+}
+
+function render() {
+  let rows = FIELDS.filter(f => f[0] in F.orig).map(([k, label, , , , note]) => `<tr><th>${label}</th><td class="mono">${F.orig[k]}</td><td><input type="number" id="f_${k.replace('.', '_')}" value="${F.orig[k]}" data-k="${k}"></td><td class="small mute">${note}</td></tr>`).join('');
+  $('#out').innerHTML = `
+  <section class="card"><h2>${esc(F.name)}  <span class="mute small">unitsPerEm=${F.upm} / head bbox yMax ${F.head.yMax}, yMin ${F.head.yMin}</span></h2>
+    ${F.hasDSIG ? '<div class="warn">DSIG（デジタル署名）があります。編集すると署名が無効になります。</div>' : ''}
+    <table><thead><tr><th>項目</th><th>元の値</th><th>新しい値</th><th></th></tr></thead><tbody>${rows}
+    <tr><th>USE_TYPO_METRICS (fsSelection bit7)</th><td class="mono">${(F.fsSel >> 7) & 1}</td><td><input type="checkbox" id="useTypo" ${(F.fsSel >> 7) & 1 ? 'checked' : ''}></td><td class="small mute">typo を優先させる指定</td></tr></tbody></table>
+    <p id="calc" class="small mute"></p></section>
+  <section class="card"><h2>プリセット</h2>
+    <button data-p="reset">元の値に戻す</button>
+    <button data-p="diag">診断用（各項目を別の値にする）</button>
+    <button data-p="allhhea">typo・win を hhea に揃える</button>
+    <button data-p="winbbox">win を bbox 以上にする（欠け防止）</button>
+    <p class="small mute"><b>診断用</b>: hhea=1100/-300、typo=1200/-400、win=1300/500、vhea=600/-600 という、すべて違う値にします。このフォントで SWF を出力し、SWF の Ascent を ÷20.48 した値が上のどれと一致するかで、Animate が読んでいる項目が分かります（どれとも一致しなければ、フォントの数値は使われていません）。</p></section>
+  <section class="card"><button class="primary" id="save">変更して保存</button> <span id="msg" class="small mute"></span><div id="verify"></div></section>`;
+  document.querySelectorAll('input[type=number]').forEach(i => i.oninput = update);
+  $('#useTypo').onchange = update;
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => preset(b.dataset.p));
+  $('#save').onclick = save; update();
+}
+
+function setVals(m) { for (const [k, v] of Object.entries(m)) { const el = $('#f_' + k.replace('.', '_')); if (el) el.value = v; } update(); }
+function preset(p) {
+  const o = F.orig;
+  if (p === 'reset') { setVals(o); $('#useTypo').checked = !!((F.fsSel >> 7) & 1); update(); }
+  if (p === 'diag') setVals({ 'hhea.asc': 1100, 'hhea.desc': -300, 'hhea.gap': 0, 'typo.asc': 1200, 'typo.desc': -400, 'typo.gap': 0, 'win.asc': 1300, 'win.desc': 500, 'vhea.asc': 600, 'vhea.desc': -600, 'vhea.gap': 0 });
+  if (p === 'allhhea') { const v = currentValues(); setVals({ 'typo.asc': v['hhea.asc'], 'typo.desc': v['hhea.desc'], 'typo.gap': v['hhea.gap'], 'win.asc': v['hhea.asc'], 'win.desc': -v['hhea.desc'] }); }
+  if (p === 'winbbox') setVals({ 'win.asc': Math.max(o['win.asc'], F.head.yMax), 'win.desc': Math.max(o['win.desc'], -F.head.yMin) });
+}
+
+function update() {
+  const v = currentValues(); let chg = 0;
+  document.querySelectorAll('input[type=number]').forEach(i => { const c = parseInt(i.value, 10) !== F.orig[i.dataset.k]; i.classList.toggle('changed', c); if (c) chg++; });
+  if (v.useTypo !== !!((F.fsSel >> 7) & 1)) chg++;
+  const h = (a, d, g) => `${a - d + g} (${((a - d + g) / F.upm * 100).toFixed(1)}%)`;
+  $('#calc').innerHTML = `行高: hhea ${h(v['hhea.asc'], v['hhea.desc'], v['hhea.gap'])} / typo ${h(v['typo.asc'], v['typo.desc'], v['typo.gap'])} / win ${h(v['win.asc'], -v['win.desc'], 0)}　— 変更項目: <b>${chg}</b>`;
+}
+
+function patch(v) {
+  const out = F.buf.slice(0), dv = new DataView(out), bytes = new Uint8Array(out), touched = new Set();
+  for (const [k, , t, o, ty] of FIELDS) {
+    if (!(k in F.orig) || v[k] === F.orig[k]) continue;
+    const T = F.tables[t], p = T.off + o;
+    if (ty === 'i16') { if (v[k] < -32768 || v[k] > 32767) throw new Error(k + ' は -32768〜32767 の範囲で指定してください'); dv.setInt16(p, v[k]); }
+    else { if (v[k] < 0 || v[k] > 65535) throw new Error(k + ' は 0〜65535 の範囲で指定してください'); dv.setUint16(p, v[k]); }
+    touched.add(t);
+  }
+  const T = F.tables['OS/2'], newSel = (F.fsSel & ~128) | (v.useTypo ? 128 : 0);
+  if (newSel !== F.fsSel) { dv.setUint16(T.off + 62, newSel); touched.add('OS/2'); }
+  for (const t of touched) { const X = F.tables[t]; dv.setUint32(X.dir + 4, safeChecksum(bytes, X.off, X.len)); }
+  if (touched.size) {
+    const H = F.tables.head; dv.setUint32(H.off + 8, 0);
+    dv.setUint32(H.off + 8, (0xB1B0AFBA - safeChecksum(bytes, 0, bytes.length)) >>> 0);
+  }
+  return { out, touched: [...touched] };
+}
+
+function verify(out, touched) {
+  const bytes = new Uint8Array(out), dv = new DataView(out), res = [];
+  for (const t of touched) {
+    const X = F.tables[t]; res.push(`${t}: ${safeChecksum(bytes, X.off, X.len) === dv.getUint32(X.dir + 4) ? 'OK' : 'NG'}`);
+  }
+  const total = safeChecksum(bytes, 0, bytes.length) === 0xB1B0AFBA;
+  // 他のテーブルが完全に同一か
+  const orig = new Uint8Array(F.buf); let same = true;
+  for (const [t, X] of Object.entries(F.tables)) {
+    if (touched.includes(t) || t === 'head') continue;
+    for (let i = 0; i < X.len; i++) if (orig[X.off + i] !== bytes[X.off + i]) { same = false; break; }
+  }
+  return { ok: total && !res.some(r => r.endsWith('NG')) && same, text: `変更テーブルのチェックサム → ${res.join(', ') || '(変更なし)'} / ファイル全体のチェックサム → ${total ? 'OK' : 'NG'} / 他のテーブルのバイト列 → ${same ? '元と同一' : '変化あり'}` };
+}
+
+function save() {
+  try {
+    const v = currentValues(), { out, touched } = patch(v);
+    if (!touched.length) { $('#msg').textContent = '変更がありません'; return; }
+    const r = verify(out, touched);
+    $('#verify').innerHTML = `<div class="${r.ok ? 'okbox' : 'warn'}">${r.ok ? '検証OK: ' : '検証NG: '}${esc(r.text)}</div>`;
+    if (!r.ok) return;
+    const ext = (F.name.match(/\.[^.]+$/) || ['.otf'])[0], a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out], { type: 'font/otf' })); a.download = F.name.replace(/\.[^.]+$/, '') + '_metrics' + ext;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('#msg').textContent = '保存しました: ' + a.download;
+  } catch (e) { $('#verify').innerHTML = `<div class="warn">⚠ ${esc(e.message)}</div>`; }
+}
+
+async function handle(f) {
+  try { load(await f.arrayBuffer(), f.name); render(); } catch (e) { $('#out').innerHTML = `<div class="warn">⚠ ${esc(e.message)}</div>`; }
+}
+const drop = $('#drop'), inp = $('#file');
+drop.onclick = () => inp.click(); inp.onchange = () => inp.files[0] && handle(inp.files[0]);
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => handle(e.dataTransfer.files[0]));
+window.addEventListener('dragover', e => e.preventDefault()); window.addEventListener('drop', e => e.preventDefault());
+</script>
+</body>
+</html>
