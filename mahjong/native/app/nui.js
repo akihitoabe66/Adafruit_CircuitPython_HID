@@ -2331,7 +2331,7 @@
   function badgeTop(cx, cy, r, col, k) { // 丸い「A」「B」の印(最前面に 描く画面用)。 白いふち + 色の丸 + 文字
     for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, 255, 255, 255, 255); }
     const r2 = r - 2; for (let dy = -r2; dy <= r2; dy++) { const w = Math.floor(Math.sqrt(r2 * r2 - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, col[0], col[1], col[2], 255); }
-    gfx.textTop(k, cx, cy - Math.round(r * 0.62) + 2, Math.round(r * 1.2), 42, 26, 0, 1);
+    gfx.textTop(k, cx, cy - Math.round(r * 0.62) + 1, Math.round(r * 1.2), 42, 26, 0, 1);
   }
   function hintTop(k, label, x, cy, sz, col, al) { // 「(A) 決定: もう一度 見る」。 al: 0=x から右へ / 1=x が まんなか / 2=x が 右はし
     const r = Math.round(sz * 0.62), w = gfx.measure(label, sz), tot = r * 2 + 8 + w, x0 = al === 1 ? Math.round(x - tot / 2) : al === 2 ? x - tot : x;
