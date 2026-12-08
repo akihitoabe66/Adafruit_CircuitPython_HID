@@ -1,80 +1,4 @@
 <!DOCTYPE html>
-<!--
-=====================================================================
- ベースライン修正ツール（Animate → Flash CS5.5）  ― このファイルの説明書
-=====================================================================
-
-■ このツールは何をするか
-  Animate で書き出した font.swf の「文字の上下の位置」を、Flash CS5.5 で
-  書き出した font.swf と同じ位置に直します。
-  変更するのは、SWF の中の「3つの数字」だけです（合計 6 バイト）。
-    Ascent  （アセント／文字の上側の高さ）  → 20580
-    Descent （ディセント／文字の下側の深さ）→ 4300
-    Leading （リーディング／行間）          → 4400
-  この数値は、BO TBMincho の「正しい配置」としてご指定いただいた値です。
-
-■ なぜ必要か
-  Animate は、フォントファイル（OTF）にどんな数値が入っていても、それを読まずに
-  いつも同じ数値（Ascent 16384 / Descent 3072 / Leading 40）を SWF に書きます。
-  そのため、Flash CS5.5 時代に作った SWF と比べて、文字が約 0.2em
-  （24px の文字で約 4.9px、18px の文字で約 3.7px）上にずれて表示されます。
-  OTF 側を直してもらっても、Animate が無視するため直りません。
-  表示側の SWF（05_000_Title.swf など）は、他の言語の font.swf と共通なので、
-  触らずに、font.swf の数値だけを直す、という方針でこのツールを作りました。
-
-■ 何を変えて、何を変えないか
-  変える  ： 選んだフォントの Ascent / Descent / Leading（6 バイト）だけ。
-  変えない： フォント名、グリフ（文字の形）、その他すべてのデータ。
-            ファイルの長さも変わりません（同じ長さの上書きのみ）。
-  ※ SWF は Adobe が仕様を公開しているファイル形式です。中身の数値を書き換える
-    こと自体は形式に沿った操作です。フォント自体（文字の形や OTF）は一切
-    加工していません。なお、フォントの利用条件はフォント提供元に従ってください。
-
-■ 使い方
-  1. この HTML をブラウザで開き、font.swf をドロップします。
-  2. 表に出たフォントのうち、直したいもの（BO TBMincho）にチェックを入れます。
-  3. 数値は初期値（20580 / 4300 / 4400）のままで構いません。
-  4. 緑の「配置検証OK」が出ていることを確認し、「保存」を押します。
-  5. 「元の名前_BaseLineFIX.swf」が保存されます。元のファイルは変更されません。
-  英語名ツール（swf-font-name-patcher.html）と併用するときは、どちらを先に
-  通しても構いません。（例: font.swf → font_en.swf → font_en_BaseLineFIX.swf）
-
-■ 安全のための自動チェック（保存ボタンが押せるのは、これに合格したときだけ）
-  1. 元のファイルと比べて、変わったバイトが「指定した 6 バイト」の中だけか。
-  2. 書き出した SWF を読み直して、Ascent / Descent / Leading が指定どおりか。
-
-■ 仕組み（技術メモ。担当のプログラマー向け）
-  - SWF = ヘッダ + タグの並び。フォントは DefineFont3 タグ（番号 75）に入る。
-  - DefineFont3 の中の layout 部（Ascent: UI16, Descent: UI16, Leading: SI16）を
-    直接上書きする。単位は 1em = 20480。
-      例: 20580 ÷ 20480 ≒ 1.005em、4300 ÷ 20480 ≒ 0.210em
-  - 圧縮 SWF（CWS）は展開して書き換え、同じ zlib 形式で再圧縮する。
-    LZMA 圧縮（ZWS）は未対応。
-  - すべてブラウザの中だけで処理され、ファイルはどこにも送信されない。
-
-■ 参考にした技術資料（Adobe が公開している SWF の仕様書）
-  「SWF File Format Specification, Version 19」（Adobe Systems）
-    公式の配布場所（Adobe）:
-      https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf
-    ミラー（同じ内容の写し）:
-      https://open-flash.github.io/mirrors/swf-spec-19.pdf
-  参照した箇所:
-    - 第 1 章「SWF file structure」（ヘッダ、圧縮 FWS/CWS、タグの構造）
-    - 第 10 章「Fonts and Text」の DefineFont3 タグ（タグ番号 75）
-      ... FontAscent / FontDescent / FontLeading の位置と型（UI16, UI16, SI16）
-  ※ リンク先は、このツールを作った環境からは開けず、確認できていません。
-    開けない場合は、「SWF File Format Specification Version 19」で検索してください。
-
-■ 保存ファイル名を変えたいとき
-  下の <script> の中の  /* 保存ファイル名の末尾に付ける文字。変えたいときはここだけ書き換える */
-const SUFFIX = '_BaseLineFIX';  の文字を変える。
-
-■ 動作確認の方法（SWF が正しく直ったか）
-  保存した SWF を、もう一度このツールに入れると、Ascent/Descent/Leading が
-  20580 / 4300 / 4400 になっているのを表で確認できます。
-  （SWF の詳細は swf-font-report.html でも確認できます）
-=====================================================================
--->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -119,28 +43,9 @@ const SUFFIX = '_BaseLineFIX';  の文字を変える。
 <body>
 <header>
   <h1>ベースライン修正ツール　Animate → Flash CS5.5</h1>
-  <p>Animate が書き出した font.swf のベースライン（文字の上下位置）を、Flash CS5.5 の配置に合わせて修正します。SWF に埋め込まれた DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
+  <p>SWF に埋め込まれた DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
 </header>
 <main>
-  <section class="card" style="margin-top:12px">
-    <h2>このツールについて</h2>
-    <p style="margin:0 0 8px"><b>目的：</b>Animate で書き出したフォント SWF（font.swf）は、Flash CS5.5 で書き出したものと比べて、文字が少し上にずれて表示されます（24px の文字で約 5px）。このツールは、その文字の上下位置を CS5.5 と同じ位置に直します。</p>
-    <p style="margin:0 0 8px"><b>原因：</b>Animate は、フォントファイル（OTF）の内容にかかわらず、SWF に常に同じ「文字の上下の高さ」の値を書き込みます。そのため OTF 側を調整しても、Animate が書き出す SWF には反映されません。</p>
-    <p style="margin:0 0 8px"><b>変更する内容：</b>SWF 内のフォント情報にある次の 3 つの数値だけです（合計 6 バイト・ファイルの長さは変わりません）。</p>
-    <table style="width:auto;margin:0 0 8px">
-      <thead><tr><th>項目</th><th>意味</th><th>Animate の値</th><th>修正後の値（BO TBMincho）</th></tr></thead>
-      <tbody>
-        <tr><td>Ascent</td><td>文字の上側の高さ</td><td class="mono">16384</td><td class="mono">20580</td></tr>
-        <tr><td>Descent</td><td>文字の下側の深さ</td><td class="mono">3072</td><td class="mono">4300</td></tr>
-        <tr><td>Leading</td><td>行間</td><td class="mono">40</td><td class="mono">4400</td></tr>
-      </tbody>
-    </table>
-    <p style="margin:0 0 8px"><b>変更しないもの：</b>フォント名、文字の形（グリフ）、その他のデータはすべて元のままです。フォントのデータそのもの（OTF）にも手を加えていません。</p>
-    <p style="margin:0 0 8px"><b>安全確認：</b>保存前に自動で、①元のファイルと比べて変わったのが上記 6 バイトだけであること、②書き出した SWF を読み直して値が指定どおりであること、を確認します。確認に失敗すると保存できません。元のファイルは変更されず、別名（末尾に <span class="mono">_BaseLineFIX</span>）で保存されます。</p>
-    <p style="margin:0 0 8px"><b>プライバシー：</b>すべてお使いのブラウザの中で処理され、ファイルはどこにも送信されません。</p>
-    <p style="margin:0" class="small mute"><b>参考資料：</b>Adobe 公開の「SWF File Format Specification, Version 19」（DefineFont3 タグ：FontAscent / FontDescent / FontLeading）<br>
-      <a href="https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf" target="_blank" rel="noopener">https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf</a></p>
-  </section>
   <div class="zones" style="grid-template-columns:1fr">
     <div class="drop" id="dropSwf"><span class="step">1</span><b>font.swf をドロップ</b>（クリックで選択）<input id="fileSwf" type="file" accept=".swf" hidden><div class="files" id="swfInfo">未読み込み</div></div>
   </div>
@@ -148,7 +53,6 @@ const SUFFIX = '_BaseLineFIX';  の文字を変える。
 </main>
 <script>
 "use strict";
-/* 保存ファイル名の末尾に付ける文字。変えたいときはここだけ書き換える */
 const SUFFIX = '_BaseLineFIX';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
