@@ -77,6 +77,12 @@ function safeChecksum(bytes, off, len) {   // 4バイト境界までゼロ詰め
   return checksum(padded, 0, padded.length);
 }
 
+function tableSum(bytes, X, tag) {   // head は checkSumAdjustment を 0 として計算する
+  if (tag !== 'head') return safeChecksum(bytes, X.off, X.len);
+  const c = bytes.slice(X.off, X.off + X.len); c[8] = c[9] = c[10] = c[11] = 0;
+  return safeChecksum(c, 0, c.length);
+}
+
 function load(buf, name) {
   const dv = new DataView(buf), sig = dv.getUint32(0);
   if (tagAt(dv, 0) === 'ttcf') throw new Error('TTC/OTC は未対応です。単体の OTF/TTF を使ってください。');
@@ -88,12 +94,23 @@ function load(buf, name) {
   for (const [k, , t, o, ty] of FIELDS) { const T = tables[t]; if (!T || o + 2 > T.len) continue; orig[k] = ty === 'i16' ? dv.getInt16(T.off + o) : dv.getUint16(T.off + o); }
   const os2 = tables['OS/2'], fsSel = dv.getUint16(os2.off + 62), upm = dv.getUint16(tables.head.off + 18);
   const head = { yMax: dv.getInt16(tables.head.off + 42), yMin: dv.getInt16(tables.head.off + 38) };
-  F = { name, buf, tables, orig, fsSel, upm, head, hasDSIG: !!tables.DSIG };
+  const rev = dv.getInt32(tables.head.off + 4) / 65536, cr = [];
+  if (tables.name) {
+    const N = tables.name, cnt = dv.getUint16(N.off + 2), so = dv.getUint16(N.off + 4);
+    for (let i = 0; i < cnt; i++) {
+      const o = N.off + 6 + i * 12, id = dv.getUint16(o + 6);
+      if (id !== 0) continue;
+      cr.push({ plat: dv.getUint16(o), start: N.off + so + dv.getUint16(o + 10), len: dv.getUint16(o + 8) });
+    }
+  }
+  const c0 = cr.find(c => c.plat === 3) || cr[0];
+  const crSample = c0 ? new TextDecoder(c0.plat === 3 || c0.plat === 0 ? 'utf-16be' : 'latin1').decode(new Uint8Array(buf, c0.start, c0.len)) : '(なし)';
+  F = { name, buf, tables, orig, fsSel, upm, head, rev, cr, crSample, hasDSIG: !!tables.DSIG };
 }
 
 function currentValues() {
   const v = {}; for (const k of Object.keys(F.orig)) { const el = $('#f_' + k.replace('.', '_')); v[k] = el ? parseInt(el.value, 10) : F.orig[k]; }
-  v.useTypo = $('#useTypo').checked; return v;
+  v.useTypo = $('#useTypo').checked; v.rev = parseFloat($('#rev').value); v.cmark = $('#cmark').value.trim(); return v;
 }
 
 function render() {
@@ -102,6 +119,8 @@ function render() {
   <section class="card"><h2>${esc(F.name)}  <span class="mute small">unitsPerEm=${F.upm} / head bbox yMax ${F.head.yMax}, yMin ${F.head.yMin}</span></h2>
     ${F.hasDSIG ? '<div class="warn">DSIG（デジタル署名）があります。編集すると署名が無効になります。</div>' : ''}
     <table><thead><tr><th>項目</th><th>元の値</th><th>新しい値</th><th></th></tr></thead><tbody>${rows}
+    <tr><th>head fontRevision<br><span class="small mute">（Windows のバージョン表示）</span></th><td class="mono">${F.rev.toFixed(3)}</td><td><input type="number" step="0.001" id="rev" value="${F.rev.toFixed(3)}"></td><td class="small mute">OS にインストールされたフォントの識別用</td></tr>
+    <tr><th>コピーライト内の4桁の数字<br><span class="small mute">（識別マーク）</span></th><td class="mono small" style="max-width:260px;word-break:break-all">${esc(F.crSample)}</td><td><input type="text" id="cmark" maxlength="4" placeholder="変更しない" style="width:96px" class="mono"></td><td class="small mute">SWF の DefineFontName のコピーライトに現れ、SWF 側で識別できます（最初に出てくる4桁の数字を置き換え）</td></tr>
     <tr><th>USE_TYPO_METRICS (fsSelection bit7)</th><td class="mono">${(F.fsSel >> 7) & 1}</td><td><input type="checkbox" id="useTypo" ${(F.fsSel >> 7) & 1 ? 'checked' : ''}></td><td class="small mute">typo を優先させる指定</td></tr></tbody></table>
     <p id="calc" class="small mute"></p></section>
   <section class="card"><h2>プリセット</h2>
@@ -112,7 +131,7 @@ function render() {
     <p class="small mute"><b>診断用</b>: hhea=1100/-300、typo=1200/-400、win=1300/500、vhea=600/-600 という、すべて違う値にします。このフォントで SWF を出力し、SWF の Ascent を ÷20.48 した値が上のどれと一致するかで、Animate が読んでいる項目が分かります（どれとも一致しなければ、フォントの数値は使われていません）。</p></section>
   <section class="card"><button class="primary" id="save">変更して保存</button> <span id="msg" class="small mute"></span><div id="verify"></div></section>`;
   document.querySelectorAll('input[type=number]').forEach(i => i.oninput = update);
-  $('#useTypo').onchange = update;
+  $('#useTypo').onchange = update; $('#rev').oninput = update; $('#cmark').oninput = update;
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => preset(b.dataset.p));
   $('#save').onclick = save; update();
 }
@@ -120,16 +139,18 @@ function render() {
 function setVals(m) { for (const [k, v] of Object.entries(m)) { const el = $('#f_' + k.replace('.', '_')); if (el) el.value = v; } update(); }
 function preset(p) {
   const o = F.orig;
-  if (p === 'reset') { setVals(o); $('#useTypo').checked = !!((F.fsSel >> 7) & 1); update(); }
-  if (p === 'diag') setVals({ 'hhea.asc': 1100, 'hhea.desc': -300, 'hhea.gap': 0, 'typo.asc': 1200, 'typo.desc': -400, 'typo.gap': 0, 'win.asc': 1300, 'win.desc': 500, 'vhea.asc': 600, 'vhea.desc': -600, 'vhea.gap': 0 });
+  if (p === 'reset') { setVals(o); $('#useTypo').checked = !!((F.fsSel >> 7) & 1); $('#rev').value = F.rev.toFixed(3); $('#cmark').value = ''; update(); }
+  if (p === 'diag') { $('#rev').value = '9.000'; $('#cmark').value = '9999'; setVals({ 'hhea.asc': 1100, 'hhea.desc': -300, 'hhea.gap': 0, 'typo.asc': 1200, 'typo.desc': -400, 'typo.gap': 0, 'win.asc': 1300, 'win.desc': 500, 'vhea.asc': 600, 'vhea.desc': -600, 'vhea.gap': 0 }); }
   if (p === 'allhhea') { const v = currentValues(); setVals({ 'typo.asc': v['hhea.asc'], 'typo.desc': v['hhea.desc'], 'typo.gap': v['hhea.gap'], 'win.asc': v['hhea.asc'], 'win.desc': -v['hhea.desc'] }); }
   if (p === 'winbbox') setVals({ 'win.asc': Math.max(o['win.asc'], F.head.yMax), 'win.desc': Math.max(o['win.desc'], -F.head.yMin) });
 }
 
 function update() {
   const v = currentValues(); let chg = 0;
-  document.querySelectorAll('input[type=number]').forEach(i => { const c = parseInt(i.value, 10) !== F.orig[i.dataset.k]; i.classList.toggle('changed', c); if (c) chg++; });
+  document.querySelectorAll('input[type=number]').forEach(i => { if (!i.dataset.k) return; const c = parseInt(i.value, 10) !== F.orig[i.dataset.k]; i.classList.toggle('changed', c); if (c) chg++; });
   if (v.useTypo !== !!((F.fsSel >> 7) & 1)) chg++;
+  if (Math.abs(v.rev - F.rev) > 0.0004) chg++;
+  if (v.cmark) chg++;
   const h = (a, d, g) => `${a - d + g} (${((a - d + g) / F.upm * 100).toFixed(1)}%)`;
   $('#calc').innerHTML = `行高: hhea ${h(v['hhea.asc'], v['hhea.desc'], v['hhea.gap'])} / typo ${h(v['typo.asc'], v['typo.desc'], v['typo.gap'])} / win ${h(v['win.asc'], -v['win.desc'], 0)}　— 変更項目: <b>${chg}</b>`;
 }
@@ -145,7 +166,25 @@ function patch(v) {
   }
   const T = F.tables['OS/2'], newSel = (F.fsSel & ~128) | (v.useTypo ? 128 : 0);
   if (newSel !== F.fsSel) { dv.setUint16(T.off + 62, newSel); touched.add('OS/2'); }
-  for (const t of touched) { const X = F.tables[t]; dv.setUint32(X.dir + 4, safeChecksum(bytes, X.off, X.len)); }
+  if (Math.abs(v.rev - F.rev) > 0.0004) { dv.setInt32(F.tables.head.off + 4, Math.round(v.rev * 65536)); touched.add('head'); }
+  if (v.cmark) {
+    if (!/^\d{4}$/.test(v.cmark)) throw new Error('識別マークは、半角数字4桁で入力してください（例: 9999）');
+    let n = 0;
+    for (const c of F.cr) {
+      const wide = c.plat === 3 || c.plat === 0, step = wide ? 2 : 1, chars = Math.floor(c.len / step);
+      const at = i => wide ? (bytes[c.start + i * 2] === 0 ? bytes[c.start + i * 2 + 1] : -1) : bytes[c.start + i];
+      for (let i = 0; i + 4 <= chars; i++) {
+        if ([0, 1, 2, 3].every(k => { const b = at(i + k); return b >= 48 && b <= 57; })) {
+          for (let k = 0; k < 4; k++) bytes[c.start + (i + k) * step + (wide ? 1 : 0)] = v.cmark.charCodeAt(k);
+          n++; break;
+        }
+      }
+    }
+    if (!n) throw new Error('コピーライトに4桁の数字が見つかりませんでした');
+    touched.add('name');
+  }
+  if (touched.has('head')) dv.setUint32(F.tables.head.off + 8, 0);
+  for (const t of touched) { const X = F.tables[t]; dv.setUint32(X.dir + 4, tableSum(bytes, X, t)); }
   if (touched.size) {
     const H = F.tables.head; dv.setUint32(H.off + 8, 0);
     dv.setUint32(H.off + 8, (0xB1B0AFBA - safeChecksum(bytes, 0, bytes.length)) >>> 0);
@@ -156,7 +195,7 @@ function patch(v) {
 function verify(out, touched) {
   const bytes = new Uint8Array(out), dv = new DataView(out), res = [];
   for (const t of touched) {
-    const X = F.tables[t]; res.push(`${t}: ${safeChecksum(bytes, X.off, X.len) === dv.getUint32(X.dir + 4) ? 'OK' : 'NG'}`);
+    const X = F.tables[t]; res.push(`${t}: ${tableSum(bytes, X, t) === dv.getUint32(X.dir + 4) ? 'OK' : 'NG'}`);
   }
   const total = safeChecksum(bytes, 0, bytes.length) === 0xB1B0AFBA;
   // 他のテーブルが完全に同一か
