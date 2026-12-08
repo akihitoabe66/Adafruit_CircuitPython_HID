@@ -2347,7 +2347,7 @@
     const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
     if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); hintTop('A', '決定: もう一度 見る', SW / 2, 240, 26, WHITE, 1); hintTop('B', '戻る: 一覧へ もどる', SW / 2, 284, 26, WHITE, 1); }
-    if (S.padMini) { const my = show ? 308 : 386; F(SW - 322, my, 306, 66, [0, 0, 0], 235); F(SW - 322, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', SW - 169, my + 8, 19, [255, 214, 120], 1); TT('スタートボタン2回で つながるよ', SW - 169, my + 35, 19, WHITE, 1); S.pmT = now; dirty(); } // 再生中: 右下に 小さく(下の操作の帯が出ているときは、その上に)
+    if (S.padMini) { const my = 52; F(SW - 322, my, 306, 66, [0, 0, 0], 235); F(SW - 322, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', SW - 169, my + 8, 19, [255, 214, 120], 1); TT('スタートボタン2回で つながるよ', SW - 169, my + 35, 19, WHITE, 1); S.pmT = now; dirty(); } // 再生中: 右下に 小さく(下の操作の帯が出ているときは、その上に)
     if (!show) return;
     F(0, 0, SW, 46, [0, 0, 0], 255); TT(p.f.title, 20, 8, fitSz(p.f.title, 26, 560, 16), WHITE);
     if (p.paused && !p.end) { F(SW - 200, 6, 184, 34, [255, 220, 40], 255); TT('一時停止中', SW - 108, 9, 24, [30, 30, 20], 1); }
@@ -2679,7 +2679,7 @@
     let fl = false; try { const t = __readtext('/dev/shm/mj_padsleep.txt'); fl = !!(t && /^1/.test(t)); } catch (e) { /* ignore */ } // mjpad(コントローラーを読むプログラム)が「無線が 切れたかも」と 知らせる印。 ゲームを 起動する前から 切れていた ときも わかる
     const edge = fl && !S._psPrev; S._psPrev = fl; if (!fl) S._psSeen = false; if (edge) S._psSeen = true;
     const vplay = S.mode === 'video' && S.vid && S.vid.view === 'play' && !(S.vid.p && (S.vid.p.paused || S.vid.p.end));
-    if (vplay) { if (S._psSeen && fl && padWireless() && !S.padMini) { S.padMini = true; S.padMiniT = __now(); dirty(); } return; } // 動画の再生中は 大きな案内は出さない(5分で出ると困る)。 無線が切れた印が 出たときだけ、右上に 小さく知らせる
+    if (vplay) { if (S.padMini && !fl) { S.padMini = false; dirty(); } if (S._psSeen && fl && padWireless() && !S.padMini) { S.padMini = true; S.padMiniT = __now(); dirty(); } return; } // 動画の再生中は 大きな案内は出さない(5分で出ると困る)。 無線が切れた印が 出たときだけ、右上に 小さく知らせる
     if (S.padMini) { S.padMini = false; dirty(); }
     if ((nw - S.lastInT >= PADGUIDE_MS || (S._psSeen && fl)) && padWaiting() && padWireless()) { S.padGuide = true; S._psSeen = false; dirty(); }
   }
@@ -2703,7 +2703,7 @@
   window.__key = function (k) {
     if (S.heatStop) { dirty(); return; } /* 熱すぎ・電源不足のあいだは、ボタンを受けつけない(危険の画面) */
     if (S.mode === 'boot') return; /* 準備のあいだは ボタンを受けつけない */
-    S.lastInT = __now(); if (S.padGuide) { S.padGuide = false; dirty(); return; } /* 「コントローラーが 切れて いませんか?」の案内が 出ているときは、最初の 1回の ボタンは 案内を 消すだけ(ゲームには 伝えない) */
+    S.lastInT = __now(); if (S.padMini) { S.padMini = false; S._psSeen = false; dirty(); } if (S.padGuide) { S.padGuide = false; dirty(); return; } /* 「コントローラーが 切れて いませんか?」の案内が 出ているときは、最初の 1回の ボタンは 案内を 消すだけ(ゲームには 伝えない) */
     if (__now() - (S.tlKey || 0) > 700) { S.tlKey = __now(); tl('key ' + k); } S.lastKeyT = __now(); // 最後にボタンを押した時刻(先に絵を描いておく処理は、ボタンを押しているあいだは しない)
     if (S.cutin) { if ((k === 'ok' || k === 'back') && __now() - S.cutin.t0 > 500) cutinEnd(); dirty(); return; } // カットインの最中(決定で すぐ消せる)
     if (S.winRv) { if ((k === 'ok' || k === 'back') && __now() - S.winRv.t0 > 600) winRvDone(); dirty(); return; } // CPUの手牌を見せているあいだ(決定で すぐ 次へ)
