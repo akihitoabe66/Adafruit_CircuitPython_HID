@@ -3480,6 +3480,16 @@
     const jobs = []; for (let k = 0; k < L.length; k += 3) { const part = L.slice(k, k + 3); jobs.push(() => { gfx.dry(1); try { part.forEach((e) => gfx.text(e[0], 0, 0, e[1], e[2], e[3], e[4], 0)); } catch (e) { /* ignore */ } finally { gfx.dry(0); } }); }
     return jobs;
   }
+  function warmFileJobs() { /* 起動の棒のあいだに、あとで使う ファイル(ビデオの絵と動画の頭・よく使う曲・地図)を SDカードから 読んでおく(絵や曲としては 開かない)。 遊びはじめてから SDの取り合いで 音が止まったり カーソルが引っかかるのを 防ぐ */
+    if (typeof gfx.warm !== 'function') return [];
+    const L = []; const add = (f, lim) => L.push([f, lim || 0]);
+    ['audio/home.mp3', 'audio/quiz.mp3', 'audio/map.mp3', 'audio/game1.mp3', 'img/credits.webp'].forEach((f) => add(f));
+    try { gfx.ls('img/video', '.webp').forEach((f) => add(f)); } catch (e) { /* ignore */ }
+    try { gfx.ls('img/map', '.webp').forEach((f) => add(f)); } catch (e) { /* ignore */ }
+    try { gfx.ls('video', '.mp4').forEach((f) => add(f, 1048576)); } catch (e) { /* ignore */ }
+    const jobs = []; for (let k = 0; k < L.length; k += 4) { const part = L.slice(k, k + 4); jobs.push(() => { part.forEach((e) => { try { gfx.warm(e[0], e[1]); } catch (x) { /* ignore */ } }); }); }
+    return jobs;
+  }
   function drawBoot() { /* C側の起動画面(img/boot.webp + 棒)と同じ見た目で、棒の70%から続けて100%まで */
     gfx.view(0, 0); gfx.clear(14, 60, 44); gfx.image('img/boot.webp', 0, 0, SW, SH, 255); const bx = Math.round((SW - 360) / 2);
     fill(bx - 3, 293, 366, 26, [196, 160, 84]); fill(bx, 296, 360, 20, [6, 20, 14]); fill(bx, 296, Math.round(360 * (0.7 + 0.3 * (S.bootP || 0))), 20, [222, 184, 96]); // 棒の溝: 金色のふち + 暗い地(C側の起動画面と同じ)
@@ -3489,7 +3499,7 @@
       if (typeof gfx.layerBegin !== 'function') return;
       try { S.mode = 'title'; lay(28, 'tbg', () => { gfx.clear(32, 74, 60); gfx.image(skin('img/title_art.webp'), 0, 0, SW, SH, 255); }); gfx.layerBegin(26); try { drawTitle(); } finally { gfx.layerEnd(); } S.lay[26] = null; } catch (e) { /* ignore */ } S.mode = 'boot';
     };
-    const jobs = warmTextJobs().concat([titleWarm], homeWarmJobs()), total = jobs.length || 1, t0 = __now(); let done = 0;
+    const jobs = warmTextJobs().concat([titleWarm], homeWarmJobs(), warmFileJobs()), total = jobs.length || 1, t0 = __now(); let done = 0;
     S.mode = 'boot'; S.bootP = 0; tl('boot-start ' + total); dirty();
     const run = () => {
       const t1 = __now(); while (jobs.length && __now() - t1 < 80) { jobs.shift()(); done++; }
