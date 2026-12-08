@@ -95,7 +95,7 @@ function readFont(S, t) {
       const br = new Bits(b, q); let xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9, empty = 0;
       for (let i = 0; i < n; i++) { const nb = br.u(5), a = br.s(nb), bb = br.s(nb), cc = br.s(nb), dd = br.s(nb); br.align();
         if (!a && !bb && !cc && !dd) { empty++; continue; } xMin = Math.min(xMin, a); xMax = Math.max(xMax, bb); yMin = Math.min(yMin, cc); yMax = Math.max(yMax, dd); }
-      Object.assign(o, { xMin, xMax, yMin, yMax, empty });
+      Object.assign(o, { empty }); if (empty < n) Object.assign(o, { xMin, xMax, yMin, yMax });
       o.kern = d.getUint16(br.byte, true);
     }
   } else if (t.type === 13 || t.type === 62) {
@@ -171,8 +171,9 @@ function report(S, name) {
         const u = v => `${v}  (= ${r3(v * 1000 / f.em)} /1000em, ${r3(v / f.em)}em)`;
         L.push(`  em の単位\t${f.em}`, `  Ascent\t${u(f.ascent)}`, `  Descent\t${u(f.descent)}`, `  Leading\t${u(f.leading)}`,
           `  Ascent+Descent+Leading\t${u(f.ascent + f.descent + f.leading)}`,
+          ...(f.yMax === undefined ? ['  グリフ外接\t(情報なし: SWF 内のすべてのグリフが 0)'] : [
           `  グリフ外接 yMax / yMin\t${f.yMax} / ${f.yMin}  (= ${r3(f.yMax * 1000 / f.em)} / ${r3(f.yMin * 1000 / f.em)} /1000em)`,
-          `  グリフ外接 xMin / xMax\t${f.xMin} / ${f.xMax}  (= ${r3(f.xMin * 1000 / f.em)} / ${r3(f.xMax * 1000 / f.em)} /1000em)`,
+          `  グリフ外接 xMin / xMax\t${f.xMin} / ${f.xMax}  (= ${r3(f.xMin * 1000 / f.em)} / ${r3(f.xMax * 1000 / f.em)} /1000em)`]),
           `  最大アドバンス\t${f.advMax}  (= ${r3(f.advMax * 1000 / f.em)} /1000em)`, `  カーニング数\t${f.kern}`);
       }
     }
