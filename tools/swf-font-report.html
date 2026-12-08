@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWF フォント情報レポート</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151c; --card:#1b2030; --fg:#e6e9f0; --mute:#97a0b5; --line:#2c3347; --acc:#6ea0ff; --warn:#fbbf24; --warnbg:#3a2e12; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  header, main { max-width:1100px; margin:0 auto; padding:16px 24px 0; }
+  h1 { font-size:20px; margin:0 0 4px; } header p { margin:0; color:var(--mute); }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:30px; text-align:center; background:var(--card); cursor:pointer; margin-top:12px; }
+  #drop.over { border-color:var(--acc); background:color-mix(in srgb,var(--acc) 8%,var(--card)); }
+  #drop b { color:var(--acc); }
+  .bar { margin:14px 0 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; padding:6px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; overflow:auto; font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:pre; margin:0 0 48px; }
+  .warn { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px 12px; margin-top:12px; }
+  .mute { color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SWF フォント情報レポート</h1>
+  <p>SWF に埋め込まれたフォントのメトリクス・名前・フラグと、テキストの高さ／行間の設定を読み取り、テキストで保存できます。ファイルはブラウザ内だけで処理され、送信されません。読み取り専用で、SWF は変更しません。</p>
+</header>
+<main>
+  <div id="drop"><b>SWF をドロップ</b>、またはクリックして選択（複数可）<input id="file" type="file" accept=".swf" multiple hidden></div>
+  <div id="out"></div>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function zinflate(u8) {
+  const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+class Bits {
+  constructor(b, byte) { this.b = b; this.p = byte * 8; }
+  u(n) { let v = 0; for (let i = 0; i < n; i++) { v = v * 2 + ((this.b[this.p >> 3] >> (7 - (this.p & 7))) & 1); this.p++; } return v; }
+  s(n) { const v = this.u(n); return n && v >= Math.pow(2, n - 1) ? v - Math.pow(2, n) : v; }
+  align() { this.p = Math.ceil(this.p / 8) * 8; }
+  get byte() { return this.p >> 3; }
+}
+
+async function parse(buf) {
+  const u8 = new Uint8Array(buf), sig = String.fromCharCode(u8[0], u8[1], u8[2]), version = u8[3];
+  if (sig === 'ZWS') throw new Error('LZMA 圧縮 (ZWS) は未対応です。');
+  if (sig !== 'FWS' && sig !== 'CWS') throw new Error('SWF として認識できません');
+  const body = sig === 'CWS' ? await zinflate(u8.subarray(8)) : u8.slice(8);
+  const br = new Bits(body, 0), nb = br.u(5), rect = [br.s(nb), br.s(nb), br.s(nb), br.s(nb)]; br.align();
+  const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  let pos = br.byte; const fps = dv.getUint8(pos + 1) + dv.getUint8(pos) / 256, frames = dv.getUint16(pos + 2, true); pos += 4;
+  const tags = [];
+  while (pos + 2 <= body.length) {
+    const h = dv.getUint16(pos, true); let type = h >> 6, len = h & 63, hl = 2;
+    if (len === 63) { len = dv.getUint32(pos + 2, true); hl = 6; }
+    if (pos + hl + len > body.length) throw new Error('タグの長さが不正です');
+    tags.push({ type, pos, hl, len, c: pos + hl }); pos += hl + len;
+    if (type === 0) break;
+  }
+  return { sig, version, body, dv, rect, fps, frames, tags, size: buf.byteLength, unc: body.length + 8 };
+}
+
+const TN = {0:'End',1:'ShowFrame',2:'DefineShape',9:'SetBackgroundColor',11:'DefineText',13:'DefineFontInfo',20:'DefineBitsLossless',21:'DefineBitsJPEG2',22:'DefineShape2',26:'PlaceObject2',
+  33:'DefineText2',37:'DefineEditText',39:'DefineSprite',41:'ProductInfo',43:'FrameLabel',45:'SoundStreamHead2',48:'DefineFont2',56:'ExportAssets',59:'DoInitAction',62:'DefineFontInfo2',
+  69:'FileAttributes',70:'PlaceObject3',73:'DefineFontAlignZones',75:'DefineFont3',76:'SymbolClass',77:'Metadata',82:'DoABC',83:'DefineShape4',88:'DefineFontName',91:'DefineFont4'};
+const hexs = u => [...u].map(x => x.toString(16).padStart(2, '0')).join(' ');
+const dec = u => new TextDecoder('utf-8').decode(u);
+function cstr(body, p, end) { let e = p; while (e < end && body[e] !== 0) e++; return { s: dec(body.subarray(p, e)), next: e + 1 }; }
+const px = tw => (tw / 20).toFixed(2).replace(/\.?0+$/, '');
+const r3 = v => (Math.round(v * 1000) / 1000);
+
+function readFont(S, t) {
+  const b = S.body, d = S.dv, c = t.c, o = { type: t.type, tag: TN[t.type], len: t.len };
+  if (t.type === 48 || t.type === 75) {
+    o.id = d.getUint16(c, true); const f = b[c + 2]; o.flags = f; o.lang = b[c + 3];
+    const nl = b[c + 4]; o.nameBytes = b.subarray(c + 5, c + 5 + nl); o.name = dec(o.nameBytes);
+    let p = c + 5 + nl; const n = d.getUint16(p, true); p += 2; o.n = n;
+    o.layout = !!(f & 0x80); o.shiftJIS = !!(f & 0x40); o.smallText = !!(f & 0x20); o.ansi = !!(f & 0x10); o.wideOff = !!(f & 8); o.wideCodes = !!(f & 4); o.italic = !!(f & 2); o.bold = !!(f & 1);
+    o.em = t.type === 75 ? 20480 : 1024;
+    const osz = o.wideOff ? 4 : 2, cto = o.wideOff ? d.getUint32(p + n * osz, true) : d.getUint16(p + n * osz, true);
+    let q = p + cto; const csz = o.wideCodes ? 2 : 1;
+    let cmin = 1e9, cmax = -1; for (let i = 0; i < n; i++) { const v = o.wideCodes ? d.getUint16(q + i * 2, true) : b[q + i]; if (v < cmin) cmin = v; if (v > cmax) cmax = v; }
+    o.codeMin = cmin; o.codeMax = cmax; q += n * csz;
+    if (o.layout) {
+      o.ascent = d.getInt16(q, true); o.descent = d.getInt16(q + 2, true); o.leading = d.getInt16(q + 4, true); q += 6;
+      let adv = 0, advMin = 1e9; for (let i = 0; i < n; i++) { const a = d.getInt16(q + i * 2, true); adv = Math.max(adv, a); if (a) advMin = Math.min(advMin, a); } o.advMax = adv; q += n * 2;
+      const br = new Bits(b, q); let xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9, empty = 0;
+      for (let i = 0; i < n; i++) { const nb = br.u(5), a = br.s(nb), bb = br.s(nb), cc = br.s(nb), dd = br.s(nb); br.align();
+        if (!a && !bb && !cc && !dd) { empty++; continue; } xMin = Math.min(xMin, a); xMax = Math.max(xMax, bb); yMin = Math.min(yMin, cc); yMax = Math.max(yMax, dd); }
+      Object.assign(o, { xMin, xMax, yMin, yMax, empty });
+      o.kern = d.getUint16(br.byte, true);
+    }
+  } else if (t.type === 13 || t.type === 62) {
+    o.id = d.getUint16(c, true); const nl = b[c + 2]; o.nameBytes = b.subarray(c + 3, c + 3 + nl); o.name = dec(o.nameBytes);
+  } else if (t.type === 88) {
+    o.id = d.getUint16(c, true); const a = cstr(b, c + 2, c + t.len), k = cstr(b, a.next, c + t.len); o.name = a.s; o.copyright = k.s; o.nameBytes = new TextEncoder().encode(a.s);
+  } else if (t.type === 91) {
+    o.id = d.getUint16(c, true); o.flags = b[c + 2]; const a = cstr(b, c + 3, c + t.len); o.name = a.s; o.nameBytes = new TextEncoder().encode(a.s);
+  }
+  return o;
+}
+
+function readEditText(S, t) {
+  const b = S.body, d = S.dv; let p = t.c; const o = { id: d.getUint16(p, true) }; p += 2;
+  const br = new Bits(b, p), nb = br.u(5), rc = [br.s(nb), br.s(nb), br.s(nb), br.s(nb)]; br.align(); p = br.byte; o.bounds = rc;
+  const f1 = b[p], f2 = b[p + 1]; p += 2; o.f1 = f1; o.f2 = f2;
+  if (f1 & 1) { o.fontId = d.getUint16(p, true); p += 2; }
+  if (f2 & 0x80) { const a = cstr(b, p, t.c + t.len); o.fontClass = a.s; p = a.next; }
+  if (f1 & 1) { o.height = d.getUint16(p, true); p += 2; }
+  if (f1 & 4) p += 4;
+  if (f1 & 2) p += 2;
+  if (f2 & 0x20) { o.align = b[p]; o.leftM = d.getUint16(p + 1, true); o.rightM = d.getUint16(p + 3, true); o.indent = d.getInt16(p + 5, true); o.leading = d.getInt16(p + 7, true); p += 9; }
+  const a = cstr(b, p, t.c + t.len); o.varName = a.s; p = a.next;
+  if (f1 & 0x80) o.text = cstr(b, p, t.c + t.len).s;
+  return o;
+}
+
+function readText(S, t) {
+  const b = S.body, d = S.dv, rgba = t.type === 33; let p = t.c; const o = { id: d.getUint16(p, true), recs: [] }; p += 2;
+  let br = new Bits(b, p), nb = br.u(5); o.bounds = [br.s(nb), br.s(nb), br.s(nb), br.s(nb)]; br.align();
+  if (br.u(1)) { const n = br.u(5); br.s(n); br.s(n); } if (br.u(1)) { const n = br.u(5); br.s(n); br.s(n); }
+  const nt = br.u(5); o.tx = br.s(nt); o.ty = br.s(nt); br.align(); p = br.byte;
+  const gb = b[p], ab = b[p + 1]; p += 2; const end = t.c + t.len; let cur = {};
+  while (p < end && b[p] !== 0) {
+    const f = b[p++];
+    if (f & 0x80) {
+      cur = {}; if (f & 8) { cur.fontId = d.getUint16(p, true); p += 2; } if (f & 4) { cur.color = hexs(b.subarray(p, p + (rgba ? 4 : 3))); p += rgba ? 4 : 3; }
+      if (f & 1) { cur.x = d.getInt16(p, true); p += 2; } if (f & 2) { cur.y = d.getInt16(p, true); p += 2; } if (f & 8) { cur.h = d.getUint16(p, true); p += 2; }
+      o.recs.push(cur);
+    } else {
+      const n = f & 0x7F, bits = new Bits(b, p); bits.p += n * (gb + ab); p = Math.ceil(bits.p / 8); if (o.recs.length) (o.recs[o.recs.length - 1].glyphs = (o.recs[o.recs.length - 1].glyphs || 0) + n);
+    }
+  }
+  return o;
+}
+
+function report(S, name) {
+  const L = [], b = S.body, d = S.dv;
+  L.push(`# SWF フォント情報レポート: ${name}`, `# 出力日時: ${new Date().toISOString()}`, '');
+  L.push('■ SWF 概要');
+  L.push(`署名 / バージョン\t${S.sig} / v${S.version}`, `ファイルサイズ\t${S.size.toLocaleString()} bytes（展開後 ${S.unc.toLocaleString()} bytes）`,
+    `ステージサイズ\t${px(S.rect[1] - S.rect[0])} x ${px(S.rect[3] - S.rect[2])} px`, `フレームレート / フレーム数\t${r3(S.fps)} fps / ${S.frames}`);
+  const hist = {}; S.tags.forEach(t => { const k = `${TN[t.type] || 'tag' + t.type}(${t.type})`; hist[k] = (hist[k] || 0) + 1; });
+  L.push('タグ数\t' + Object.entries(hist).map(([k, v]) => `${k}×${v}`).join(', '));
+  for (const t of S.tags) {
+    if (t.type === 41) { L.push(`ProductInfo\tproductId=${d.getUint32(t.c, true)} edition=${d.getUint32(t.c + 4, true)} version=${b[t.c + 8]}.${b[t.c + 9]} build=${d.getUint32(t.c + 10, true)}`); }
+    if (t.type === 69) L.push(`FileAttributes\t0x${b[t.c].toString(16)} (ActionScript3=${!!(b[t.c] & 8)}, UseNetwork=${!!(b[t.c] & 1)}, HasMetadata=${!!(b[t.c] & 0x10)})`);
+    if (t.type === 77) L.push('Metadata(先頭300字)\t' + dec(b.subarray(t.c, t.c + Math.min(t.len, 300))).replace(/\s+/g, ' '));
+  }
+  L.push('');
+  const fonts = S.tags.filter(t => [48, 75, 13, 62, 88, 91].includes(t.type)).map(t => { try { return readFont(S, t); } catch (e) { return { tag: TN[t.type], err: e.message }; } });
+  L.push(`■ 埋め込みフォント (${fonts.length} タグ)`);
+  for (const f of fonts) {
+    if (f.err) { L.push(`[${f.tag}] 読み取り失敗: ${f.err}`, ''); continue; }
+    L.push(`[${f.tag}(${f.type})] Font ID ${f.id}`);
+    L.push(`  名前\t${f.name}`, `  名前の生バイト(${f.nameBytes.length})\t${hexs(f.nameBytes.length > 60 ? f.nameBytes.subarray(0, 60) : f.nameBytes)}${f.nameBytes.length > 60 ? ' …' : ''}`);
+    if (f.copyright) L.push(`  コピーライト\t${f.copyright}`);
+    if (f.type === 75 || f.type === 48) {
+      const fl = ['layout=' + f.layout, 'ShiftJIS=' + f.shiftJIS, 'ANSI=' + f.ansi, 'wideOffsets=' + f.wideOff, 'wideCodes=' + f.wideCodes, 'bold=' + f.bold, 'italic=' + f.italic, 'smallText=' + f.smallText];
+      L.push(`  フラグ\t0x${f.flags.toString(16)}  ${fl.join(' ')}`, `  言語コード\t${f.lang}`, `  グリフ数\t${f.n}  (外接なし/空グリフ ${f.empty ?? '-'})`,
+        f.n ? `  文字コード範囲\tU+${f.codeMin.toString(16).toUpperCase().padStart(4, '0')} – U+${f.codeMax.toString(16).toUpperCase().padStart(4, '0')}` : '  文字コード範囲\t(グリフなし)');
+      if (f.layout) {
+        const u = v => `${v}  (= ${r3(v * 1000 / f.em)} /1000em, ${r3(v / f.em)}em)`;
+        L.push(`  em の単位\t${f.em}`, `  Ascent\t${u(f.ascent)}`, `  Descent\t${u(f.descent)}`, `  Leading\t${u(f.leading)}`,
+          `  Ascent+Descent+Leading\t${u(f.ascent + f.descent + f.leading)}`,
+          `  グリフ外接 yMax / yMin\t${f.yMax} / ${f.yMin}  (= ${r3(f.yMax * 1000 / f.em)} / ${r3(f.yMin * 1000 / f.em)} /1000em)`,
+          `  グリフ外接 xMin / xMax\t${f.xMin} / ${f.xMax}  (= ${r3(f.xMin * 1000 / f.em)} / ${r3(f.xMax * 1000 / f.em)} /1000em)`,
+          `  最大アドバンス\t${f.advMax}  (= ${r3(f.advMax * 1000 / f.em)} /1000em)`, `  カーニング数\t${f.kern}`);
+      }
+    }
+    L.push('');
+  }
+  const edits = S.tags.filter(t => t.type === 37).map(t => { try { return readEditText(S, t); } catch (e) { return { err: e.message }; } });
+  const texts = S.tags.filter(t => t.type === 11 || t.type === 33).map(t => { try { return readText(S, t); } catch (e) { return { err: e.message }; } });
+  if (edits.length) {
+    L.push(`■ DefineEditText（動的／入力テキスト） ${edits.length} 件`);
+    edits.slice(0, 60).forEach(e => L.push(e.err ? '読み取り失敗: ' + e.err : `ID ${e.id}\tfontId=${e.fontId ?? '-'}${e.fontClass ? ' fontClass=' + e.fontClass : ''}\t高さ=${e.height != null ? px(e.height) + 'px' : '-'}\tleading=${e.leading != null ? px(e.leading) + 'px' : '-'}\tbounds=${px(e.bounds[1] - e.bounds[0])}x${px(e.bounds[3] - e.bounds[2])}px\t変数=${e.varName || '-'}\tUseOutlines=${!!(e.f2 & 1)}\t初期文字=${(e.text || '').slice(0, 30)}`));
+    if (edits.length > 60) L.push(`… 他 ${edits.length - 60} 件`); L.push('');
+  }
+  if (texts.length) {
+    L.push(`■ DefineText（静的テキスト） ${texts.length} 件`);
+    texts.slice(0, 60).forEach(e => L.push(e.err ? '読み取り失敗: ' + e.err : `ID ${e.id}\tbounds=${px(e.bounds[1] - e.bounds[0])}x${px(e.bounds[3] - e.bounds[2])}px\t` + e.recs.map(r => `[fontId=${r.fontId ?? '継続'} 高さ=${r.h != null ? px(r.h) + 'px' : '-'} y=${r.y != null ? px(r.y) + 'px' : '-'} グリフ${r.glyphs ?? 0}]`).join(' ')));
+    if (texts.length > 60) L.push(`… 他 ${texts.length - 60} 件`); L.push('');
+  }
+  return L.join('\n');
+}
+
+const reports = [];
+async function handle(files) {
+  let html = '';
+  for (const f of files) {
+    try {
+      const S = await parse(await f.arrayBuffer()), text = report(S, f.name); reports.push({ name: f.name, text });
+      html += `<div class="bar"><b>${esc(f.name)}</b><button class="primary" data-save="${reports.length - 1}">テキストで保存 (.txt)</button><button data-copy="${reports.length - 1}">コピー</button><span class="mute small" id="m${reports.length - 1}"></span></div><pre>${esc(text)}</pre>`;
+    } catch (e) { html += `<div class="warn">⚠ ${esc(f.name)}: ${esc(e.message)}</div>`; console.error(e); }
+  }
+  $('#out').innerHTML = html;
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => {
+    const r = reports[+b.dataset.save], a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' })); a.download = r.name.replace(/\.swf$/i, '') + '_swfinfo.txt';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(reports[+b.dataset.copy].text); $('#m' + b.dataset.copy).textContent = 'コピーしました'; } catch (e) { $('#m' + b.dataset.copy).textContent = 'コピー不可（.txt を使ってください）'; }
+  });
+}
+const drop = $('#drop'), inp = $('#file');
+drop.onclick = () => inp.click();
+inp.onchange = () => { reports.length = 0; handle([...inp.files]); inp.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { reports.length = 0; handle([...e.dataTransfer.files]); });
+window.addEventListener('dragover', e => e.preventDefault()); window.addEventListener('drop', e => e.preventDefault());
+</script>
+</body>
+</html>
