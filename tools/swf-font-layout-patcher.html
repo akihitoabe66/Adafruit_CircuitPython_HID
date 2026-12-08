@@ -122,6 +122,25 @@ const SUFFIX = '_BaseLineFIX';  の文字を変える。
   <p>Animate が書き出した font.swf のベースライン（文字の上下位置）を、Flash CS5.5 の配置に合わせて修正します。SWF に埋め込まれた DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
 </header>
 <main>
+  <section class="card" style="margin-top:12px">
+    <h2>このツールについて</h2>
+    <p style="margin:0 0 8px"><b>目的：</b>Animate で書き出したフォント SWF（font.swf）は、Flash CS5.5 で書き出したものと比べて、文字が少し上にずれて表示されます（24px の文字で約 5px）。このツールは、その文字の上下位置を CS5.5 と同じ位置に直します。</p>
+    <p style="margin:0 0 8px"><b>原因：</b>Animate は、フォントファイル（OTF）の内容にかかわらず、SWF に常に同じ「文字の上下の高さ」の値を書き込みます。そのため OTF 側を調整しても、Animate が書き出す SWF には反映されません。</p>
+    <p style="margin:0 0 8px"><b>変更する内容：</b>SWF 内のフォント情報にある次の 3 つの数値だけです（合計 6 バイト・ファイルの長さは変わりません）。</p>
+    <table style="width:auto;margin:0 0 8px">
+      <thead><tr><th>項目</th><th>意味</th><th>Animate の値</th><th>修正後の値（BO TBMincho）</th></tr></thead>
+      <tbody>
+        <tr><td>Ascent</td><td>文字の上側の高さ</td><td class="mono">16384</td><td class="mono">20580</td></tr>
+        <tr><td>Descent</td><td>文字の下側の深さ</td><td class="mono">3072</td><td class="mono">4300</td></tr>
+        <tr><td>Leading</td><td>行間</td><td class="mono">40</td><td class="mono">4400</td></tr>
+      </tbody>
+    </table>
+    <p style="margin:0 0 8px"><b>変更しないもの：</b>フォント名、文字の形（グリフ）、その他のデータはすべて元のままです。フォントのデータそのもの（OTF）にも手を加えていません。</p>
+    <p style="margin:0 0 8px"><b>安全確認：</b>保存前に自動で、①元のファイルと比べて変わったのが上記 6 バイトだけであること、②書き出した SWF を読み直して値が指定どおりであること、を確認します。確認に失敗すると保存できません。元のファイルは変更されず、別名（末尾に <span class="mono">_BaseLineFIX</span>）で保存されます。</p>
+    <p style="margin:0 0 8px"><b>プライバシー：</b>すべてお使いのブラウザの中で処理され、ファイルはどこにも送信されません。</p>
+    <p style="margin:0" class="small mute"><b>参考資料：</b>Adobe 公開の「SWF File Format Specification, Version 19」（DefineFont3 タグ：FontAscent / FontDescent / FontLeading）<br>
+      <a href="https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf" target="_blank" rel="noopener">https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf</a></p>
+  </section>
   <div class="zones" style="grid-template-columns:1fr">
     <div class="drop" id="dropSwf"><span class="step">1</span><b>font.swf をドロップ</b>（クリックで選択）<input id="fileSwf" type="file" accept=".swf" hidden><div class="files" id="swfInfo">未読み込み</div></div>
   </div>
