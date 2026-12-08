@@ -52,6 +52,19 @@
     LZMA 圧縮（ZWS）は未対応。
   - すべてブラウザの中だけで処理され、ファイルはどこにも送信されない。
 
+■ 参考にした技術資料（Adobe が公開している SWF の仕様書）
+  「SWF File Format Specification, Version 19」（Adobe Systems）
+    公式の配布場所（Adobe）:
+      https://www.adobe.com/content/dam/acom/en/devnet/pdf/swf-file-format-spec.pdf
+    ミラー（同じ内容の写し）:
+      https://open-flash.github.io/mirrors/swf-spec-19.pdf
+  参照した箇所:
+    - 第 1 章「SWF file structure」（ヘッダ、圧縮 FWS/CWS、タグの構造）
+    - 第 10 章「Fonts and Text」の DefineFont3 タグ（タグ番号 75）
+      ... FontAscent / FontDescent / FontLeading の位置と型（UI16, UI16, SI16）
+  ※ リンク先は、このツールを作った環境からは開けず、確認できていません。
+    開けない場合は、「SWF File Format Specification Version 19」で検索してください。
+
 ■ 保存ファイル名を変えたいとき
   下の <script> の中の  /* 保存ファイル名の末尾に付ける文字。変えたいときはここだけ書き換える */
 const SUFFIX = '_BaseLineFIX';  の文字を変える。
