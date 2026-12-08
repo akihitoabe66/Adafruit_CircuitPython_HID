@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SWF フォント配置パッチャー（Ascent / Descent / Leading）</title>
+<title>ベースライン修正ツール（Animate → Flash CS5.5）</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; --okbg:#e8f6ec; --ng:#b91c1c; }
   @media (prefers-color-scheme: dark) {
@@ -42,8 +42,8 @@
 </head>
 <body>
 <header>
-  <h1>SWF フォント配置パッチャー</h1>
-  <p>SWF に埋め込まれた DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
+  <h1>ベースライン修正ツール　Animate → Flash CS5.5</h1>
+  <p>Animate が書き出した font.swf のベースライン（文字の上下位置）を、Flash CS5.5 の配置に合わせて修正します。SWF に埋め込まれた DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
 </header>
 <main>
   <div class="zones" style="grid-template-columns:1fr">
