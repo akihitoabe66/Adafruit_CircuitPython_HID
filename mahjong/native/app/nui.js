@@ -2347,7 +2347,7 @@
     const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
     if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); hintTop('A', '決定: もう一度 見る', SW / 2, 240, 26, WHITE, 1); hintTop('B', '戻る: 一覧へ もどる', SW / 2, 284, 26, WHITE, 1); }
-    if (S.padMini) { const my = show ? 308 : 386; F(SW - 322, my, 306, 66, [0, 0, 0], 235); F(SW - 322, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', SW - 169, my + 8, 19, [255, 214, 120], 1); TT('スタートボタンを 2回 押してね', SW - 169, my + 34, 22, WHITE, 1); S.pmT = now; dirty(); } // 再生中: 右下に 小さく(下の操作の帯が出ているときは、その上に)
+    if (S.padMini) { const my = show ? 308 : 386; F(SW - 322, my, 306, 66, [0, 0, 0], 235); F(SW - 322, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', SW - 169, my + 8, 19, [255, 214, 120], 1); TT('スタートボタン2回で つながるよ', SW - 169, my + 34, 22, WHITE, 1); S.pmT = now; dirty(); } // 再生中: 右下に 小さく(下の操作の帯が出ているときは、その上に)
     if (!show) return;
     F(0, 0, SW, 46, [0, 0, 0], 255); TT(p.f.title, 20, 8, fitSz(p.f.title, 26, 560, 16), WHITE);
     if (p.paused && !p.end) { F(SW - 200, 6, 184, 34, [255, 220, 40], 255); TT('一時停止中', SW - 108, 9, 24, [30, 30, 20], 1); }
