@@ -2184,7 +2184,7 @@
   window.__openPromo = () => { if (S.game) return false; S.promo = S.promo || { from: 0, to: 1, row: 0 }; S.mode = 'promo'; S.rankScr = null; dirty(); return true; }; // シミュレーターのボタンから、昇段の演出テストを開く
   window.__startDiag = () => startDiag(); // 試験用
   window.__mapView = (d) => startMapView(d); // 試験用
-  window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
+  window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; window.__padMini = (on) => { S.padMini = on !== false; dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
   window.__startMap = (a, b, c, ms) => { if (ms != null) S.mapSet = ms; S.mode = 'menu'; startMap({ from: a || 0, to: b || 3, congrats: !!c }, () => { S.mode = 'menu'; dirty(); }); }; window.__startDiag = () => startDiag(); window.__startVideo = () => startVideo(); window.__startStudy = () => startStudy(); window.__startDict = () => startDict(); window.__startLearn = () => startLearn(); window.__startHow = () => startHow(); window.__startStats = () => { S.statsPg = 0; S.mode = 'stats'; dirty(); }; window.__startQuiz = (k) => startQuiz({ title: '試験', gens: () => [MJ.Drill[k || 'genDef']], n: 3, onEnd: () => { S.mode = 'menu'; dirty(); } }); window.__stopGame = () => stopGame(); window.__resumeLatest = () => { const l = slotRead(); if (l.length) startGame(l[0].v.snap); return l.length ? l[0].v.snap : null; }; window.__startRoster = () => { S.statsPg = 0; S.mode = 'stats'; S.ros = { sel: 0 }; dirty(); }; window.__metMark = (a) => metMark(a); window.__startCert = (d0, d1) => { const rk = { dan: MJ.DAN_NAME(d1), from: d0, to: d1, promoted: true }; startCert(rk, () => { S.mode = 'menu'; dirty(); }); }; window.__learnOpen = (a, b) => { const L = S.learn; if (L) learnOpen(a, b); }; window.__startRank = () => { S.mode = 'menu'; S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; dirty(); }; window.__startSlots = () => { S.slots = []; S.slotIdx = 0; S.mode = 'slots'; dirty(); }; // 試験用
   window.__kyokuBanner = (text, oras) => { if (S.game) { S.banner = { text, t0: __now(), oras: !!oras }; dirty(); } }; // 試験用: 局のはじめの大きな文字(オーラスの印つき)
   window.__dbgBanner = (seat, text) => { if (S.game) { S.banner = { call: true, text, p: S.game.players[seat], t0: __now() - 1000 }; dirty(); } }; // 試験用
@@ -2347,6 +2347,7 @@
     const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
     if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); hintTop('A', '決定: もう一度 見る', SW / 2, 240, 26, WHITE, 1); hintTop('B', '戻る: 一覧へ もどる', SW / 2, 284, 26, WHITE, 1); }
+    if (S.padMini) { F(SW - 322, 52, 306, 66, [0, 0, 0], 235); F(SW - 322, 52, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', SW - 169, 60, 19, [255, 214, 120], 1); TT('スタートボタンを 2回 押してね', SW - 169, 86, 22, WHITE, 1); S.pmT = now; dirty(); } // 再生中: 右上に 小さく(切れたことが分からなくなるので)
     if (!show) return;
     F(0, 0, SW, 46, [0, 0, 0], 255); TT(p.f.title, 20, 8, fitSz(p.f.title, 26, 560, 16), WHITE);
     if (p.paused && !p.end) { F(SW - 200, 6, 184, 34, [255, 220, 40], 255); TT('一時停止中', SW - 108, 9, 24, [30, 30, 20], 1); }
@@ -2671,12 +2672,15 @@
     if (S.dice || S.intro || S.cutin || S.ura || S.winRv || S.deal || S.ryu || S.map) return false;
     return true;
   };
-  window.__padWake = () => { S.lastInT = __now(); if (S.padGuide) { S.padGuide = false; dirty(); } }; // スタート・セレクトが 押された(ゲームの操作ではない): 案内を消し、5分を 数えなおす
+  window.__padWake = () => { S.lastInT = __now(); S._psSeen = false; if (S.padGuide || S.padMini) { S.padGuide = false; S.padMini = false; dirty(); } }; // スタート・セレクトが 押された(ゲームの操作ではない): 案内を消し、5分を 数えなおす
   function padGuideTick() {
     if (S.padGuide) return;
     const nw = __now(); if (!S.lastInT) S.lastInT = nw;
     let fl = false; try { const t = __readtext('/dev/shm/mj_padsleep.txt'); fl = !!(t && /^1/.test(t)); } catch (e) { /* ignore */ } // mjpad(コントローラーを読むプログラム)が「無線が 切れたかも」と 知らせる印。 ゲームを 起動する前から 切れていた ときも わかる
     const edge = fl && !S._psPrev; S._psPrev = fl; if (!fl) S._psSeen = false; if (edge) S._psSeen = true;
+    const vplay = S.mode === 'video' && S.vid && S.vid.view === 'play' && !(S.vid.p && (S.vid.p.paused || S.vid.p.end));
+    if (vplay) { if (S._psSeen && fl && padWireless() && !S.padMini) { S.padMini = true; dirty(); } return; } // 動画の再生中は 大きな案内は出さない(5分で出ると困る)。 無線が切れた印が 出たときだけ、右上に 小さく知らせる
+    if (S.padMini) { S.padMini = false; dirty(); }
     if ((nw - S.lastInT >= PADGUIDE_MS || (S._psSeen && fl)) && padWaiting() && padWireless()) { S.padGuide = true; S._psSeen = false; dirty(); }
   }
   function drawPadGuide() { // 画面が 黒く 半透明に なり、中央に コントローラーの図と「スタートボタンを 押して 再開」。 手牌・顔など「手前に 出る 描き方」の ものも 暗くするため、ぜんぶ Top の 描き方で 重ねる
