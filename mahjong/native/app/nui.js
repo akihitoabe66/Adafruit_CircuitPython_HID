@@ -2055,12 +2055,12 @@
   function drawLearnB(L) { // B案: 左に ステップの一覧、右に えらんだステップの説明と進み具合(MJ_LEARN=old で、前の見た目に戻る)
     const STEPS = MJ.Learn.STEPS, D = L.d, n = STEPS.length, nDone = STEPS.filter((s) => D.done[s.id]).length;
     quizFrame('点数計算の勉強', '', 'おぼえた ' + nDone + ' / ' + n, L.view === 'sub' ? '' : '▲ ▼ でえらぶ    決定ボタンで ひらく    戻る: もどる');
-    L.top = n <= 8 ? 0 : Math.max(0, Math.min(L.sel - 5, n - 8)); // ビデオと同じ: カーソルは6番目で止まり、一覧のほうが動く
+    if (n <= 8) L.top = 0; else { let t = L.top || 0; if (L.sel < t + 1) t = L.sel - 1; else if (L.sel > t + 5) t = L.sel - 5; L.top = Math.max(0, Math.min(t, n - 8)); } // ビデオと同じ: 下へは 6番目まで、上へは 上から2番目までカーソルが動いて、そこで一覧が動く
     for (let r = 0; r < 8; r++) {
       const i = L.top + r; if (i >= n) break; const st = STEPS[i], y = 58 + r * 44, on = L.sel === i && L.view === 'map' && !S.bbf, done = !!D.done[st.id];
       panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
       rrect(24, y + 5, 36, 30, 6, done ? [60, 138, 60] : GREEN); text(done ? '合' : String(i + 1), 42, y + 11, 18, WHITE, 1);
-      text(st.t, 68, y + 8, fitSz(st.t, 21, 232, 14), INK);
+      text(st.t, 68, y + 10, fitSz(st.t, 21, 232, 14), INK);
       rrect(316, y + 8, 52, 24, 11, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, 342, y + 13, 15, WHITE, 1);
     }
     if (L.top + 8 < n) { fill(10, 58 + 6 * 44 - 2, 374, 44, [8, 24, 18], 90); fill(10, 58 + 7 * 44 - 2, 374, 46, [8, 24, 18], 150); } // 下の2本を、うすく: まだ つづきが あると分かるように
