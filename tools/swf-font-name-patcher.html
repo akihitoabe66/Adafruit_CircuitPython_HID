@@ -173,7 +173,7 @@ function fontLayout(body, t) {
     const n = dv.getUint16(p, true); p += 2;
     const osz = wideOff ? 4 : 2, cto = wideOff ? dv.getUint32(p + n * osz, true) : dv.getUint16(p + n * osz, true);
     let q = p + cto + n * (wideCodes ? 2 : 1);
-    const off = q, ascent = dv.getInt16(q, true), descent = dv.getInt16(q + 2, true), leading = dv.getInt16(q + 4, true);
+    const ascent = dv.getInt16(q, true), descent = dv.getInt16(q + 2, true), leading = dv.getInt16(q + 4, true);
     q += 6 + n * 2;
     let bitPos = q * 8, xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9;
     const rb = k => { let v = 0; for (let i = 0; i < k; i++) { v = v * 2 + ((body[bitPos >> 3] >> (7 - (bitPos & 7))) & 1); bitPos++; } return v; };
@@ -184,7 +184,7 @@ function fontLayout(body, t) {
       if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
       xMin = Math.min(xMin, a); xMax = Math.max(xMax, b); yMin = Math.min(yMin, cc); yMax = Math.max(yMax, d);
     }
-    return { off, n, ascent, descent, leading, em: t.type === 75 ? 20480 : 1024, xMin, xMax, yMin, yMax };
+    return { n, ascent, descent, leading, em: t.type === 75 ? 20480 : 1024, xMin, xMax, yMin, yMax };
   } catch (e) { return null; }
 }
 
@@ -272,27 +272,7 @@ async function verify(swf, rows, outBytes) {
   return `検証OK: 名前を書き換えた ${changed} 個のタグ以外の ${same} 個のタグは、バイト単位で元と同一です。`;
 }
 
-/* ===== 配置（Ascent / Descent / Leading）の書き換え：同じ長さの上書きのみ ===== */
-function applyLayout(swf, edits) {      // edits: [{ off, a, d, l }]  → 本体のコピーを返す
-  const body = swf.body.slice(), dv = new DataView(body.buffer);
-  for (const e of edits) { dv.setUint16(e.off, e.a, true); dv.setUint16(e.off + 2, e.d, true); dv.setInt16(e.off + 4, e.l, true); }
-  return body;
-}
-async function verifyLayout(swf, edits, layoutBody, outBytes) {
-  const ok = new Uint8Array(swf.body.length); for (const e of edits) for (let k = 0; k < 6; k++) ok[e.off + k] = 1;
-  for (let i = 0; i < swf.body.length; i++) if (swf.body[i] !== layoutBody[i] && !ok[i]) return '検証失敗: 配置以外のバイトが変化しています';
-  const re = await parseSwf(outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.length));
-  for (const e of edits) {
-    const i = swf.tags.findIndex(t => t.pos === e.tagPos);
-    const m = fontLayout(re.body, re.tags[i]);
-    if (!m || m.ascent !== e.a || m.descent !== e.d || m.leading !== e.l) return '検証失敗: 書き込んだ配置の値が想定と違います';
-  }
-  return `配置検証OK: ${edits.length} 個のフォントの Ascent/Descent/Leading のみ変更（他のバイトは変化なし）。`;
-}
-
 /* ================= UI ================= */
-const layoutSel = new Set();                   // 配置を書き換える DefineFont3 の pos
-const layoutVal = { a: 20580, d: 4300, l: 4400 };
 const fonts = [];          // {name, recs}
 let swfFile = null, swfParsed = null, mapping = new Map(), conflicts = [], lastRows = [];
 
@@ -315,7 +295,7 @@ async function addFonts(files) {
   recomputeMap(); await render(errs);
 }
 async function setSwf(f) {
-  swfFile = f; swfParsed = null; layoutSel.clear(); const errs = [];
+  swfFile = f; swfParsed = null; const errs = [];
   try { swfParsed = await parseSwf(await f.arrayBuffer()); $('#swfInfo').textContent = `${f.name} (${f.size.toLocaleString()} bytes, ${swfParsed.sig}, v${swfParsed.version})`; }
   catch (e) { errs.push(`${f.name}: ${e.message}`); $('#swfInfo').textContent = '読み込み失敗'; }
   await render(errs);
@@ -339,42 +319,27 @@ async function render(errs = []) {
     const lay = lastRows.filter(r => r.loc && r.t.type !== 88).map(r => ({ r, m: fontLayout(swfParsed.body, r.t) })).filter(x => x.m);
     if (lay.length) {
       const u = (v, em) => (v * 1000 / em).toFixed(0);
-      html += `<section class="card"><h2>SWF に埋め込まれたフォントのメトリクス</h2><table><thead><tr><th>配置を<br>書き換え</th><th>Font ID</th><th>名前</th><th>グリフ数</th><th>Ascent</th><th>Descent</th><th>Leading</th><th>グリフ外接 yMax / yMin</th></tr></thead><tbody>${
-        lay.map(({ r, m }) => `<tr><td>${r.t.type === 75 ? `<input type="checkbox" data-lay="${r.t.pos}" ${layoutSel.has(r.t.pos) ? 'checked' : ''}>` : '-'}</td><td class="mono">${r.loc.fontId}</td><td>${esc(r.cur)}</td><td class="mono">${m.n}</td>
+      html += `<section class="card"><h2>SWF に埋め込まれたフォントのメトリクス（読み取りのみ）</h2><table><thead><tr><th>Font ID</th><th>名前</th><th>グリフ数</th><th>Ascent</th><th>Descent</th><th>Leading</th><th>グリフ外接 yMax / yMin</th></tr></thead><tbody>${
+        lay.map(({ r, m }) => `<tr><td class="mono">${r.loc.fontId}</td><td>${esc(r.cur)}</td><td class="mono">${m.n}</td>
         <td class="mono">${m.ascent}<div class="small mute">= ${u(m.ascent, m.em)} /1000em</div></td><td class="mono">${m.descent}<div class="small mute">= ${u(m.descent, m.em)} /1000em</div></td>
         <td class="mono">${m.leading}<div class="small mute">= ${u(m.leading, m.em)} /1000em</div></td>
         <td class="mono">${m.yMax} / ${m.yMin}<div class="small mute">= ${u(m.yMax, m.em)} / ${u(m.yMin, m.em)} /1000em</div></td></tr>`).join('')}</tbody></table>
-        <p class="small mute">SWF 側の単位は 1em = ${lay[0].m.em}（DefineFont3）。「/1000em」は OTF の unitsPerEm=1000 のフォントと数値を比べやすくした換算値です。</p>
-        <div class="small" style="margin-top:8px"><b>配置の書き換え（任意・初期はオフ）</b>：チェックを入れたフォントだけ、下の 3 つの数値（SWF 単位、1em=20480）を上書きします。他のバイトは変更しません。<br>
-        Ascent <input id="layA" type="number" min="0" max="32767" value="${layoutVal.a}" style="width:80px"> Descent <input id="layD" type="number" min="0" max="32767" value="${layoutVal.d}" style="width:80px"> Leading <input id="layL" type="number" min="-32768" max="32767" value="${layoutVal.l}" style="width:80px"> <span class="mute">（BO TBMincho の CS5.5 式: 20580 / 4300 / 4400）</span></div></section>`;
+        <p class="small mute">SWF 側の単位は 1em = ${lay[0].m.em}（DefineFont3）。「/1000em」は OTF の unitsPerEm=1000 のフォントと数値を比べやすくした換算値です。</p></section>`;
     }
-    const edits = [];
-    for (const x of lay) if (x.r.t.type === 75 && layoutSel.has(x.r.t.pos)) edits.push({ tagPos: x.r.t.pos, off: x.m.off, a: layoutVal.a, d: layoutVal.d, l: layoutVal.l });
-    const badVal = edits.length && !(Number.isInteger(layoutVal.a) && Number.isInteger(layoutVal.d) && Number.isInteger(layoutVal.l) && layoutVal.a >= 0 && layoutVal.a <= 32767 && layoutVal.d >= 0 && layoutVal.d <= 32767 && layoutVal.l >= -32768 && layoutVal.l <= 32767);
-    if (badVal) { html += `<div class="warn">⚠ 配置の数値が範囲外です（Ascent/Descent は 0〜32767、Leading は -32768〜32767）。</div>`; vmsg = 'NG'; }
-    else if (patchable || edits.length) {
+    if (patchable) {
       try {
-        const layBody = edits.length ? applyLayout(swfParsed, edits) : swfParsed.body;
-        const sw2 = { ...swfParsed, body: layBody };      // 配置は同じ長さの上書きなので、タグ位置は元と同じ
-        const { out } = await buildPatched(sw2, lastRows);
-        vmsg = await verify(sw2, lastRows, out);
-        let msg = vmsg;
-        if (vmsg.startsWith('検証OK') && edits.length) {
-          const lm = await verifyLayout(swfParsed, edits, layBody, out);
-          msg += ' ' + lm; if (!lm.startsWith('配置検証OK')) vmsg = 'NG';
-        }
-        html += `<div class="${vmsg.startsWith('検証OK') ? 'okbox' : 'warn'}">${esc(msg)}</div>`;
+        const { out } = await buildPatched(swfParsed, lastRows);
+        vmsg = await verify(swfParsed, lastRows, out);
+        html += `<div class="${vmsg.startsWith('検証OK') ? 'okbox' : 'warn'}">${esc(vmsg)}</div>`;
         window.__out = out;
       } catch (e) { html += `<div class="warn">⚠ ${esc(e.message)}</div>`; vmsg = 'NG'; }
     }
-    html += `<p><button class="primary" id="save" ${vmsg.startsWith('検証OK') ? '' : 'disabled'}>保存（${esc(swfFile.name.replace(/\.swf$/i, ''))}${SUFFIX}.swf）</button></p>
+    html += `<p><button class="primary" id="save" ${patchable && vmsg.startsWith('検証OK') ? '' : 'disabled'}>保存（${esc(swfFile.name.replace(/\.swf$/i, ''))}${SUFFIX}.swf）</button></p>
       <p class="small mute">元ファイルは変更しません。ファイル形式が圧縮SWF (CWS) の場合は、書き換え後に同じ zlib 形式で再圧縮するため、圧縮後のバイト列自体は元と異なりますが、展開した内容は上記の検証どおりです。</p>`;
   } else if (!errs.length) {
     html += `<section class="card"><h2>使い方</h2><ol><li>① 書き換え後の名前の元になる OTF/TTF をドロップします（SWF に入っている書体の分、複数可）。</li><li>② 日本語名になっている SWF をドロップします。</li><li>書き換え内容を確認し、「保存」を押します。</li></ol></section>`;
   }
   $('#out').innerHTML = html;
-  document.querySelectorAll('[data-lay]').forEach(c => c.onchange = () => { const k = +c.dataset.lay; c.checked ? layoutSel.add(k) : layoutSel.delete(k); render(); });
-  for (const [id, k] of [['#layA', 'a'], ['#layD', 'd'], ['#layL', 'l']]) { const el = $(id); if (el) el.onchange = () => { layoutVal[k] = el.value === '' ? NaN : Number(el.value); render(); }; }
   const sb = $('#save');
   if (sb) sb.onclick = () => {
     const a = document.createElement('a');
