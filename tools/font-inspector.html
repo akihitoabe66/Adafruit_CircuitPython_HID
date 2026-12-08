@@ -466,10 +466,35 @@ async function inspect(buf, fileName, fontIndex = 0) {
   const trows = Object.values(T).sort((a, b) => a.offset - b.offset).map(t => `<tr><th class="mono">${esc(t.tag)}</th><td class="mono num">${t.length.toLocaleString()}${t.stored !== t.length ? ` <span class="mute">(圧縮 ${t.stored.toLocaleString()})</span>` : ''}</td><td class="small mute">${TABLE_DESC[t.tag] || ''}</td></tr>`).join('');
   html += card(`テーブル一覧 (${Object.keys(T).length})`, `<table>${trows}</table>`);
 
+  html = `<div style="margin-top:16px"><button id="dl">テキストで保存 (.txt)</button> <button id="cp">コピー</button> <span class="small mute" id="cpmsg"></span></div>` + html;
   $('#out').innerHTML = html;
+  $('#dl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([reportText(fileName, buf.byteLength)], { type: 'text/plain;charset=utf-8' }));
+    a.download = fileName.replace(/\.[^.]+$/, '') + '_fontinfo.txt';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(reportText(fileName, buf.byteLength)); $('#cpmsg').textContent = 'コピーしました'; } catch (e) { $('#cpmsg').textContent = 'コピーできませんでした（.txt 保存を使ってください）'; } };
   const fi = $('#fidx'); if (fi) fi.onchange = () => inspect(buf, fileName, +fi.value).catch(showError);
   if (head) drawMetrics(buf, upm, head, hhea, os2);
   const chk = $('#chk'); if (chk && cmap) { const run = () => checkChars(chk.value, cmap.ranges); chk.oninput = run; run(); }
+}
+
+/* 画面の内容をプレーンテキストにする（表のセルはタブ区切り） */
+function reportText(fileName, size) {
+  const clean = el => el.innerText.replace(/\s*\n\s*/g, ' / ').trim();
+  const tags = [...document.querySelectorAll('#out .tag')], orig = tags.map(n => n.textContent);
+  tags.forEach(n => n.textContent = '[' + n.textContent + '] ');
+  const lines = [`# フォント情報: ${fileName} (${size.toLocaleString()} bytes)`, `# 出力日時: ${new Date().toISOString()}`, ''];
+  for (const sec of document.querySelectorAll('#out section.card, #out > .card')) {
+    const h = sec.querySelector('h2'); lines.push('■ ' + (h ? h.innerText.trim() : ''));
+    sec.querySelectorAll('tr').forEach(tr => lines.push([...tr.children].map(clean).join('\t')));
+    sec.querySelectorAll('.warn, .ok, p.small').forEach(n => lines.push(clean(n)));
+    if (sec.querySelector('canvas')) lines.push('(メトリクス可視化の図は省略)');
+    lines.push('');
+  }
+  tags.forEach((n, i) => n.textContent = orig[i]);
+  return lines.join('\n');
 }
 
 function checkChars(text, ranges) {
