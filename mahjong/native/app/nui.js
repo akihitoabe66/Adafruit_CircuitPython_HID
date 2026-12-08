@@ -261,9 +261,9 @@
     const f = S.side ? S.side.idx : -1;
     sbtn(726, 6, 64, 32, [235, 120, 30], [160, 70, 10], [''], f === 0, 13); text('MENU', 765, 14, 15, WHITE, 1); [0, 1, 2].forEach((i) => fill(731, 15 + i * 5, 10, 2, WHITE));
     sbtn(796, 6, 30, 32, [50, 90, 160], [25, 50, 100], [''], f === 3, 13); fill(803, 17, 4, 10, WHITE); fill(807, 14, 3, 16, WHITE); fill(810, 11, 3, 22, WHITE); fill(816, 17, 2, 10, WHITE);
-    if (g.tenka) { rrect(728, 92, 98, 22, 8, [190, 40, 40]); text('天下分け目', 777, 94, 14, WHITE, 1); } // 家康と黄門が そろった 一戦
-    if (g.town != null && !g.practice) { rrect(728, 92, 98, 22, 8, [40, 110, 170]); text('修行の対局', 777, 94, 14, WHITE, 1); }
-    if (g.practice) { rrect(728, 92, 98, 22, 8, [160, 70, 140]); text(g.watching ? '観戦(記録なし)' : '練習(記録なし)', 777, 94, 14, WHITE, 1); } // 練習対局のしるし
+    if (g.tenka) { rrect(728, 92, 98, 22, 8, [190, 40, 40]); text('天下分け目', 777, 96, 14, WHITE, 1); } // 家康と黄門が そろった 一戦
+    if (g.town != null && !g.practice) { rrect(728, 92, 98, 22, 8, [40, 110, 170]); text('修行の対局', 777, 96, 14, WHITE, 1); }
+    if (g.practice) { rrect(728, 92, 98, 22, 8, [160, 70, 140]); text(g.watching ? '観戦(記録なし)' : '練習(記録なし)', 777, 96, 14, WHITE, 1); } // 練習対局のしるし
     { const lb = g.kyokuLabel().split(' '); text(lb[0], 776, 44, 24, WHITE, 1); text((lb[1] ? lb[1] + ' ' : '') + ({ single: '一局戦', south: '東南戦' }[g.length] || '東風戦'), 776, 70, 16, [200, 215, 200], 1); }
     {
       const w = waitInfoOf(g);
@@ -776,8 +776,8 @@
       if (i < RULE_ROWS.length) {
         const r = RULE_ROWS[i], ev = ruleEff(r.k), cur = r.vals.find((q) => String(q[0]) === String(ev)) || r.vals[0], common = String(COMMON_RULES[r.k]) === String(cur[0]), ch = ruleChanged(r.k);
         text(r.label, 90, y + 6, 20, BLACK); text('◀', 440, y + 7, 18, [90, 90, 80], 1); text(cur[1], 580, y + 6, 20, ch ? [212, 101, 26] : BLACK, 1); text('▶', 724, y + 7, 18, [90, 90, 80], 1);
-        if (ch) { rrect(290, y + 7, 72, 22, 4, [232, 115, 28]); text('変更あり', 326, y + 6, 15, WHITE, 1); }
-        else if (common) { rrect(290, y + 7, 72, 22, 4, [60, 140, 90]); text('おすすめ', 326, y + 6, 16, WHITE, 1); }
+        if (ch) { rrect(290, y + 7, 72, 22, 4, [232, 115, 28]); text('変更あり', 326, y + 10, 15, WHITE, 1); }
+        else if (common) { rrect(290, y + 7, 72, 22, 4, [60, 140, 90]); text('おすすめ', 326, y + 10, 16, WHITE, 1); }
       } else if (i === RULE_ROWS.length) text('おすすめの設定に もどす', SW / 2, y + 6, 20, BLACK, 1);
       else { rrect(300, y + 6, 24, 24, 12, [255, 255, 255]); rrect(302, y + 8, 20, 20, 10, [230, 184, 48]); text('A', 312, y + 10, -13, [42, 26, 0], 1); text('決定する', SW / 2 + 12, y + 6, -21, [42, 26, 0], 1); }
     }
@@ -857,10 +857,10 @@
     text('記録(調べるとき用)', SW / 2, 10, 28, YEL, 1);
     const X0 = 166, X1 = 666, rows = [['記録を取る', diagOn() ? 'オン' : 'オフ'], ['記録を見る', '▶'], ['記録を消す', '']];
     rows.forEach((r, i) => { const y = 62 + i * 52, sel = (S.logIdx || 0) === i; panel(X0, y, X1 - X0, 44, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(r[0], X0 + 18, y + 8, 24, BLACK);
-      if (i === 0) { const on = diagOn(); rrect(X1 - 118, y + 6, 100, 32, 16, on ? [200, 50, 40] : [120, 125, 120]); text(r[1], X1 - 68, y + 9, 22, WHITE, 1); } else if (r[1]) text(r[1], X1 - 18, y + 8, 24, BLACK, 2); });
+      if (i === 0) { const on = diagOn(); rrect(X1 - 118, y + 6, 100, 32, 16, on ? [200, 50, 40] : [120, 125, 120]); text(r[1], X1 - 68, y + 11, 22, WHITE, 1); } else if (r[1]) text(r[1], X1 - 18, y + 8, 24, BLACK, 2); });
     const sel = (S.logIdx || 0) === 3, bw = 200, bx = (SW - bw) / 2, by = 236; rrect(bx - (sel ? 3 : 0), by + 2 - (sel ? 3 : 0), bw + (sel ? 6 : 0), 36 + (sel ? 6 : 0), 18, sel ? YEL : [210, 225, 212]); rrect(bx + 2, by + 4, bw - 4, 32, 16, sel ? [60, 130, 100] : [40, 90, 70]); text('◀ もどる', SW / 2, by + 8, 22, [235, 245, 235], 1);
     ['ふだんは「オフ」です。 音が途切れる・止まるなど', '調べたいときだけ「オン」にして、遊んでください。', '「記録を見る」で、起きたことの一覧が 見られます。'].forEach((l, i) => text(l, SW / 2, 304 + i * 28, 20, [205, 224, 212], 1));
-    if (S.logMsg && __now() < S.logMsg.until) { rrect(206, 410, 420, 38, 12, [44, 138, 77]); text(S.logMsg.t, SW / 2, 416, 22, WHITE, 1); dirty(); }
+    if (S.logMsg && __now() < S.logMsg.until) { rrect(206, 410, 420, 38, 12, [44, 138, 77]); text(S.logMsg.t, SW / 2, 418, 22, WHITE, 1); dirty(); }
   }
   function logsKey(k) {
     const i = S.logIdx || 0;
@@ -1051,7 +1051,7 @@
     if (globalThis.__nodice && globalThis.__shotDir && !d._snapped) { d._snapped = 1; gfx.snap(globalThis.__shotDir + '/dicefull.bmp'); } // 試験用
     if (d.settled && __now() - d.t1 > 100) shotOnce('dice2'); if (d.rolling && now - d.t0 > 400) shotOnce('dice1');
     if (g.tenka) { // 天下分け目: 上に「1位で 永世名人」の帯。 家康と黄門が、あなたに向かって、決戦のひとこと(声は あれば 鳴らす)
-      rrect(8, 6, 252, 24, 8, [190, 40, 40]); text('天下分け目 ― 1位で 永世名人!', 134, 8, 16, WHITE, 1); // 左上(上の席の顔と 光の枠に かぶらない場所)
+      rrect(8, 6, 252, 24, 8, [190, 40, 40]); text('天下分け目 ― 1位で 永世名人!', 134, 10, 16, WHITE, 1); // 左上(上の席の顔と 光の枠に かぶらない場所)
     }
     if (d.started || true) dirty();
   }
@@ -1185,7 +1185,7 @@
     if (!cur.length) text('まだ、対戦の記録がありません。', 600, 120, 18, WHITE, 1);
     cur.forEach((x, i) => { const y = 70 + i * 92; fill(560, y, 252, 84, [235, 235, 225], 235); gfx.image(skin(x.c.face), 566, y + 6, 72, 72, 255); text(x.c.short || x.c.name, 646, y + 8, 18, BLACK); text('対戦 ' + x.o.n + '回', 646, y + 34, 15, [70, 70, 70]); text('勝ち ' + x.o.w + '  勝率 ' + Math.round(x.o.w / x.o.n * 100) + '%', 646, y + 56, 15, [20, 90, 50]); });
     text('◀ ' + (pg + 1) + ' / ' + pages + ' ▶', 686, 352, 16, WHITE, 1);
-    rrect(300, 392, 232, 38, 12, [40, 100, 70]); text('▼ 対戦相手を 見る', 416, 398, 20, WHITE, 1);
+    rrect(300, 392, 232, 38, 12, [40, 100, 70]); text('▼ 対戦相手を 見る', 416, 401, 20, WHITE, 1);
   }
   /* ---------- 段位の画面(背景の絵の座標は、絵のピクセル 1404x768) ---------- */
   /* ---------- 昇段のおいわい: 認定証(あなたの絵・判子つき)→ 新しい雀士の登場 ---------- */
@@ -1458,7 +1458,7 @@
       text((k + 1) + '位', x + 22, y + 20, 38, k === 0 ? YEL : WHITE);
       face(p, x + 118, y + 7, 64, 64);
       text(p.name, x + 202, y + 12, 28, WHITE);
-      if (win.has(i)) { rrect(x + 202, y + 46, 64, 24, 4, [214, 48, 40]); text('上がり', x + 234, y + 47, 19, WHITE, 1); }
+      if (win.has(i)) { rrect(x + 202, y + 46, 64, 24, 4, [214, 48, 40]); text('上がり', x + 234, y + 49, 19, WHITE, 1); }
       text(String(r.after[i]), x + w - 150, y + 14, 36, YEL, 2); text((d > 0 ? '+' : '') + d, x + w - 18, y + 20, 26, d > 0 ? [120, 230, 140] : d < 0 ? [255, 120, 100] : GREY, 2);
     });
     text('決定ボタンで 次へ', SW / 2, 420, 20, [205, 224, 212], 1);
@@ -1488,7 +1488,7 @@
         let x = 180; const v = r.hands[i];
         v.concealed.forEach(() => { back(x, y, 24, 32); x += 25; });
         (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); }); // 鳴いた牌は もともと 見えている
-        if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 2, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 4, 15, WHITE, 1); } } }
+        if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 2, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 5, 15, WHITE, 1); } } }
         y += 36; return;
       }
       rrect(52, y - 2, 740, 36, 6, [30, 70, 56], 150); text(p.name, 62, y + 5, fitSz(p.name, 18, 108, 12), WHITE);
@@ -1619,7 +1619,7 @@
     gfx.image('img/teacher/t14.webp', x + 24, y + 10, 98, 100, 255);
     text('麻雀先生を', x + 140, y + 24, 30, WHITE); text('つけますか?', x + 140, y + 64, 30, WHITE);
     const labs = ['つけない', '麻雀先生をつける', '◀ もどる'], bws = [120, 176, 112]; let bx = x + 12;
-    labs.forEach((l, i) => { const sel = S.teachQ.idx === i; if (sel) { rrect(bx - 3, y + 128, bws[i] + 6, 50, 8, [30, 30, 30]); rrect(bx - 1, y + 130, bws[i] + 2, 46, 6, [255, 255, 255]); } rrect(bx + 1, y + 132, bws[i] - 2, 42, 4, sel ? (pressing() ? [255, 246, 170] : [253, 213, 63]) : [245, 247, 244]); text(l, bx + bws[i] / 2, y + 143, 17, BLACK, 1); bx += bws[i] + 12; });
+    labs.forEach((l, i) => { const sel = S.teachQ.idx === i; if (sel) { rrect(bx - 3, y + 128, bws[i] + 6, 50, 8, [30, 30, 30]); rrect(bx - 1, y + 130, bws[i] + 2, 46, 6, [255, 255, 255]); } rrect(bx + 1, y + 132, bws[i] - 2, 42, 4, sel ? (pressing() ? [255, 246, 170] : [253, 213, 63]) : [245, 247, 244]); text(l, bx + bws[i] / 2, y + 144, 17, BLACK, 1); bx += bws[i] + 12; });
     shotOnce('teach');
   }
   function tri(cx, cy, r, dir) { for (let i = -r; i <= r; i++) { const w = Math.round(r * 1.6 * (1 - Math.abs(i) / r)) + 1; fill(dir < 0 ? cx + r * 0.8 - w : cx - r * 0.8, cy + i, w, 1, [20, 20, 20]); } }
@@ -1640,7 +1640,7 @@
       }
     }
     text('0にすると、その音が消えます。対局は、とじるまで止まります。', 360, y0 + 58 + 3 * 52, 19, [190, 205, 195], 1);
-    const cy = y0 + h - 56; if (sp.idx === 3) rrect(300, cy - 4, 120, 52, 7, [255, 255, 255]); rrect(304, cy, 112, 44, 6, [248, 208, 80]); text('とじる', 360, cy + 9, 22, BLACK, 1);
+    const cy = y0 + h - 56; if (sp.idx === 3) rrect(300, cy - 4, 120, 52, 7, [255, 255, 255]); rrect(304, cy, 112, 44, 6, [248, 208, 80]); text('とじる', 360, cy + 11, 22, BLACK, 1);
   }
   function drawSaveQ() { // 局のあとの保存: 左右の大きな2つ(左: ここまでを保存する / 右: 保存しない)。押すと、そのまま次へ進む
     const q = S.saveP, g = S.game, ink = [26, 26, 20];
@@ -1803,7 +1803,7 @@
     R.cols.forEach((c, i) => {
       const x = 28 + i * cw, pl = c.pl; panel(x - 4, y0, cw - 6, h, 8, [6, 28, 18], [90, 140, 110], 2, 215);
       text((pl.name || '') + '(' + QSEAT[c.s] + ')', x + 4, y0 + 2, 18, WHITE);
-      if (pl.riichi) { rrect(x + cw - 76, y0 + 3, 62, 18, 8, QRED); text('リーチ', x + cw - 45, y0 + 3, 14, WHITE, 1); }
+      if (pl.riichi) { rrect(x + cw - 76, y0 + 3, 62, 18, 8, QRED); text('リーチ', x + cw - 45, y0 + 5, 14, WHITE, 1); }
       c.ds.slice(0, R.cp ? 24 : 36).forEach((d, k) => { const tx = x + (k % 12) * (TW + 1), ty = y0 + 24 + Math.floor(k / 12) * (TH + 2); tile(d.tile.t, tx, ty, TW, TH, d.tile.red); if (d.riichi) frame(tx - 1, ty - 1, TW + 2, TH + 2, RED, 2); });
     });
   }
@@ -1887,7 +1887,7 @@
       rrect(36, 62, 120, 44, 12, r === 'ok' ? QRED : r === 'near' ? [210, 140, 20] : [100, 110, 100]); text(r === 'ok' ? '正解' : r === 'near' ? 'おしい' : q.res.alt ? 'ちがうよ' : 'ハズレ', 96, 70, 28, WHITE, 1);
       if (q.evNow) text(q.evNow, 176, 70, 26, YEL); else text(r === 'ok' ? 'よくできました!' : r === 'near' ? 'あと一歩です' : '解説を読んで、覚えましょう', 176, 70, 26, col);
       tFace(r === 'ok' ? 'ok' : r === 'near' ? 'cheer' : 'pass', 'r' + q.n + (q.title || ''), SW - 118, 52, 78); // 麻雀先生
-      panel(24, 132, SW - 48, 258, 14, [6, 28, 18], [140, 190, 130], 3, 235); rrect(44, 118, 86, 30, 14, [60, 130, 60]); text('解説', 87, 120, 20, WHITE, 1);
+      panel(24, 132, SW - 48, 258, 14, [6, 28, 18], [140, 190, 130], 3, 235); rrect(44, 118, 86, 30, 14, [60, 130, 60]); text('解説', 87, 123, 20, WHITE, 1);
       gfx.clip(30, 138, SW - 60, 246); richDraw(q.rlines.slice(q.scroll), 48, 148, q.rsz, WHITE, 0); gfx.clip();
       if (q.rh > 236) text((q.scroll > 0 ? '▲ ' : '') + '▼ つづき', SW - 30, 398, 18, GREY, 2);
       return;
@@ -1930,7 +1930,7 @@
     return th;
   }
   function dChips(items, x, y, maxw, selK, right) { // ことばの札を、並べて、はしで折り返す。 戻り値: つぎの y
-    let cx = x, cy = y; items.forEach((s, k) => { const w = gfx.measure(s, 18) + 20; if (cx + w > x + maxw && cx > x) { cx = x; cy += 32; } const on = k === selK; rrect(cx, cy, w, 28, 12, on ? [255, 214, 58] : GREEN); text(s, cx + w / 2, cy + 3, 18, on ? INK : WHITE, 1); cx += w + 6; }); return cy + 34;
+    let cx = x, cy = y; items.forEach((s, k) => { const w = gfx.measure(s, 18) + 20; if (cx + w > x + maxw && cx > x) { cx = x; cy += 32; } const on = k === selK; rrect(cx, cy, w, 28, 12, on ? [255, 214, 58] : GREEN); text(s, cx + w / 2, cy + 5, 18, on ? INK : WHITE, 1); cx += w + 6; }); return cy + 34;
   }
   function dBtn(x, y, w, h, n, r, on, star) { // 名前+ふりがなだけのボタン(文字が上下に はみ出さない余白つき)
     panel(x, y, w, h, 12, on ? YEL : WHITE, on ? [160, 110, 0] : GREEN, on ? 4 : 2, 255);
@@ -1943,7 +1943,7 @@
     if (d.view === 'main') {
       const items = dItems(d), np = Math.max(1, Math.ceil(items.length / DPER)), pg = Math.floor(d.sel / DPER);
       quizFrame('麻雀用語じてん', '', d.foc === 1 && items.length ? (d.sel + 1) + ' / ' + items.length + ' 語' : '', '');
-      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : '決定ボタンを押すと、くわしい説明が ひらきます', 501, 416, 22, WHITE, 1); text(d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
+      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : '決定ボタンを押すと、くわしい説明が ひらきます', 501, 418, 22, WHITE, 1); text(d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
       DM.forEach((c, i) => { const cur = d.m === i, f = d.foc === 0 && cur && !S.bbf; panel(14, 56 + i * 40, 176, 36, 10, f ? YEL : cur ? [60, 130, 60] : [50, 70, 60], f ? [160, 110, 0] : cur ? [150, 200, 140] : [74, 97, 84], f ? 4 : 2, 255); text(c, 102, 56 + i * 40 + (c.length > 6 ? 9 : 7), c.length > 6 ? 17 : 20, f ? INK : cur ? WHITE : [185, 201, 189], 1); });
       { // 一覧は 1段ずつ動く(学習の一覧と同じ): カーソルは4段めで止まり、下の2段は うすく(まだ先があると分かる)
         const VR = 6, rowsN = Math.ceil(items.length / 2), selRow = Math.floor(d.sel / 2), topRow = rowsN <= VR ? 0 : Math.max(0, Math.min(selRow - 3, rowsN - VR));
@@ -1957,7 +1957,7 @@
     const e = L[d.id], cat = DCAT.find((c) => c[0] === e.c); quizFrame(cat ? cat[1] : '', '', '', '◀ ▶ 前の語・次の語    ▲ ▼ 関連語    決定: 関連語へ    戻る');
     panel(24, 54, 784, 356, 14, CREAM, GREEN, 3, 255);
     text(e.y, 46, 58, 18, GREEN); text(e.n, 44, 80, fitSz(e.n, 46, 400, 26), INK);
-    if (dStar(e)) { rrect(46, 134, 150, 24, 10, [214, 150, 0]); text('★ 先に覚える言葉', 121, 136, 16, WHITE, 1); }
+    if (dStar(e)) { rrect(46, 134, 150, 24, 10, [214, 150, 0]); text('★ 先に覚える言葉', 121, 138, 16, WHITE, 1); }
     const al = e.a || []; if (al.length) { text('ほかの よびかた', 440, 62, 18, GREEN); dChips(al.slice(0, 6), 440, 86, 350, -1); }
     const rl = (e.r || []).filter((nm) => dFind(nm) != null).slice(0, 6); d.rels = rl; const ex = e.x && e.x[0], bandH = ex ? 96 : 0, relH = rl.length ? 36 : 0;
     const top = 166, limit = 404 - relH - bandH - (ex ? 6 : 0), f = fitRich(e.d, [24, 22, 20, 18], 736, limit - top); richDraw(f.lines, 44, top, f.sz, INK, 0);
@@ -2059,9 +2059,9 @@
     for (let r = 0; r < 8; r++) {
       const i = L.top + r; if (i >= n) break; const st = STEPS[i], y = 58 + r * 44, on = L.sel === i && L.view === 'map' && !S.bbf, done = !!D.done[st.id];
       panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
-      rrect(24, y + 5, 36, 30, 6, done ? [60, 138, 60] : GREEN); text(done ? '合' : String(i + 1), 42, y + 8, 18, WHITE, 1);
+      rrect(24, y + 5, 36, 30, 6, done ? [60, 138, 60] : GREEN); text(done ? '合' : String(i + 1), 42, y + 11, 18, WHITE, 1);
       text(st.t, 68, y + 8, fitSz(st.t, 21, 232, 14), INK);
-      rrect(316, y + 8, 52, 24, 11, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, 342, y + 10, 15, WHITE, 1);
+      rrect(316, y + 8, 52, 24, 11, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, 342, y + 13, 15, WHITE, 1);
     }
     if (L.top + 8 < n) { fill(10, 58 + 6 * 44 - 2, 374, 44, [8, 24, 18], 90); fill(10, 58 + 7 * 44 - 2, 374, 46, [8, 24, 18], 150); } // 下の2本を、うすく: まだ つづきが あると分かるように
     if (L.top > 0) text('▲', 189, 46, 14, YEL, 1); if (L.top + 8 < n) text('▼', 189, 412, 14, YEL, 1);
@@ -2105,7 +2105,7 @@
     const pgi = learnPages(), pi = pgOf(pgi, L.sel), nDone = STEPS.filter((s) => D.done[s.id]).length;
     tFace('greet', 'lm', 10, 2, 44);
     text('おぼえた ' + nDone + ' / ' + STEPS.length, SW - 24, 12, 18, WHITE, 2);
-    ['入門・初級', '中級・上級'].forEach((lb, i) => { const x = 24 + i * 200, on = i === pi; rrect(x, 58, 190, 34, 10, on ? [60, 130, 60] : [50, 70, 60]); text(lb, x + 95, 62, 22, on ? WHITE : [170, 190, 170], 1); });
+    ['入門・初級', '中級・上級'].forEach((lb, i) => { const x = 24 + i * 200, on = i === pi; rrect(x, 58, 190, 34, 10, on ? [60, 130, 60] : [50, 70, 60]); text(lb, x + 95, 64, 22, on ? WHITE : [170, 190, 170], 1); });
     text((pi + 1) + ' / 2 ページ', SW - 24, 62, 20, GREY, 2);
     if (pi === 3) { // ビデオの入口
       const sel = L.view === 'map'; panel(24, 112, SW - 48, 130, 16, sel ? YEL : WHITE, sel ? [160, 110, 0] : GREEN, sel ? 4 : 2, 255);
@@ -2120,10 +2120,10 @@
     pgi[pi].forEach((i, r) => {
       const st = STEPS[i], y = 100 + r * 64, sel = L.sel === i && L.view === 'map' && !S.bbf, done = !!D.done[st.id], bm = D.bm.step === i;
       panel(24, y, SW - 48, 58, 14, sel ? YEL : WHITE, sel ? [160, 110, 0] : GREEN, sel ? 4 : 2, 255);
-      rrect(34, y + 9, 40, 40, 20, done ? GREEN : [160, 170, 150]); text(done ? '合' : String(i + 1), 54, y + 13, 28, WHITE, 1);
+      rrect(34, y + 9, 40, 40, 20, done ? GREEN : [160, 170, 150]); text(done ? '合' : String(i + 1), 54, y + 15, 28, WHITE, 1);
       text(st.t, 90, y + 5, 26, INK); text(st.sum, 92, y + 36, 16, [80, 80, 70]);
-      rrect(SW - 150, y + 15, 58, 28, 9, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, SW - 121, y + 17, 18, WHITE, 1);
-      if (bm && (D.bm.read || D.bm.next)) { rrect(SW - 84, y + 14, 56, 28, 9, D.bm.read ? QRED : [80, 130, 190]); text(D.bm.read ? 'しおり' : 'つぎ', SW - 56, y + 17, 18, WHITE, 1); }
+      rrect(SW - 150, y + 15, 58, 28, 9, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, SW - 121, y + 20, 18, WHITE, 1);
+      if (bm && (D.bm.read || D.bm.next)) { rrect(SW - 84, y + 14, 56, 28, 9, D.bm.read ? QRED : [80, 130, 190]); text(D.bm.read ? 'しおり' : 'つぎ', SW - 56, y + 19, 18, WHITE, 1); }
     });
     if (L.view === 'sub') {
       fill(0, 0, SW, SH, [0, 0, 0], 130); const st = STEPS[L.sel]; panel(190, 110, 452, 240, 14, WHITE, GREEN, 4, 255); text('ステップ' + (L.sel + 1) + '  ' + st.t, SW / 2, 124, 22, GREEN, 1);
@@ -2182,6 +2182,7 @@
   window.__uraDemoStart = (n) => { if (S.game) return window.__uraDemo(n); startGame(null, {}); const iv = setInterval(() => { const g = S.game; if (g && g.doraInd && g.players && g.players[0].hand && g.live && g.live.length < 70 && !S.deal && S.mode === 'game' && !S.ura && !S.result) { clearInterval(iv); setTimeout(() => window.__uraDemo(n), 800); } }, 500); return true; }; // シミュレーターのボタン: 対局を始めて、配牌がおわったら、裏ドラの確認アニメを見せる
   window.__openSettings = () => { if (S.game) return false; S.mode = 'settings'; S.setIdx = 0; S.rankScr = null; dirty(); return true; }; // 試験用
   window.__openPromo = () => { if (S.game) return false; S.promo = S.promo || { from: 0, to: 1, row: 0 }; S.mode = 'promo'; S.rankScr = null; dirty(); return true; }; // シミュレーターのボタンから、昇段の演出テストを開く
+  window.__dictOpen = (n) => { startDict(); const L = D_().list; const i = L.findIndex((e) => e.n === n); S.dict.ids = L.map((e, k) => k); S.dict.id = i < 0 ? 0 : i; S.dict.view = 'detail'; dirty(); return i; }; // 試験用
   window.__startDiag = () => startDiag(); // 試験用
   window.__mapView = (d) => startMapView(d); // 試験用
   window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; window.__padMini = (on) => { S.padMini = on !== false; S.padMiniT = __now(); dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
@@ -2315,8 +2316,8 @@
       panel(14, y, 350, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
       rrect(24, y + 5, 36, 30, 6, GREEN); text(('0' + f.n).slice(-2), 42, y + 11, 18, WHITE, 1);
       const isLast = i === V.last, ps = V.d.pos[f.name] || 0, dd = (V.d.dur && V.d.dur[f.name]) || Math.max(ps * 2, 600), bw = !f.path ? 60 : isLast ? 106 : ss === 'cont' ? 66 : 0; text(f.title, 68, y + 7 + 0, fitSz(f.title, 21, 286 - bw, 14), INK);
-      if (!f.path) { rrect(300, y + 8, 54, 24, 11, [140, 140, 130]); text('なし', 327, y + 10, 15, WHITE, 1); }
-      else if (isLast) { const lb = '前回' + (ss === 'cont' ? ' ' + vfmt(ps) : ''); rrect(248, y + 8, 106, 24, 11, QRED); text(lb, 301, y + 10, 15, WHITE, 1); } // 前回見た1本だけ、赤い札
+      if (!f.path) { rrect(300, y + 8, 54, 24, 11, [140, 140, 130]); text('なし', 327, y + 12, 15, WHITE, 1); }
+      else if (isLast) { const lb = '前回' + (ss === 'cont' ? ' ' + vfmt(ps) : ''); rrect(248, y + 8, 106, 24, 11, QRED); text(lb, 301, y + 12, 15, WHITE, 1); } // 前回見た1本だけ、赤い札
       else if (ss === 'cont') { rrect(300, y + 16, 54, 8, 4, [210, 205, 185]); rrect(300, y + 16, Math.max(8, Math.round(54 * Math.min(1, ps / dd))), 8, 4, [90, 150, 100]); } // 途中まで見たものは、進み棒
     }
     if (V.top > 0) text('▲', 189, 48, 14, YEL, 1); if (V.top + 8 < n) text('▼', 189, 412, 14, YEL, 1);
@@ -2341,8 +2342,8 @@
     const p = V.p; gfx.clear(0, 0, 0);
     if (!p.st[4]) { // 最初の絵が出るまで: サムネイルを、画面いっぱいに出して、その上に「よみこみ中…」(音も、絵が出るまで 鳴らさない)
       if (p.f.png) gfx.image(p.f.png, 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], p.f.png ? 90 : 0);
-      rrect(SW / 2 - 140, SH / 2 - 36, 280, 72, 16, [0, 0, 0], 200); text('よみこみ中…', SW / 2, SH / 2 - 19, 34, WHITE, 1);
-      rrect(SW / 2 - 110, SH - 58, 220, 34, 10, [0, 0, 0], 170); text('戻る: やめる', SW / 2, SH - 54, 20, [220, 230, 220], 1); return;
+      rrect(SW / 2 - 140, SH / 2 - 36, 280, 72, 16, [0, 0, 0], 200); text('よみこみ中…', SW / 2, SH / 2 - 17, 34, WHITE, 1);
+      rrect(SW / 2 - 110, SH - 58, 220, 34, 10, [0, 0, 0], 170); text('戻る: やめる', SW / 2, SH - 51, 20, [220, 230, 220], 1); return;
     }
     const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
@@ -3280,14 +3281,14 @@
     if (S.dice && S.game) { S.vx = 0; S.vy = 0; gfx.view(0, 0); drawDice(); if (S.cutin) drawCutin(); /* 天下分け目: サイコロの画面の上に 決戦のカットイン */ return true; }
     S.vx = 56; S.vy = 20; gfx.view(56, 20); // 以降の板(メニューなど)は、画面の中央に
     if (S.saveNote && S.saveNote.until > __now() && !S.saveP) { // 自動セーブの知らせ: 画面の左下に、小さく
-      gfx.view(0, 0); const w = 170, x = 8, y = SH - 26; rrect(x, y, w, 22, 5, [0, 0, 0], 170); text(S.saveNote.text, x + w / 2, y + 1, 16, S.saveNote.text === 'セーブしました' ? [190, 235, 200] : [255, 160, 140], 1); gfx.view(S.vx, S.vy);
+      gfx.view(0, 0); const w = 170, x = 8, y = SH - 26; rrect(x, y, w, 22, 5, [0, 0, 0], 170); text(S.saveNote.text, x + w / 2, y + 3, 16, S.saveNote.text === 'セーブしました' ? [190, 235, 200] : [255, 160, 140], 1); gfx.view(S.vx, S.vy);
     }
     const toastOn = S.toast && S.toast.until > __now();
     if (S.saveP || toastOn) { // 保存の質問・セーブ中は、画面全体を黒で覆って卓を見せず、画面の中心に出す
       gfx.view(0, 0); fill(0, 0, SW, SH, [0, 0, 0], 165);
       gfx.view(56, 20);
       if (S.saveP) drawSaveQ();
-      if (toastOn) { rrect(110, 187, 500, 54, 8, [0, 0, 0], 225); text(S.toast.text, 360, 200, 24, YEL, 1); }
+      if (toastOn) { rrect(110, 187, 500, 54, 8, [0, 0, 0], 225); text(S.toast.text, 360, 202, 24, YEL, 1); }
     }
     gfx.view(S.vx, S.vy);
     if (S.cutin && S.ciSnap !== S.cutin && typeof gfx.grab === 'function' && S.game && !S.result && !S.rankP && !S.end && !S.intro && !S.dice) { gfx.view(0, 0); gfx.grab(27); S.lay[27] = { key: 'grab' }; S.ciSnap = S.cutin; gfx.view(S.vx, S.vy); } // 最初の1コマだけ、いまの卓の絵を写しておく
