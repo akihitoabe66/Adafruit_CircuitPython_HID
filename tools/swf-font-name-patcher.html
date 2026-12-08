@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWF フォント名パッチャー（日本語名 → OTFの英語正式名）</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; --okbg:#e8f6ec; --ng:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2030; --fg:#e6e9f0; --mute:#97a0b5; --line:#2c3347; --acc:#6ea0ff; --warn:#fbbf24; --warnbg:#3a2e12; --ok:#4ade80; --okbg:#12301c; --ng:#f87171; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:20px 24px 4px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--mute); }
+  main { padding:12px 24px 48px; max-width:1100px; margin:0 auto; }
+  .zones { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:12px; }
+  @media (max-width:760px) { .zones { grid-template-columns:1fr; } }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:22px 16px; text-align:center; background:var(--card); cursor:pointer; transition:.15s; min-height:120px; }
+  .drop.over { border-color:var(--acc); background:color-mix(in srgb,var(--acc) 8%,var(--card)); }
+  .drop b { color:var(--acc); }
+  .drop .step { display:inline-block; background:var(--acc); color:#fff; border-radius:50%; width:22px; height:22px; line-height:22px; font-size:13px; margin-right:6px; }
+  .drop .files { margin-top:8px; font-size:13px; color:var(--mute); word-break:break-all; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; }
+  .mute { color:var(--mute); } .small { font-size:12px; }
+  .warn { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .okbox { background:var(--okbg); color:var(--ok); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .st-ok { color:var(--ok); font-weight:600; } .st-ng { color:var(--ng); } .st-skip { color:var(--mute); }
+  .tag { display:inline-block; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:color-mix(in srgb,var(--acc) 12%,transparent); color:var(--acc); border-radius:4px; padding:0 6px; margin:1px 3px 1px 0; }
+  button.primary { font:inherit; font-size:15px; padding:10px 22px; border-radius:10px; border:none; background:var(--acc); color:#fff; cursor:pointer; }
+  button.primary:disabled { opacity:.4; cursor:not-allowed; }
+  button.link { font:inherit; font-size:12px; background:none; border:none; color:var(--acc); cursor:pointer; padding:0 4px; }
+  ol { margin:6px 0 0 18px; padding:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SWF フォント名パッチャー</h1>
+  <p>SWF に埋め込まれたフォント名が日本語名になっているとき、OTF の name テーブルにある<b>正式な英語名</b>に書き換えます。書き換えるのはフォント名の文字列だけです（それに伴う長さ情報のみ更新）。すべてブラウザ内で処理され、送信されません。</p>
+</header>
+<main>
+  <div class="zones">
+    <div class="drop" id="dropFont"><span class="step">1</span><b>OTF / TTF をドロップ</b>（複数可・クリックで選択）<input id="fileFont" type="file" accept=".otf,.ttf,.ttc,.otc" multiple hidden><div class="files" id="fontList">未読み込み</div></div>
+    <div class="drop" id="dropSwf"><span class="step">2</span><b>日本語名の SWF をドロップ</b>（クリックで選択）<input id="fileSwf" type="file" accept=".swf" hidden><div class="files" id="swfInfo">未読み込み</div></div>
+  </div>
+  <div id="out"></div>
+</main>
+
+<script>
+"use strict";
+const SUFFIX = '_patched';   // 保存時にファイル名の末尾に付ける文字列
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ================= OTF の name テーブル ================= */
+const tagAt = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o+1), dv.getUint8(o+2), dv.getUint8(o+3));
+function decodeName(plat, enc, bytes) {
+  try {
+    if (plat === 0 || (plat === 3 && [0, 1, 10].includes(enc))) return new TextDecoder('utf-16be').decode(bytes);
+    if (plat === 1 && enc === 1) return new TextDecoder('shift_jis').decode(bytes);
+    if (plat === 1) return new TextDecoder('macintosh').decode(bytes);
+    if (plat === 3 && enc === 2) return new TextDecoder('shift_jis').decode(bytes);
+  } catch (e) {}
+  return new TextDecoder('utf-16be').decode(bytes);
+}
+function readNameRecords(buf, base) {
+  const dv = new DataView(buf), n = dv.getUint16(base + 4); let nameOff = -1, nameLen = 0;
+  for (let i = 0; i < n; i++) {
+    const o = base + 12 + i * 16;
+    if (tagAt(dv, o) === 'name') { nameOff = dv.getUint32(o + 8); nameLen = dv.getUint32(o + 12); }
+  }
+  if (nameOff < 0) throw new Error('name テーブルがありません');
+  const d = new DataView(buf, nameOff, Math.min(nameLen, buf.byteLength - nameOff));
+  const count = d.getUint16(2), so = d.getUint16(4), recs = [];
+  for (let i = 0; i < count; i++) {
+    const o = 6 + i * 12, plat = d.getUint16(o), enc = d.getUint16(o+2), lang = d.getUint16(o+4), id = d.getUint16(o+6), len = d.getUint16(o+8), off = d.getUint16(o+10);
+    if (so + off + len > d.byteLength) continue;
+    recs.push({ plat, enc, lang, id, text: decodeName(plat, enc, new Uint8Array(buf, nameOff + so + off, len)) });
+  }
+  return recs;
+}
+function fontsInFile(buf) {
+  const dv = new DataView(buf), sig = tagAt(dv, 0);
+  if (sig === 'ttcf') { const n = dv.getUint32(8); return Array.from({length: n}, (_, i) => dv.getUint32(12 + 4 * i)); }
+  const v = dv.getUint32(0);
+  if (v === 0x4F54544F || v === 0x00010000 || sig === 'true') return [0];
+  throw new Error('OTF / TTF / TTC として認識できません（WOFF 等は未対応）');
+}
+const isJA = r => (r.plat === 3 && r.lang === 0x411) || (r.plat === 1 && r.lang === 11);
+const isEN = r => (r.plat === 3 && r.lang === 0x409) || (r.plat === 1 && r.lang === 0) || (r.plat === 3 && (r.lang & 0xFF) === 9);
+const enRank = r => (r.plat === 3 && r.lang === 0x409) ? 0 : (r.plat === 3 ? 1 : 2);
+const NAME_ID_LABEL = {1:'ファミリー名 (ID1)', 16:'タイポ・ファミリー名 (ID16)', 4:'フルネーム (ID4)', 18:'Mac フルネーム (ID18)', 21:'WWS ファミリー名 (ID21)'};
+const NAME_ID_PRIORITY = [1, 16, 4, 18, 21];
+
+/* 日本語名 → 英語名 の対応表を作る */
+function buildMapping(recs, fileName, map, conflicts) {
+  for (const id of NAME_ID_PRIORITY) {
+    const en = recs.filter(r => r.id === id && isEN(r) && r.text).sort((a, b) => enRank(a) - enRank(b))[0];
+    if (!en) continue;
+    for (const ja of recs.filter(r => r.id === id && isJA(r) && r.text)) {
+      if (ja.text === en.text) continue;
+      const ex = map.get(ja.text);
+      if (!ex) map.set(ja.text, { en: en.text, id, src: fileName });
+      else if (ex.en !== en.text) conflicts.push(`「${ja.text}」に対応する英語名が複数あります: 「${ex.en}」(ID${ex.id}) / 「${en.text}」(ID${id})。前者を採用します。`);
+    }
+  }
+}
+
+/* ================= SWF ================= */
+async function zstream(u8, Stream, fmt) {
+  const s = new Blob([u8]).stream().pipeThrough(new Stream(fmt));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+const TAGNAME = {13:'DefineFontInfo', 62:'DefineFontInfo2', 48:'DefineFont2', 75:'DefineFont3', 88:'DefineFontName', 91:'DefineFont4'};
+
+async function parseSwf(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8.length < 12) throw new Error('SWF として小さすぎます');
+  const sig = String.fromCharCode(u8[0], u8[1], u8[2]), version = u8[3];
+  if (sig === 'ZWS') throw new Error('LZMA 圧縮の SWF (ZWS) は未対応です。Animate の公開設定で「ムービーを圧縮」を zlib 形式（または非圧縮）にしてください。');
+  if (sig !== 'FWS' && sig !== 'CWS') throw new Error('SWF として認識できません (signature: ' + sig + ')');
+  const body = sig === 'CWS' ? await zstream(u8.subarray(8), DecompressionStream, 'deflate') : u8.slice(8);
+  const nb = body[0] >> 3, rectBytes = Math.ceil((5 + nb * 4) / 8);
+  let pos = rectBytes + 4;
+  const dv = new DataView(body.buffer, body.byteOffset, body.byteLength), tags = [];
+  while (pos + 2 <= body.length) {
+    const h = body[pos] | (body[pos+1] << 8); let type = h >> 6, len = h & 63, hl = 2;
+    if (len === 63) { len = dv.getUint32(pos + 2, true); hl = 6; }
+    if (pos + hl + len > body.length) throw new Error('タグの長さが不正です（SWF が壊れている可能性）');
+    tags.push({ type, pos, hl, len, long: hl === 6 });
+    pos += hl + len;
+    if (type === 0) break;
+  }
+  return { sig, version, body, tags, trailerStart: pos };
+}
+
+/* フォント名を持つタグから、名前の位置を求める */
+function locateName(body, t) {
+  const c = t.pos + t.hl, end = c + t.len;
+  let lenOff = -1, start;
+  if (t.type === 48 || t.type === 75) lenOff = c + 4;
+  else if (t.type === 13 || t.type === 62) lenOff = c + 2;
+  if (lenOff >= 0) {
+    if (lenOff + 1 > end) return null;
+    const n = body[lenOff]; start = lenOff + 1;
+    if (start + n > end) return null;
+    return { lenOff, start, end: start + n, fontId: body[c] | (body[c+1] << 8) };
+  }
+  if (t.type === 88 || t.type === 91) {
+    start = c + (t.type === 88 ? 2 : 3);
+    let e = start; while (e < end && body[e] !== 0) e++;
+    if (e >= end) return null;
+    return { lenOff: -1, start, end: e, fontId: body[c] | (body[c+1] << 8) };
+  }
+  return null;
+}
+
+/* SWF 内のフォント名を一覧にして、置換計画を作る */
+function planSwf(swf, map) {
+  const rows = [];
+  for (const t of swf.tags) {
+    if (!TAGNAME[t.type]) continue;
+    const loc = locateName(swf.body, t);
+    if (!loc) { rows.push({ t, status: 'skip', note: '名前の位置を特定できません', cur: '' }); continue; }
+    let bytes = swf.body.subarray(loc.start, loc.end), core = bytes.length;
+    while (core > 0 && bytes[core - 1] === 0) core--;          // 末尾の NUL は保持
+    const cur = new TextDecoder('utf-8').decode(bytes.subarray(0, core));
+    const row = { t, loc, cur, coreLen: core };
+    if (!cur) { row.status = 'skip'; row.note = '名前なし'; }
+    else if (map.has(cur)) {
+      const to = map.get(cur);
+      const nb = new TextEncoder().encode(to.en);
+      if (loc.lenOff >= 0 && nb.length + (bytes.length - core) > 255) { row.status = 'ng'; row.note = '新しい名前が 255 バイトを超えます'; }
+      else if (swf.version < 6) { row.status = 'ng'; row.note = 'SWF バージョン6未満は文字コードが異なるため未対応'; }
+      else { row.status = 'patch'; row.to = to.en; row.toBytes = nb; row.note = `OTF「${to.src}」の${NAME_ID_LABEL[to.id]}`; }
+    }
+    else if (/^[\x20-\x7E]+$/.test(cur)) { row.status = 'skip'; row.note = 'すでに ASCII（英語）名です。変更なし'; }
+    else { row.status = 'ng'; row.note = 'OTF の日本語名と一致しません（別のフォント、または OTF が未読込）'; }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/* 実際にパッチして新しい SWF バイト列を作る */
+async function buildPatched(swf, rows) {
+  const body = swf.body, parts = [];
+  let cursor = 0, total = 0;
+  const push = u => { parts.push(u); total += u.length; };
+  for (const r of rows.filter(r => r.status === 'patch')) {
+    const t = r.t, c = t.pos + t.hl, bytes = body.subarray(r.loc.start, r.loc.end), nulTail = bytes.subarray(r.coreLen);
+    const newName = new Uint8Array(r.toBytes.length + nulTail.length); newName.set(r.toBytes); newName.set(nulTail, r.toBytes.length);
+    const delta = newName.length - bytes.length, newLen = t.len + delta;
+    push(body.subarray(cursor, t.pos));                                    // タグ手前までは無加工
+    const long = t.long || newLen >= 63;
+    const hd = new Uint8Array(long ? 6 : 2), hv = new DataView(hd.buffer);
+    if (long) { hv.setUint16(0, (t.type << 6) | 63, true); hv.setUint32(2, newLen, true); } else hv.setUint16(0, (t.type << 6) | newLen, true);
+    push(hd);
+    if (r.loc.lenOff >= 0) { push(body.subarray(c, r.loc.lenOff)); push(new Uint8Array([newName.length])); }
+    else push(body.subarray(c, r.loc.start));
+    push(newName);
+    push(body.subarray(r.loc.end, c + t.len));
+    cursor = c + t.len;
+  }
+  push(body.subarray(cursor));
+  const newBody = new Uint8Array(total); let o = 0; for (const p of parts) { newBody.set(p, o); o += p.length; }
+  const head = new Uint8Array(8); head.set([...swf.sig].map(ch => ch.charCodeAt(0))); head[3] = swf.version;
+  new DataView(head.buffer).setUint32(4, 8 + newBody.length, true);
+  const payload = swf.sig === 'CWS' ? await zstream(newBody, CompressionStream, 'deflate') : newBody;
+  const out = new Uint8Array(8 + payload.length); out.set(head); out.set(payload, 8);
+  return { out, newBody };
+}
+
+/* 再パースして検証: 名前以外のタグはバイト単位で同一か */
+async function verify(swf, rows, outBytes) {
+  const re = await parseSwf(outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.length));
+  if (re.tags.length !== swf.tags.length) return '検証失敗: タグ数が一致しません';
+  const patchedPos = new Map(rows.filter(r => r.status === 'patch').map(r => [r.t.pos, r]));
+  let same = 0, changed = 0;
+  for (let i = 0; i < swf.tags.length; i++) {
+    const a = swf.tags[i], b = re.tags[i];
+    if (a.type !== b.type) return '検証失敗: タグの種類が一致しません';
+    const ab = swf.body.subarray(a.pos + a.hl, a.pos + a.hl + a.len), bb = re.body.subarray(b.pos + b.hl, b.pos + b.hl + b.len);
+    const r = patchedPos.get(a.pos);
+    if (!r) { if (a.len !== b.len || !ab.every((v, k) => v === bb[k])) return `検証失敗: 名前以外のタグ #${i} (type ${a.type}) が変化しています`; same++; }
+    else {
+      const loc2 = locateName(re.body, b); if (!loc2) return '検証失敗: パッチ後の名前を読めません';
+      const rel = r.loc.start - (a.pos + a.hl), relEnd = r.loc.end - (a.pos + a.hl), rel2 = loc2.start - (b.pos + b.hl), rel2End = loc2.end - (b.pos + b.hl);
+      const startA = r.loc.lenOff >= 0 ? rel - 1 : rel, startB = loc2.lenOff >= 0 ? rel2 - 1 : rel2;
+      if (startA !== startB || !ab.subarray(0, startA).every((v, k) => v === bb[k]) || !ab.subarray(relEnd).every((v, k) => v === bb[rel2End + k]) || ab.length - relEnd !== bb.length - rel2End) return '検証失敗: 名前以外の部分が変化しています';
+      const got = new TextDecoder().decode(re.body.subarray(loc2.start, loc2.end)).replace(/\0+$/, '');
+      if (got !== r.to) return '検証失敗: 書き込まれた名前が想定と違います';
+      changed++;
+    }
+  }
+  const tail = swf.body.subarray(swf.trailerStart), tail2 = re.body.subarray(re.trailerStart);
+  if (tail.length !== tail2.length || !tail.every((v, k) => v === tail2[k])) return '検証失敗: 末尾データが変化しています';
+  const headA = swf.body.subarray(0, swf.tags[0].pos), headB = re.body.subarray(0, re.tags[0].pos);
+  if (headA.length !== headB.length || !headA.every((v, k) => v === headB[k])) return '検証失敗: ヘッダが変化しています';
+  return `検証OK: 名前を書き換えた ${changed} 個のタグ以外の ${same} 個のタグは、バイト単位で元と同一です。`;
+}
+
+/* ================= UI ================= */
+const fonts = [];          // {name, recs}
+let swfFile = null, swfParsed = null, mapping = new Map(), conflicts = [], lastRows = [];
+
+function recomputeMap() {
+  mapping = new Map(); conflicts = [];
+  for (const f of fonts) buildMapping(f.recs, f.name, mapping, conflicts);
+  $('#fontList').innerHTML = fonts.length ? fonts.map((f, i) => `${esc(f.name)}${f.n > 1 ? ` (${f.n}書体)` : ''} <button class="link" data-del="${i}">削除</button>`).join('<br>') : '未読み込み';
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = e => { e.stopPropagation(); fonts.splice(+b.dataset.del, 1); recomputeMap(); render(); });
+}
+
+async function addFonts(files) {
+  const errs = [];
+  for (const f of files) {
+    try {
+      const buf = await f.arrayBuffer(), bases = fontsInFile(buf), recs = [];
+      for (const b of bases) recs.push(...readNameRecords(buf, b));
+      fonts.push({ name: f.name, recs, n: bases.length });
+    } catch (e) { errs.push(`${f.name}: ${e.message}`); }
+  }
+  recomputeMap(); await render(errs);
+}
+async function setSwf(f) {
+  swfFile = f; swfParsed = null; const errs = [];
+  try { swfParsed = await parseSwf(await f.arrayBuffer()); $('#swfInfo').textContent = `${f.name} (${f.size.toLocaleString()} bytes, ${swfParsed.sig}, v${swfParsed.version})`; }
+  catch (e) { errs.push(`${f.name}: ${e.message}`); $('#swfInfo').textContent = '読み込み失敗'; }
+  await render(errs);
+}
+
+async function render(errs = []) {
+  let html = errs.map(e => `<div class="warn">⚠ ${esc(e)}</div>`).join('');
+  if (mapping.size) {
+    html += `<section class="card"><h2>OTF から作った置換表（日本語名 → 英語正式名）</h2><table><thead><tr><th>日本語名</th><th>英語名</th><th>出典</th></tr></thead><tbody>${
+      [...mapping].map(([ja, v]) => `<tr><td>${esc(ja)}</td><td class="mono">${esc(v.en)}</td><td class="small mute">${esc(v.src)} / ${NAME_ID_LABEL[v.id]}</td></tr>`).join('')}</tbody></table>${
+      conflicts.map(c => `<div class="warn">⚠ ${esc(c)}</div>`).join('')}</section>`;
+  } else if (fonts.length) html += `<div class="warn">⚠ 読み込んだ OTF に、英語名と日本語名の両方がそろった name レコードがありません。</div>`;
+
+  let patchable = 0, vmsg = '';
+  if (swfParsed) {
+    lastRows = planSwf(swfParsed, mapping);
+    patchable = lastRows.filter(r => r.status === 'patch').length;
+    const stText = { patch: '<span class="st-ok">書き換える</span>', ng: '<span class="st-ng">書き換えない</span>', skip: '<span class="st-skip">対象外</span>' };
+    html += `<section class="card"><h2>SWF 内のフォント名</h2>${lastRows.length ? `<table><thead><tr><th>タグ</th><th>Font ID</th><th>現在の名前</th><th>書き換え後</th><th>状態</th></tr></thead><tbody>${
+      lastRows.map(r => `<tr><td class="small">${TAGNAME[r.t.type]} <span class="mute">(${r.t.type})</span></td><td class="mono">${r.loc ? r.loc.fontId : '-'}</td><td>${esc(r.cur)}</td><td class="mono">${r.to ? esc(r.to) : '-'}</td><td>${stText[r.status]}<div class="small mute">${esc(r.note || '')}</div></td></tr>`).join('')}</tbody></table>` : '<div class="mute">フォント名を持つタグが見つかりませんでした（フォントが埋め込まれていない SWF の可能性）。</div>'}</section>`;
+    if (patchable) {
+      try {
+        const { out } = await buildPatched(swfParsed, lastRows);
+        vmsg = await verify(swfParsed, lastRows, out);
+        html += `<div class="${vmsg.startsWith('検証OK') ? 'okbox' : 'warn'}">${esc(vmsg)}</div>`;
+        window.__out = out;
+      } catch (e) { html += `<div class="warn">⚠ ${esc(e.message)}</div>`; vmsg = 'NG'; }
+    }
+    html += `<p><button class="primary" id="save" ${patchable && vmsg.startsWith('検証OK') ? '' : 'disabled'}>保存（${esc(swfFile.name.replace(/\.swf$/i, ''))}${SUFFIX}.swf）</button></p>
+      <p class="small mute">元ファイルは変更しません。ファイル形式が圧縮SWF (CWS) の場合は、書き換え後に同じ zlib 形式で再圧縮するため、圧縮後のバイト列自体は元と異なりますが、展開した内容は上記の検証どおりです。</p>`;
+  } else if (!errs.length) {
+    html += `<section class="card"><h2>使い方</h2><ol><li>① 書き換え後の名前の元になる OTF/TTF をドロップします（SWF に入っている書体の分、複数可）。</li><li>② 日本語名になっている SWF をドロップします。</li><li>書き換え内容を確認し、「保存」を押します。</li></ol></section>`;
+  }
+  $('#out').innerHTML = html;
+  const sb = $('#save');
+  if (sb) sb.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([window.__out], { type: 'application/x-shockwave-flash' }));
+    a.download = swfFile.name.replace(/\.swf$/i, '') + SUFFIX + '.swf';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+
+function wireZone(zoneId, inputId, handler) {
+  const z = $(zoneId), inp = $(inputId);
+  z.onclick = () => inp.click();
+  inp.onchange = () => { handler([...inp.files]); inp.value = ''; };
+  ['dragenter', 'dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove('over'); }));
+  z.addEventListener('drop', e => { e.stopPropagation(); handler([...e.dataTransfer.files]); });
+}
+wireZone('#dropFont', '#fileFont', files => addFonts(files));
+wireZone('#dropSwf', '#fileSwf', files => files[0] && setSwf(files[0]));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+render();
+</script>
+</body>
+</html>
