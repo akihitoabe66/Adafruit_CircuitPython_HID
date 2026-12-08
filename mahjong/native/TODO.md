@@ -500,3 +500,4 @@
 - [ ] 実機: 設定→開発者(クレジット)の一番上に『Akihito Abe (AIの協力: Claude Code / Anthropic)』が出て、はみ出さない(絵 img/credits.webp を作りなおした)
 - [ ] ビデオ25番「テンパイでも降りる? 12000点 親リーチ」(video/25_tenpai_fold.mp4・サムネイル img/video/25.webp・約7分46秒)を追加。 git pull だけで 24番の次(下)に出て、再生できるか
 - [ ] ビデオ26番「テンパイ前でも 降りちゃダメ」(video/26_tenpai_before.mp4・サムネイル img/video/26.webp・約6分59秒)を追加。 git pull だけで 25番の次(下)に出て、再生できるか
+- [ ] ビデオ27番「2人にリーチ 1000点の手が 3000点に化ける」(video/27_two_riichi.mp4・サムネイル img/video/27.webp・約7分25秒)を追加。 git pull だけで 26番の次(下)に出て、再生できるか
