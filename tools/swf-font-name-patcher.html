@@ -162,6 +162,32 @@ function locateName(body, t) {
   return null;
 }
 
+/* DefineFont2/3 のレイアウト情報（アセント等）を読むだけ。書き換えはしない */
+function fontLayout(body, t) {
+  if (t.type !== 48 && t.type !== 75) return null;
+  try {
+    const c = t.pos + t.hl, dv = new DataView(body.buffer, body.byteOffset, body.byteLength), flags = body[c + 2];
+    if (!(flags & 0x80)) return null;
+    const wideOff = !!(flags & 8), wideCodes = !!(flags & 4);
+    let p = c + 4; p += 1 + body[p];
+    const n = dv.getUint16(p, true); p += 2;
+    const osz = wideOff ? 4 : 2, cto = wideOff ? dv.getUint32(p + n * osz, true) : dv.getUint16(p + n * osz, true);
+    let q = p + cto + n * (wideCodes ? 2 : 1);
+    const ascent = dv.getInt16(q, true), descent = dv.getInt16(q + 2, true), leading = dv.getInt16(q + 4, true);
+    q += 6 + n * 2;
+    let bitPos = q * 8, xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9;
+    const rb = k => { let v = 0; for (let i = 0; i < k; i++) { v = v * 2 + ((body[bitPos >> 3] >> (7 - (bitPos & 7))) & 1); bitPos++; } return v; };
+    const sb = k => { const v = rb(k); return k && v >= Math.pow(2, k - 1) ? v - Math.pow(2, k) : v; };
+    for (let i = 0; i < n; i++) {
+      const nb = rb(5), a = sb(nb), b = sb(nb), cc = sb(nb), d = sb(nb);
+      bitPos = Math.ceil(bitPos / 8) * 8;
+      if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
+      xMin = Math.min(xMin, a); xMax = Math.max(xMax, b); yMin = Math.min(yMin, cc); yMax = Math.max(yMax, d);
+    }
+    return { n, ascent, descent, leading, em: t.type === 75 ? 20480 : 1024, xMin, xMax, yMin, yMax };
+  } catch (e) { return null; }
+}
+
 /* SWF 内のフォント名を一覧にして、置換計画を作る */
 function planSwf(swf, map) {
   const rows = [];
@@ -290,6 +316,16 @@ async function render(errs = []) {
     const stText = { patch: '<span class="st-ok">書き換える</span>', ng: '<span class="st-ng">書き換えない</span>', skip: '<span class="st-skip">対象外</span>' };
     html += `<section class="card"><h2>SWF 内のフォント名</h2>${lastRows.length ? `<table><thead><tr><th>タグ</th><th>Font ID</th><th>現在の名前</th><th>書き換え後</th><th>状態</th></tr></thead><tbody>${
       lastRows.map(r => `<tr><td class="small">${TAGNAME[r.t.type]} <span class="mute">(${r.t.type})</span></td><td class="mono">${r.loc ? r.loc.fontId : '-'}</td><td>${esc(r.cur)}</td><td class="mono">${r.to ? esc(r.to) : '-'}</td><td>${stText[r.status]}<div class="small mute">${esc(r.note || '')}</div></td></tr>`).join('')}</tbody></table>` : '<div class="mute">フォント名を持つタグが見つかりませんでした（フォントが埋め込まれていない SWF の可能性）。</div>'}</section>`;
+    const lay = lastRows.filter(r => r.loc && r.t.type !== 88).map(r => ({ r, m: fontLayout(swfParsed.body, r.t) })).filter(x => x.m);
+    if (lay.length) {
+      const u = (v, em) => (v * 1000 / em).toFixed(0);
+      html += `<section class="card"><h2>SWF に埋め込まれたフォントのメトリクス（読み取りのみ）</h2><table><thead><tr><th>Font ID</th><th>名前</th><th>グリフ数</th><th>Ascent</th><th>Descent</th><th>Leading</th><th>グリフ外接 yMax / yMin</th></tr></thead><tbody>${
+        lay.map(({ r, m }) => `<tr><td class="mono">${r.loc.fontId}</td><td>${esc(r.cur)}</td><td class="mono">${m.n}</td>
+        <td class="mono">${m.ascent}<div class="small mute">= ${u(m.ascent, m.em)} /1000em</div></td><td class="mono">${m.descent}<div class="small mute">= ${u(m.descent, m.em)} /1000em</div></td>
+        <td class="mono">${m.leading}<div class="small mute">= ${u(m.leading, m.em)} /1000em</div></td>
+        <td class="mono">${m.yMax} / ${m.yMin}<div class="small mute">= ${u(m.yMax, m.em)} / ${u(m.yMin, m.em)} /1000em</div></td></tr>`).join('')}</tbody></table>
+        <p class="small mute">SWF 側の単位は 1em = ${lay[0].m.em}（DefineFont3）。「/1000em」は OTF の unitsPerEm=1000 のフォントと数値を比べやすくした換算値です。</p></section>`;
+    }
     if (patchable) {
       try {
         const { out } = await buildPatched(swfParsed, lastRows);
