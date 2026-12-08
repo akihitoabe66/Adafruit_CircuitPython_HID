@@ -149,6 +149,10 @@ const WIN_LANG = {0x409:'en-US',0x411:'ja-JP',0x804:'zh-CN',0x404:'zh-TW',0x412:
 function decodeName(plat, enc, bytes) {
   try {
     if (plat === 0 || (plat === 3 && (enc === 1 || enc === 10 || enc === 0))) return new TextDecoder('utf-16be').decode(bytes);
+    if (plat === 1 && enc === 1) return new TextDecoder('shift_jis').decode(bytes);
+    if (plat === 1 && enc === 2) return new TextDecoder('big5').decode(bytes);
+    if (plat === 1 && enc === 3) return new TextDecoder('euc-kr').decode(bytes);
+    if (plat === 1 && enc === 25) return new TextDecoder('gbk').decode(bytes);
     if (plat === 1) return new TextDecoder('macintosh').decode(bytes);
     if (plat === 3 && enc === 2) return new TextDecoder('shift_jis').decode(bytes);
     if (plat === 3 && enc === 3) return new TextDecoder('gbk').decode(bytes);
