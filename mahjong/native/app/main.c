@@ -260,7 +260,7 @@ static JSValue j_free(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* 
   int m = n > 0 ? ai(c, a[0]) : 0; int cnt = 0; if (lay_in) return JS_NewInt32(c, 0);
   if (m & 1) for (int i = 0; i < 32; i++) if (lay[i]) { SDL_DestroyTexture(lay[i]); lay[i] = NULL; cnt++; }
   if (m & 2) { for (int i = 0; i < ntxt; i++) if (txts[i].tex) { SDL_DestroyTexture(txts[i].tex); txts[i].tex = NULL; cnt++; } ntxt = 0; txtnext = 0; }
-  { char nm[80]; snprintf(nm, sizeof nm, "メモリが少ないので、%s%sを捨てた(%d枚) 空き%.0fMB", (m & 1) ? "層" : "", (m & 2) ? "文字" : "", cnt, mem_avail); bgm_log("mem-free", 0, nm); }
+  if (cnt > 0) { char nm[80]; snprintf(nm, sizeof nm, "メモリが少ないので、%s%sを捨てた(%d枚) 空き%.0fMB", (m & 1) ? "層" : "", (m & 2) ? "文字" : "", cnt, mem_avail); bgm_log("mem-free", 0, nm); } /* 1枚も捨てなかったときは 記録しない(ビデオ再生中に 空ぶりの行が 毎分ならぶ) */
   return JS_NewInt32(c, cnt); }
 static JSValue j_health(JSContext *c, JSValueConst t, int n, JSValueConst *a){ health_read(); JSValue arr = JS_NewArray(c); JS_SetPropertyUint32(c, arr, 0, JS_NewInt32(c, h_level)); JS_SetPropertyUint32(c, arr, 1, JS_NewFloat64(c, h_temp)); JS_SetPropertyUint32(c, arr, 2, JS_NewInt32(c, h_why)); JS_SetPropertyUint32(c, arr, 3, JS_NewFloat64(c, h_volt)); JS_SetPropertyUint32(c, arr, 4, JS_NewFloat64(c, h_amp)); return arr; }
 static void mem_watch(void){

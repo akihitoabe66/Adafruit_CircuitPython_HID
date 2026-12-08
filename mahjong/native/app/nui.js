@@ -3414,7 +3414,7 @@
       const av = gfx.mem()[1], now = __now(); if (av >= 45 || av <= 0 || now - (S.memFreeAt || 0) < 15000) return;
       if (av >= 25 && ((S.mode === 'game' && (S.self || S.react || S.menuP)) || now - (S.lastKeyT || 0) < 1500)) return; // プレーヤーが 操作しているとき(自分の番・鳴きの選択・直後)は 捨てない: 絵を捨てると 描きなおしで ボタンの反応が 遅れる。 本当に足りない(25MB未満)ときだけ すぐ捨てる
       S.memFreeAt = now;
-      const k = gfx.free(1); if (av < 30) gfx.free(2); if (!k && av >= 25) { S.memFreeAt = now + 45000; return; } // 捨てる層が 1枚も無いなら 何もしない(ビデオ再生中は 空きが 30MB台のままで、16秒ごとに 空ぶりして 描きなおしていた)。 しばらく 見はりを 休む
+      const k = gfx.free(1); if (av < 30) gfx.free(2); if (!k && av >= 25) { S.memFreeAt = now + 120000; return; } // 捨てる層が 1枚も無いなら 何もしない(ビデオ再生中は 空きが 30MB台のままで、16秒ごとに 空ぶりして 描きなおしていた)。 しばらく 見はりを 休む
       S.lay = []; // 層を捨てたら、JS側の「描きずみ」の記録も消す(また描きなおす)
       S.memFreed = (S.memFreed || 0) + 1; tl('mem-free avail=' + Math.round(av) + ' 層' + k); dirty();
     } catch (e) { /* ignore */ }
