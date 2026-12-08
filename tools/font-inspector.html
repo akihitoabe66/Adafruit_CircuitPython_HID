@@ -282,6 +282,32 @@ function parseLayout(t) {
   const fc = d.getUint16(fl); for (let i = 0; i < fc; i++) feats.add(tagAt(d, fl + 2 + i * 6));
   return { scripts, features: [...feats].sort() };
 }
+function parseVhea(t) {
+  const d = t.dv;
+  return { ascender: d.getInt16(4), descender: d.getInt16(6), lineGap: d.getInt16(8), numberOfVMetrics: d.getUint16(34) };
+}
+function parseBase(t) {
+  const d = t.dv, out = {};
+  for (const [axis, off] of [['horiz', d.getUint16(4)], ['vert', d.getUint16(6)]]) {
+    if (!off) continue;
+    const tl = d.getUint16(off), sl = d.getUint16(off + 2), tags = [], scripts = [];
+    if (tl) { const o = off + tl, n = d.getUint16(o); for (let i = 0; i < n; i++) tags.push(tagAt(d, o + 2 + i * 4)); }
+    if (sl) {
+      const so = off + sl, n = d.getUint16(so);
+      for (let i = 0; i < n; i++) {
+        const rec = so + 2 + i * 6, sOff = so + d.getUint16(rec + 4), bv = d.getUint16(sOff), values = [];
+        let def = '';
+        if (bv) {
+          const bo = sOff + bv, cnt = d.getUint16(bo + 2); def = tags[d.getUint16(bo)] || '';
+          for (let j = 0; j < cnt; j++) { const co = bo + d.getUint16(bo + 4 + j * 2); values.push([tags[j] || '?', d.getInt16(co + 2)]); }
+        }
+        scripts.push({ tag: tagAt(d, rec), def, values });
+      }
+    }
+    out[axis] = { tags, scripts };
+  }
+  return out;
+}
 function parseFvar(t) {
   const d = t.dv, ao = d.getUint16(4), ac = d.getUint16(8), as = d.getUint16(10), ic = d.getUint16(12), axes = [];
   for (let i = 0; i < ac; i++) { const o = ao + i * as; axes.push({ tag: tagAt(d, o), min: fixed(d, o + 4), def: fixed(d, o + 8), max: fixed(d, o + 12) }); }
@@ -309,6 +335,7 @@ async function inspect(buf, fileName, fontIndex = 0) {
   const safe = (k, f, ...a) => { try { return T[k] ? f(T[k], ...a) : undefined; } catch (e) { console.warn(k, e); return undefined; } };
   const head = safe('head', parseHead), hhea = safe('hhea', parseHhea), os2 = safe('OS/2', parseOS2), post = safe('post', parsePost);
   const names = safe('name', parseName) || [], cff = T['CFF '] ? safe('CFF ', parseCFF) : undefined, cmap = safe('cmap', parseCmap);
+  const base = safe('BASE', parseBase), vhea = safe('vhea', parseVhea);
   const gsub = safe('GSUB', parseLayout), gpos = safe('GPOS', parseLayout), fvar = safe('fvar', parseFvar);
   const numGlyphs = T['maxp'] ? T['maxp'].dv.getUint16(4) : undefined;
   const upm = head ? head.unitsPerEm : 1000;
@@ -406,6 +433,17 @@ async function inspect(buf, fileName, fontIndex = 0) {
     ])));
   }
   if (grid.length) html += `<div class="grid2">${grid.join('')}</div>`;
+
+  /* BASE / vhea */
+  if (base || vhea) {
+    let b = '';
+    if (vhea) b += kv([['vhea（縦書き） ascender / descender / lineGap', `${vhea.ascender} / ${vhea.descender} / ${vhea.lineGap}`, 'mono']]);
+    if (base) for (const [axis, a] of Object.entries(base)) {
+      b += `<h2 style="margin-top:12px">BASE ${axis === 'horiz' ? '（横書き軸）' : '（縦書き軸）'}</h2><table><thead><tr><th>スクリプト</th><th>既定</th><th>ベースライン値</th></tr></thead><tbody>${
+        a.scripts.map(sc => `<tr><th class="mono">${esc(sc.tag)}</th><td class="mono">${esc(sc.def)}</td><td>${sc.values.map(v => `<span class="tag">${esc(v[0])}</span>${v[1]}`).join(' ')}</td></tr>`).join('')}</tbody></table>`;
+    }
+    html += card('BASE / vhea（日本語フォントの基準線）', b + '<p class="small mute">icfb / icft = 字面の下端・上端、ideo = 仮想ボディ下端、romn = 欧文ベースライン（unitsPerEm 基準）。</p>');
+  }
 
   /* cmap */
   if (cmap) {
