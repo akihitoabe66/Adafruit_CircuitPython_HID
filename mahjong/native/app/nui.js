@@ -2313,7 +2313,7 @@
     for (let r = 0; r < 8; r++) {
       const i = V.top + r; if (i >= n) break; const f = V.files[i], y = 58 + r * 44, on = i === V.sel && !S.bbf, ss = vStatus(f);
       panel(14, y, 350, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
-      rrect(24, y + 5, 36, 30, 6, GREEN); text(('0' + f.n).slice(-2), 42, y + 8, 18, WHITE, 1);
+      rrect(24, y + 5, 36, 30, 6, GREEN); text(('0' + f.n).slice(-2), 42, y + 11, 18, WHITE, 1);
       const isLast = i === V.last, ps = V.d.pos[f.name] || 0, dd = (V.d.dur && V.d.dur[f.name]) || Math.max(ps * 2, 600), bw = !f.path ? 60 : isLast ? 106 : ss === 'cont' ? 66 : 0; text(f.title, 68, y + 7 + 0, fitSz(f.title, 21, 286 - bw, 14), INK);
       if (!f.path) { rrect(300, y + 8, 54, 24, 11, [140, 140, 130]); text('なし', 327, y + 10, 15, WHITE, 1); }
       else if (isLast) { const lb = '前回' + (ss === 'cont' ? ' ' + vfmt(ps) : ''); rrect(248, y + 8, 106, 24, 11, QRED); text(lb, 301, y + 10, 15, WHITE, 1); } // 前回見た1本だけ、赤い札
@@ -2331,7 +2331,7 @@
   function badgeTop(cx, cy, r, col, k) { // 丸い「A」「B」の印(最前面に 描く画面用)。 白いふち + 色の丸 + 文字
     for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, 255, 255, 255, 255); }
     const r2 = r - 2; for (let dy = -r2; dy <= r2; dy++) { const w = Math.floor(Math.sqrt(r2 * r2 - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, col[0], col[1], col[2], 255); }
-    gfx.textTop(k, cx, cy - Math.round(r * 0.62), Math.round(r * 1.2), 42, 26, 0, 1);
+    gfx.textTop(k, cx, cy - Math.round(r * 0.62) + 2, Math.round(r * 1.2), 42, 26, 0, 1);
   }
   function hintTop(k, label, x, cy, sz, col, al) { // 「(A) 決定: もう一度 見る」。 al: 0=x から右へ / 1=x が まんなか / 2=x が 右はし
     const r = Math.round(sz * 0.62), w = gfx.measure(label, sz), tot = r * 2 + 8 + w, x0 = al === 1 ? Math.round(x - tot / 2) : al === 2 ? x - tot : x;
