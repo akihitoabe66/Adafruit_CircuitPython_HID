@@ -114,7 +114,7 @@ function readEditText(S, t) {
   const f1 = b[p], f2 = b[p + 1]; p += 2; o.f1 = f1; o.f2 = f2;
   if (f1 & 1) { o.fontId = d.getUint16(p, true); p += 2; }
   if (f2 & 0x80) { const a = cstr(b, p, t.c + t.len); o.fontClass = a.s; p = a.next; }
-  if (f1 & 1) { o.height = d.getUint16(p, true); p += 2; }
+  if ((f1 & 1) || (f2 & 0x80)) { o.height = d.getUint16(p, true); p += 2; }   // HasFont または HasFontClass のとき
   if (f1 & 4) p += 4;
   if (f1 & 2) p += 2;
   if (f2 & 0x20) { o.align = b[p]; o.leftM = d.getUint16(p + 1, true); o.rightM = d.getUint16(p + 3, true); o.indent = d.getInt16(p + 5, true); o.leading = d.getInt16(p + 7, true); p += 9; }
