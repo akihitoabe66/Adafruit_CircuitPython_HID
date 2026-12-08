@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>フォント情報インスペクター (OTF / TTF / WOFF / TTC)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2030; --fg:#e6e9f0; --mute:#97a0b5; --line:#2c3347; --acc:#6ea0ff; --warn:#fbbf24; --warnbg:#3a2e12; --ok:#4ade80; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:20px 24px 4px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--mute); }
+  main { padding:16px 24px 48px; max-width:1100px; margin:0 auto; }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:28px; text-align:center; background:var(--card); cursor:pointer; transition:.15s; }
+  #drop.over { border-color:var(--acc); background:color-mix(in srgb,var(--acc) 8%,var(--card)); }
+  #drop b { color:var(--acc); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; white-space:nowrap; width:1%; padding-right:18px; }
+  tr:last-child th, tr:last-child td { border-bottom:none; }
+  td.num, td.mono, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; }
+  td.num { text-align:right; white-space:nowrap; }
+  thead th { border-bottom:1px solid var(--line); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:16px; }
+  .grid2 .card { margin-top:16px; }
+  .warn { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .ok { color:var(--ok); }
+  .mute { color:var(--mute); }
+  .tag { display:inline-block; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:color-mix(in srgb,var(--acc) 12%,transparent); color:var(--acc); border-radius:4px; padding:0 6px; margin:1px 3px 1px 0; }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; min-width:80px; }
+  .bar i { display:block; height:100%; background:var(--acc); }
+  canvas { width:100%; max-width:100%; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; margin-right:16px; font-size:12px; }
+  .legend i { width:18px; height:0; border-top:2px solid; display:inline-block; }
+  textarea { width:100%; min-height:64px; font:inherit; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  select, button { font:inherit; padding:4px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  .chars span { display:inline-block; min-width:2em; text-align:center; border:1px solid var(--line); border-radius:6px; margin:2px; padding:0 4px; }
+  .chars .miss { background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
+  .small { font-size:12px; }
+  details summary { cursor:pointer; color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>フォント情報インスペクター</h1>
+  <p>OTF / TTF / WOFF / TTC を読み込み、アセント値・name テーブル・各種メトリクスを表示します。ファイルはブラウザ内だけで処理され、送信されません。</p>
+</header>
+<main>
+  <div id="drop"><b>ここにフォントファイルをドロップ</b>、またはクリックして選択<input id="file" type="file" accept=".otf,.ttf,.woff,.ttc,.otc,font/*" hidden></div>
+  <div id="out"></div>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hex = (n, w=4) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(w, '0');
+const tagAt = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o+1), dv.getUint8(o+2), dv.getUint8(o+3));
+const fixed = (dv, o) => dv.getInt32(o) / 65536;
+
+let state = null; // 現在のフォント状態
+
+/* ---------- コンテナ読み込み ---------- */
+async function inflate(u8) {
+  const ds = new DecompressionStream('deflate');
+  const s = new Blob([u8]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+async function loadTables(buf, fontIndex) {
+  const dv = new DataView(buf);
+  const sig = tagAt(dv, 0);
+  const info = { container: '', flavor: '', numFonts: 1, tables: {} };
+  if (sig === 'wOF2') throw new Error('WOFF2 形式は未対応です（Brotli 圧縮）。OTF/TTF/WOFF に変換してから読み込んでください。');
+  if (sig === 'wOFF') {
+    info.container = 'WOFF';
+    const flavor = dv.getUint32(4);
+    info.flavor = flavor === 0x4F54544F ? 'OTTO' : (flavor === 0x00010000 ? 'TrueType' : tagAt(dv, 4));
+    const n = dv.getUint16(12);
+    for (let i = 0; i < n; i++) {
+      const o = 44 + i * 20;
+      const t = tagAt(dv, o), off = dv.getUint32(o+4), cl = dv.getUint32(o+8), ol = dv.getUint32(o+12);
+      let u8 = new Uint8Array(buf, off, cl);
+      if (cl < ol) u8 = await inflate(u8);
+      info.tables[t] = { tag: t, offset: off, length: ol, stored: cl, dv: new DataView(u8.buffer, u8.byteOffset, u8.byteLength) };
+    }
+    return info;
+  }
+  let base = 0;
+  if (sig === 'ttcf') {
+    info.container = 'TTC/OTC (コレクション)';
+    info.numFonts = dv.getUint32(8);
+    if (fontIndex >= info.numFonts) fontIndex = 0;
+    base = dv.getUint32(12 + 4 * fontIndex);
+  } else info.container = 'sfnt (生ファイル)';
+  const v = dv.getUint32(base);
+  if (v === 0x4F54544F) info.flavor = 'OTTO'; else if (v === 0x00010000 || tagAt(dv, base) === 'true') info.flavor = 'TrueType';
+  else throw new Error('フォントファイルとして認識できません (signature: ' + tagAt(dv, 0) + ')');
+  const n = dv.getUint16(base + 4);
+  for (let i = 0; i < n; i++) {
+    const o = base + 12 + i * 16;
+    const t = tagAt(dv, o), off = dv.getUint32(o+8), len = dv.getUint32(o+12);
+    if (off > buf.byteLength) continue;
+    info.tables[t] = { tag: t, offset: off, length: len, stored: len, dv: new DataView(buf, off, Math.min(len, buf.byteLength - off)) };
+  }
+  return info;
+}
+
+/* ---------- 各テーブル ---------- */
+function parseHead(t) {
+  const d = t.dv, secs = (hi, lo) => new Date((hi * 4294967296 + lo - 2082844800) * 1000);
+  return {
+    fontRevision: fixed(d, 4), flags: d.getUint16(16), unitsPerEm: d.getUint16(18),
+    created: secs(d.getUint32(20), d.getUint32(24)), modified: secs(d.getUint32(28), d.getUint32(32)),
+    xMin: d.getInt16(36), yMin: d.getInt16(38), xMax: d.getInt16(40), yMax: d.getInt16(42),
+    macStyle: d.getUint16(44), lowestRecPPEM: d.getUint16(46), indexToLocFormat: d.getInt16(50)
+  };
+}
+function parseHhea(t) {
+  const d = t.dv;
+  return { ascender: d.getInt16(4), descender: d.getInt16(6), lineGap: d.getInt16(8), advanceWidthMax: d.getUint16(10),
+           caretSlopeRise: d.getInt16(18), caretSlopeRun: d.getInt16(20), numberOfHMetrics: d.getUint16(34) };
+}
+function parseOS2(t) {
+  const d = t.dv, v = d.getUint16(0), o = { version: v };
+  o.xAvgCharWidth = d.getInt16(2); o.weightClass = d.getUint16(4); o.widthClass = d.getUint16(6); o.fsType = d.getUint16(8);
+  o.panose = Array.from({length:10}, (_, i) => d.getUint8(32 + i));
+  o.vendor = tagAt(d, 58); o.fsSelection = d.getUint16(62); o.firstChar = d.getUint16(64); o.lastChar = d.getUint16(66);
+  o.typoAscender = d.getInt16(68); o.typoDescender = d.getInt16(70); o.typoLineGap = d.getInt16(72);
+  o.winAscent = d.getUint16(74); o.winDescent = d.getUint16(76);
+  if (v >= 2 && t.dv.byteLength >= 96) { o.xHeight = d.getInt16(86); o.capHeight = d.getInt16(88); }
+  return o;
+}
+function parsePost(t) {
+  const d = t.dv;
+  return { format: fixed(d, 0), italicAngle: fixed(d, 4), underlinePosition: d.getInt16(8), underlineThickness: d.getInt16(10), isFixedPitch: d.getUint32(12) };
+}
+
+const NAME_IDS = {0:'著作権 (Copyright)',1:'ファミリー名 (Family)',2:'サブファミリー名 (Subfamily)',3:'ユニーク ID',4:'フルネーム (Full name)',5:'バージョン',6:'PostScript 名',
+  7:'商標',8:'製造元',9:'デザイナー',10:'説明',11:'ベンダー URL',12:'デザイナー URL',13:'ライセンス',14:'ライセンス URL',16:'タイポ・ファミリー名 (Typographic Family)',
+  17:'タイポ・サブファミリー名 (Typographic Subfamily)',18:'Mac フルネーム',19:'サンプルテキスト',20:'PostScript CID 名',21:'WWS ファミリー名',22:'WWS サブファミリー名',25:'Variations PostScript 名接頭辞'};
+const WIN_LANG = {0x409:'en-US',0x411:'ja-JP',0x804:'zh-CN',0x404:'zh-TW',0x412:'ko-KR',0x407:'de-DE',0x40C:'fr-FR',0x809:'en-GB'};
+function decodeName(plat, enc, bytes) {
+  try {
+    if (plat === 0 || (plat === 3 && (enc === 1 || enc === 10 || enc === 0))) return new TextDecoder('utf-16be').decode(bytes);
+    if (plat === 1) return new TextDecoder('macintosh').decode(bytes);
+    if (plat === 3 && enc === 2) return new TextDecoder('shift_jis').decode(bytes);
+    if (plat === 3 && enc === 3) return new TextDecoder('gbk').decode(bytes);
+    if (plat === 3 && enc === 4) return new TextDecoder('big5').decode(bytes);
+    if (plat === 3 && enc === 5) return new TextDecoder('euc-kr').decode(bytes);
+  } catch (e) {}
+  return new TextDecoder('utf-16be').decode(bytes);
+}
+function parseName(t) {
+  const d = t.dv, count = d.getUint16(2), so = d.getUint16(4), recs = [];
+  for (let i = 0; i < count; i++) {
+    const o = 6 + i * 12;
+    const plat = d.getUint16(o), enc = d.getUint16(o+2), lang = d.getUint16(o+4), id = d.getUint16(o+6), len = d.getUint16(o+8), off = d.getUint16(o+10);
+    if (so + off + len > d.byteLength) continue;
+    const text = decodeName(plat, enc, new Uint8Array(d.buffer, d.byteOffset + so + off, len));
+    let langName;
+    if (plat === 3) langName = WIN_LANG[lang] || hex(lang, 3);
+    else if (plat === 1) langName = lang === 0 ? 'en (Mac)' : lang === 11 ? 'ja (Mac)' : 'Mac:' + lang;
+    else langName = '-';
+    recs.push({ plat, enc, lang, langName, id, text });
+  }
+  return recs;
+}
+function pickName(recs, id) {
+  const c = recs.filter(r => r.id === id);
+  return (c.find(r => r.plat === 3 && r.lang === 0x409) || c.find(r => r.plat === 3) || c[0] || {}).text;
+}
+
+/* ---- CFF ---- */
+const CFF_STD = {383:'Black',384:'Bold',385:'Book',386:'Light',387:'Medium',388:'Regular',389:'Roman',390:'Semibold',379:'001.000',380:'001.001',381:'001.002',382:'001.003'};
+function cffIndex(d, o) {
+  const count = d.getUint16(o);
+  if (count === 0) return { items: [], end: o + 2 };
+  const os = d.getUint8(o + 2), rd = p => { let v = 0; for (let i = 0; i < os; i++) v = v * 256 + d.getUint8(p + i); return v; };
+  const base = o + 3 + (count + 1) * os - 1, items = [];
+  for (let i = 0; i < count; i++) items.push([base + rd(o + 3 + i * os), base + rd(o + 3 + (i + 1) * os)]);
+  return { items, end: base + rd(o + 3 + count * os) };
+}
+function cffDict(d, s, e) {
+  const dict = {}; let ops = [], p = s;
+  while (p < e) {
+    const b = d.getUint8(p++);
+    if (b <= 21) { let op = b; if (b === 12) op = 1200 + d.getUint8(p++); dict[op] = ops; ops = []; }
+    else if (b === 28) { ops.push(d.getInt16(p)); p += 2; }
+    else if (b === 29) { ops.push(d.getInt32(p)); p += 4; }
+    else if (b === 30) {
+      let str = '', done = false;
+      while (!done && p < e) {
+        const x = d.getUint8(p++);
+        for (const n of [x >> 4, x & 15]) {
+          if (n < 10) str += n; else if (n === 10) str += '.'; else if (n === 11) str += 'E'; else if (n === 12) str += 'E-'; else if (n === 14) str += '-'; else if (n === 15) { done = true; break; }
+        }
+      }
+      ops.push(parseFloat(str));
+    }
+    else if (b >= 32 && b <= 246) ops.push(b - 139);
+    else if (b >= 247 && b <= 250) ops.push((b - 247) * 256 + d.getUint8(p++) + 108);
+    else if (b >= 251 && b <= 254) ops.push(-(b - 251) * 256 - d.getUint8(p++) - 108);
+  }
+  return dict;
+}
+function parseCFF(t) {
+  const d = t.dv, major = d.getUint8(0), hdr = d.getUint8(2);
+  if (major !== 1) return { version: major, unsupported: true };
+  const str = (a, b) => new TextDecoder('latin1').decode(new Uint8Array(d.buffer, d.byteOffset + a, b - a));
+  const names = cffIndex(d, hdr), tops = cffIndex(d, names.end), strs = cffIndex(d, tops.end);
+  const sid = n => n == null ? undefined : (n < 391 ? (CFF_STD[n] || `(標準文字列 SID ${n})`) : (strs.items[n - 391] ? str(...strs.items[n - 391]) : undefined));
+  const top = cffDict(d, ...tops.items[0]);
+  const r = { fontName: names.items[0] ? str(...names.items[0]) : '', numFonts: names.items.length };
+  r.version = sid((top[0] || [])[0]); r.notice = sid((top[1] || [])[0]); r.fullName = sid((top[2] || [])[0]);
+  r.familyName = sid((top[3] || [])[0]); r.weight = sid((top[4] || [])[0]); r.copyright = sid((top[1200] || [])[0]);
+  r.bbox = top[5]; r.fontMatrix = top[1207]; r.isCID = !!top[1230]; r.italicAngle = (top[1202] || [0])[0];
+  r.underlinePosition = (top[1203] || [-100])[0]; r.underlineThickness = (top[1204] || [50])[0];
+  if (top[17]) { try { r.numGlyphs = d.getUint16(top[17][0]); } catch (e) {} }
+  if (top[1230]) r.ros = [sid(top[1230][0]), sid(top[1230][1]), top[1230][2]].join('-');
+  return r;
+}
+
+/* ---- cmap ---- */
+function parseCmap(t) {
+  const d = t.dv, n = d.getUint16(2), subs = [];
+  for (let i = 0; i < n; i++) {
+    const o = 4 + i * 8, plat = d.getUint16(o), enc = d.getUint16(o+2), off = d.getUint32(o+4);
+    subs.push({ plat, enc, off, format: d.getUint16(off) });
+  }
+  const unicodeScore = s => (s.plat === 3 && s.enc === 10) ? 4 : (s.plat === 0 && s.format === 12) ? 3 : (s.plat === 3 && s.enc === 1) ? 2 : s.plat === 0 ? 1 : 0;
+  const best = subs.filter(s => unicodeScore(s) > 0 && [4, 12, 13].includes(s.format)).sort((a, b) => unicodeScore(b) - unicodeScore(a))[0];
+  let ranges = [];
+  if (best) {
+    const add = (a, b) => { const l = ranges[ranges.length - 1]; if (l && a <= l[1] + 1) l[1] = Math.max(l[1], b); else ranges.push([a, b]); };
+    const o = best.off;
+    if (best.format === 12 || best.format === 13) {
+      const ng = d.getUint32(o + 12);
+      for (let g = 0; g < ng; g++) { const p = o + 16 + g * 12; add(d.getUint32(p), d.getUint32(p + 4)); }
+    } else {
+      const sc = d.getUint16(o + 6) / 2, endP = o + 14, startP = endP + sc * 2 + 2, deltaP = startP + sc * 2, roP = deltaP + sc * 2;
+      for (let s = 0; s < sc; s++) {
+        const end = d.getUint16(endP + s * 2), start = d.getUint16(startP + s * 2), delta = d.getInt16(deltaP + s * 2), ro = d.getUint16(roP + s * 2);
+        for (let c = start; c <= end && c < 0xFFFF; c++) {
+          let g;
+          if (ro === 0) g = (c + delta) & 0xFFFF;
+          else { const a = roP + s * 2 + ro + (c - start) * 2; if (a + 2 > d.byteLength) break; g = d.getUint16(a); if (g) g = (g + delta) & 0xFFFF; }
+          if (g) add(c, c);
+        }
+      }
+    }
+  }
+  const total = ranges.reduce((a, r) => a + r[1] - r[0] + 1, 0);
+  return { subs, best, ranges, total };
+}
+function rangeCount(ranges, a, b) {
+  let n = 0;
+  for (const [s, e] of ranges) { if (e < a) continue; if (s > b) break; n += Math.min(e, b) - Math.max(s, a) + 1; }
+  return n;
+}
+function hasChar(ranges, c) { return ranges.some(([s, e]) => c >= s && c <= e); }
+const BLOCKS = [
+  ['基本ラテン (ASCII)', 0x20, 0x7E], ['ラテン1補助', 0xA0, 0xFF], ['ラテン拡張A/B', 0x100, 0x24F], ['ギリシャ', 0x370, 0x3FF], ['キリル', 0x400, 0x4FF],
+  ['一般句読点・記号', 0x2000, 0x2BFF], ['CJK記号・句読点', 0x3000, 0x303F], ['ひらがな', 0x3041, 0x309F], ['カタカナ', 0x30A0, 0x30FF],
+  ['CJK統合漢字', 0x4E00, 0x9FFF], ['ハングル音節', 0xAC00, 0xD7A3], ['全角・半角形', 0xFF00, 0xFFEF], ['CJK統合漢字拡張B', 0x20000, 0x2A6DF]
+];
+
+/* ---- GSUB/GPOS ---- */
+function parseLayout(t) {
+  const d = t.dv, sl = d.getUint16(4), fl = d.getUint16(6), scripts = [], feats = new Set();
+  const sc = d.getUint16(sl); for (let i = 0; i < sc; i++) scripts.push(tagAt(d, sl + 2 + i * 6));
+  const fc = d.getUint16(fl); for (let i = 0; i < fc; i++) feats.add(tagAt(d, fl + 2 + i * 6));
+  return { scripts, features: [...feats].sort() };
+}
+function parseFvar(t) {
+  const d = t.dv, ao = d.getUint16(4), ac = d.getUint16(8), as = d.getUint16(10), ic = d.getUint16(12), axes = [];
+  for (let i = 0; i < ac; i++) { const o = ao + i * as; axes.push({ tag: tagAt(d, o), min: fixed(d, o + 4), def: fixed(d, o + 8), max: fixed(d, o + 12) }); }
+  return { axes, instances: ic };
+}
+
+const TABLE_DESC = { 'CFF ':'CFF アウトライン','CFF2':'CFF2 アウトライン','glyf':'TrueType アウトライン','loca':'グリフ位置','head':'フォントヘッダ','hhea':'水平ヘッダ','hmtx':'水平メトリクス','maxp':'最大プロファイル',
+  'name':'名前','OS/2':'OS/2 & Windows メトリクス','post':'PostScript 情報','cmap':'文字→グリフ対応','GSUB':'グリフ置換','GPOS':'グリフ位置調整','GDEF':'グリフ定義','BASE':'ベースライン','vhea':'垂直ヘッダ','vmtx':'垂直メトリクス',
+  'VORG':'垂直原点','fvar':'可変フォント軸','gvar':'グリフ可変','avar':'軸マッピング','STAT':'スタイル属性','HVAR':'水平メトリクス可変','MVAR':'メトリクス可変','kern':'カーニング','gasp':'グリッドフィット','DSIG':'デジタル署名','meta':'メタデータ','SVG ':'SVG グリフ','COLR':'カラーグリフ','CPAL':'カラーパレット','sbix':'ビットマップ(Apple)','CBDT':'ビットマップ','CBLC':'ビットマップ位置','prep':'TrueType prep','fpgm':'TrueType fpgm','cvt ':'TrueType cvt' };
+
+/* ---------- 表示 ---------- */
+const kv = rows => '<table>' + rows.filter(r => r && r[1] !== undefined && r[1] !== null && r[1] !== '').map(r => `<tr><th>${r[0]}</th><td class="${r[2] || ''}">${r[1]}</td></tr>`).join('') + '</table>';
+const card = (title, body, cls = '') => `<section class="card ${cls}"><h2>${title}</h2>${body}</section>`;
+const flagList = (v, defs) => defs.filter(([b]) => v & (1 << b)).map(([, n]) => `<span class="tag">${n}</span>`).join('') || '<span class="mute">なし</span>';
+const fmtDate = d => isNaN(d) ? '-' : d.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+
+function metricsRow(label, asc, desc, gap, upm, note) {
+  const total = asc - desc + (gap || 0);
+  return `<tr><th>${label}</th><td class="num">${asc}</td><td class="num">${desc}</td><td class="num">${gap ?? '-'}</td><td class="num">${total}</td><td class="num">${(total / upm * 100).toFixed(1)}%</td><td class="small mute">${note}</td></tr>`;
+}
+
+async function inspect(buf, fileName, fontIndex = 0) {
+  const info = await loadTables(buf, fontIndex);
+  const T = info.tables, H = {};
+  const safe = (k, f, ...a) => { try { return T[k] ? f(T[k], ...a) : undefined; } catch (e) { console.warn(k, e); return undefined; } };
+  const head = safe('head', parseHead), hhea = safe('hhea', parseHhea), os2 = safe('OS/2', parseOS2), post = safe('post', parsePost);
+  const names = safe('name', parseName) || [], cff = T['CFF '] ? safe('CFF ', parseCFF) : undefined, cmap = safe('cmap', parseCmap);
+  const gsub = safe('GSUB', parseLayout), gpos = safe('GPOS', parseLayout), fvar = safe('fvar', parseFvar);
+  const numGlyphs = T['maxp'] ? T['maxp'].dv.getUint16(4) : undefined;
+  const upm = head ? head.unitsPerEm : 1000;
+  state = { buf, head, hhea, os2, cmap, upm, fileName };
+
+  const psName = pickName(names, 6), family = pickName(names, 1), sub = pickName(names, 2), typoFam = pickName(names, 16), full = pickName(names, 4);
+  let html = '';
+
+  /* 概要 */
+  const outline = T['CFF '] ? 'CFF (PostScript アウトライン / OpenType)' : T['CFF2'] ? 'CFF2' : T['glyf'] ? 'TrueType (glyf)' : '不明';
+  const ext = info.flavor === 'OTTO' ? '.otf' : '.ttf';
+  html += card('概要', kv([
+    ['読み込んだファイル名', esc(fileName), 'mono'], ['ファイルサイズ', buf.byteLength.toLocaleString() + ' bytes'],
+    ['コンテナ', esc(info.container) + (info.flavor ? ` / ${esc(info.flavor)}` : '')],
+    ['アウトライン', outline], ['グリフ数', numGlyphs], ['unitsPerEm', upm, 'mono'],
+    ['バージョン', head ? head.fontRevision.toFixed(3) : undefined, 'mono'],
+    ['作成日時 / 更新日時', head ? `${fmtDate(head.created)} / ${fmtDate(head.modified)}` : undefined],
+    ['可変フォント', fvar ? `はい（軸: ${fvar.axes.map(a => `<span class="tag">${esc(a.tag)}</span>${a.min}〜${a.max}`).join(' ')}）` : 'いいえ'],
+    ['PostScript 名 から推測したファイル名', psName ? esc(psName + ext) : undefined, 'mono']
+  ]));
+  if (info.numFonts > 1) {
+    html = card('コレクション', `フォント番号: <select id="fidx">${Array.from({length: info.numFonts}, (_, i) => `<option value="${i}" ${i === fontIndex ? 'selected' : ''}>#${i}</option>`).join('')}</select> （全 ${info.numFonts} 件）`) + html;
+  }
+
+  /* 垂直メトリクス */
+  if (head) {
+    let rows = '';
+    if (hhea) rows += metricsRow('hhea', hhea.ascender, hhea.descender, hhea.lineGap, upm, 'macOS / iOS・多くのブラウザ(CSS) が主に参照');
+    if (os2) {
+      rows += metricsRow('OS/2 typo', os2.typoAscender, os2.typoDescender, os2.typoLineGap, upm, 'USE_TYPO_METRICS (fsSelection bit7) が立つ時に Windows 等で優先');
+      rows += metricsRow('OS/2 win', os2.winAscent, -os2.winDescent, 0, upm, 'Windows GDI 系。クリッピング範囲にも影響 (descent は正の値で格納)');
+    }
+    rows += `<tr><th>head bbox (yMax / yMin)</th><td class="num">${head.yMax}</td><td class="num">${head.yMin}</td><td class="num">-</td><td class="num">${head.yMax - head.yMin}</td><td class="num">${((head.yMax - head.yMin) / upm * 100).toFixed(1)}%</td><td class="small mute">全グリフを含む実際の外接矩形</td></tr>`;
+    html += card('アセント / ディセント（垂直メトリクス）',
+      `<table><thead><tr><th></th><th class="num">Ascent</th><th class="num">Descent</th><th class="num">LineGap</th><th class="num">行高 (units)</th><th class="num">行高 / em</th><th>用途</th></tr></thead><tbody>${rows}</tbody></table>
+       <p class="small mute">単位は unitsPerEm = ${upm}。Descent は下向きなので負の値が通常です（win のみ正値で格納され、上の表では符号を反転して表示）。</p>` +
+      (os2 ? kv([['capHeight', os2.capHeight], ['xHeight', os2.xHeight]]) : ''));
+    // 警告
+    const warns = [];
+    if (hhea && os2) {
+      if (hhea.ascender !== os2.typoAscender || hhea.descender !== os2.typoDescender || hhea.lineGap !== os2.typoLineGap) warns.push('hhea と OS/2 typo の値が一致していません。環境により行間が変わる可能性があります。');
+      if (hhea.ascender !== os2.winAscent || -hhea.descender !== os2.winDescent) warns.push('hhea と OS/2 win の値が一致していません（Windows と Mac で行の高さが異なる可能性）。');
+      if (!(os2.fsSelection & 128)) warns.push('USE_TYPO_METRICS (fsSelection bit7) が立っていません。');
+      if (os2.winAscent < head.yMax || os2.winDescent < -head.yMin) warns.push('win Ascent/Descent が bbox より小さく、Windows でグリフ上下が欠ける可能性があります。');
+    }
+    if (warns.length) html += `<div class="card"><h2>チェック結果</h2>${warns.map(w => `<div class="warn">⚠ ${w}</div>`).join('')}</div>`;
+    else if (hhea && os2) html += `<div class="card"><h2>チェック結果</h2><span class="ok">✔ hhea / typo / win は整合しています。</span></div>`;
+
+    html += card('メトリクス可視化', `<div class="legend">
+      <span><i style="border-color:#2563eb"></i>hhea ascender / descender</span><span><i style="border-color:#16a34a;border-top-style:dashed"></i>typo</span>
+      <span><i style="border-color:#ea580c;border-top-style:dotted"></i>win</span><span><i style="border-color:#9ca3af"></i>bbox / baseline</span></div>
+      <canvas id="cv" width="1000" height="360"></canvas><p class="small mute" id="cvnote"></p>`);
+  }
+
+  /* 名前 */
+  const idsPresent = [...new Set(names.map(n => n.id))].sort((a, b) => a - b);
+  let nameRows = idsPresent.map(id => {
+    const items = names.filter(n => n.id === id);
+    return `<tr><th class="mono">${id}</th><td><div class="small mute">${NAME_IDS[id] || 'その他'}</div>${items.map(n => `<div><span class="tag">${esc(n.langName)}</span>${esc(n.text.length > 160 ? n.text.slice(0, 160) + '…' : n.text)}</div>`).join('')}</td></tr>`;
+  }).join('');
+  html += card('name テーブル（内部の名前）', `<table>${nameRows || '<tr><td class="mute">name テーブルがありません</td></tr>'}</table>`);
+
+  /* CFF */
+  if (cff) {
+    html += card('CFF テーブル（内部フォント名）', cff.unsupported ? 'CFF2 は未対応' : kv([
+      ['CFF 内部フォント名 (Name INDEX)', esc(cff.fontName), 'mono'], ['FullName', esc(cff.fullName || '')], ['FamilyName', esc(cff.familyName || '')],
+      ['Weight', esc(cff.weight || '')], ['version', esc(cff.version || '')], ['Copyright', esc(cff.copyright || '')], ['Notice', esc(cff.notice || '')],
+      ['CID キー付き', cff.isCID ? `はい (ROS: ${esc(cff.ros || '')})` : 'いいえ (名前キー付き)'],
+      ['FontBBox', cff.bbox ? cff.bbox.join(', ') : undefined, 'mono'], ['FontMatrix', cff.fontMatrix ? cff.fontMatrix.join(', ') : undefined, 'mono'],
+      ['CharStrings 数', cff.numGlyphs], ['ItalicAngle', cff.italicAngle], ['UnderlinePosition / Thickness', `${cff.underlinePosition} / ${cff.underlineThickness}`]
+    ]));
+  }
+
+  /* OS/2 */
+  const grid = [];
+  if (os2) {
+    const fsT = os2.fsType & 0xF;
+    const embed = fsT === 0 ? 'インストール可能 (制限なし)' : (fsT & 2) ? '制限付き（埋め込み不可）' : (fsT & 4) ? 'プレビュー/印刷のみ' : (fsT & 8) ? '編集可能' : '不明';
+    grid.push(card('OS/2 テーブル', kv([
+      ['OS/2 バージョン', os2.version], ['usWeightClass', os2.weightClass, 'mono'], ['usWidthClass', os2.widthClass, 'mono'], ['xAvgCharWidth', os2.xAvgCharWidth, 'mono'],
+      ['fsSelection', flagList(os2.fsSelection, [[0,'ITALIC'],[1,'UNDERSCORE'],[2,'NEGATIVE'],[3,'OUTLINED'],[4,'STRIKEOUT'],[5,'BOLD'],[6,'REGULAR'],[7,'USE_TYPO_METRICS'],[8,'WWS'],[9,'OBLIQUE']])],
+      ['fsType (埋め込み)', `${embed} <span class="mono mute">${hex(os2.fsType)}</span>` + ((os2.fsType & 256) ? ' ＋サブセット化禁止' : '') + ((os2.fsType & 512) ? ' ＋ビットマップのみ' : '')],
+      ['ベンダー ID', esc(os2.vendor), 'mono'], ['PANOSE', os2.panose.join(' '), 'mono'],
+      ['最初 / 最後の文字コード', `U+${os2.firstChar.toString(16).toUpperCase().padStart(4, '0')} / U+${os2.lastChar.toString(16).toUpperCase().padStart(4, '0')}`, 'mono']
+    ])));
+  }
+  if (head || post) {
+    grid.push(card('head / hhea / post', kv([
+      head && ['macStyle', flagList(head.macStyle, [[0,'Bold'],[1,'Italic'],[2,'Underline'],[3,'Outline'],[4,'Shadow'],[5,'Condensed'],[6,'Extended']])],
+      head && ['head.flags', hex(head.flags), 'mono'], head && ['lowestRecPPEM', head.lowestRecPPEM],
+      head && ['bbox (xMin, yMin, xMax, yMax)', `${head.xMin}, ${head.yMin}, ${head.xMax}, ${head.yMax}`, 'mono'],
+      hhea && ['advanceWidthMax', hhea.advanceWidthMax], hhea && ['numberOfHMetrics', hhea.numberOfHMetrics],
+      post && ['italicAngle', post.italicAngle], post && ['underlinePosition / Thickness', `${post.underlinePosition} / ${post.underlineThickness}`],
+      post && ['等幅 (isFixedPitch)', post.isFixedPitch ? 'はい' : 'いいえ'], post && ['post フォーマット', post.format]
+    ])));
+  }
+  if (grid.length) html += `<div class="grid2">${grid.join('')}</div>`;
+
+  /* cmap */
+  if (cmap) {
+    const rows = BLOCKS.map(([n, a, b]) => {
+      const c = rangeCount(cmap.ranges, a, b), size = b - a + 1;
+      return c ? `<tr><th>${n}</th><td class="mono small">U+${a.toString(16).toUpperCase().padStart(4, '0')}–${b.toString(16).toUpperCase().padStart(4, '0')}</td><td style="width:140px"><div class="bar"><i style="width:${Math.min(100, c / size * 100)}%"></i></div></td><td class="num">${c.toLocaleString()} / ${size.toLocaleString()}</td></tr>` : '';
+    }).join('');
+    html += card('文字カバレッジ (cmap)', `<p>収録 Unicode 文字数: <b>${cmap.total.toLocaleString()}</b>
+      <span class="mute small">（使用サブテーブル: ${cmap.best ? `platform ${cmap.best.plat} / encoding ${cmap.best.enc} / format ${cmap.best.format}` : 'なし'}。全サブテーブル: ${cmap.subs.map(s => `${s.plat}-${s.enc}(f${s.format})`).join(', ')}）</span></p>
+      <table>${rows || '<tr><td class="mute">主要ブロックの収録なし</td></tr>'}</table>
+      <h2 style="margin-top:14px">収録チェック</h2><textarea id="chk" placeholder="ここに文字を入力・貼り付けると、このフォントに含まれているか判定します">あいうアイウ漢字ABC123！</textarea><div class="chars" id="chkout"></div>`);
+  }
+
+  /* レイアウト */
+  const lay = [];
+  for (const [n, l] of [['GSUB', gsub], ['GPOS', gpos]]) if (l) lay.push(`<tr><th>${n} スクリプト</th><td>${l.scripts.map(s => `<span class="tag">${esc(s)}</span>`).join('') || '-'}</td></tr><tr><th>${n} フィーチャ</th><td>${l.features.map(s => `<span class="tag">${esc(s)}</span>`).join('') || '-'}</td></tr>`);
+  if (lay.length) html += card('OpenType レイアウト', `<table>${lay.join('')}</table>`);
+
+  /* テーブル一覧 */
+  const trows = Object.values(T).sort((a, b) => a.offset - b.offset).map(t => `<tr><th class="mono">${esc(t.tag)}</th><td class="mono num">${t.length.toLocaleString()}${t.stored !== t.length ? ` <span class="mute">(圧縮 ${t.stored.toLocaleString()})</span>` : ''}</td><td class="small mute">${TABLE_DESC[t.tag] || ''}</td></tr>`).join('');
+  html += card(`テーブル一覧 (${Object.keys(T).length})`, `<table>${trows}</table>`);
+
+  $('#out').innerHTML = html;
+  const fi = $('#fidx'); if (fi) fi.onchange = () => inspect(buf, fileName, +fi.value).catch(showError);
+  if (head) drawMetrics(buf, upm, head, hhea, os2);
+  const chk = $('#chk'); if (chk && cmap) { const run = () => checkChars(chk.value, cmap.ranges); chk.oninput = run; run(); }
+}
+
+function checkChars(text, ranges) {
+  const out = [...text].filter(c => c.trim()).map(c => {
+    const cp = c.codePointAt(0), ok = hasChar(ranges, cp);
+    return `<span class="${ok ? '' : 'miss'}" title="U+${cp.toString(16).toUpperCase().padStart(4, '0')} ${ok ? '収録' : '未収録'}">${esc(c)}</span>`;
+  });
+  $('#chkout').innerHTML = out.join('') || '<span class="mute">（文字なし）</span>';
+}
+
+let fontCounter = 0;
+async function drawMetrics(buf, upm, head, hhea, os2) {
+  const cv = $('#cv'); if (!cv) return;
+  const ctx = cv.getContext('2d'), W = cv.width, note = $('#cvnote');
+  const asc = [head.yMax, hhea && hhea.ascender, os2 && os2.typoAscender, os2 && os2.winAscent].filter(v => v != null);
+  const desc = [-head.yMin, hhea && -hhea.descender, os2 && -os2.typoDescender, os2 && os2.winDescent].filter(v => v != null);
+  const A = Math.max(...asc), D = Math.max(...desc);
+  const size = Math.min(170, 300 * upm / (A + D)), k = size / upm, base = A * k + 24;
+  cv.height = Math.round(base + D * k + 24);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height);
+  const family = 'Preview' + (++fontCounter);
+  let loaded = false;
+  try { const ff = new FontFace(family, buf.slice(0)); await ff.load(); document.fonts.add(ff); loaded = true; } catch (e) {}
+  const line = (v, color, dash, label) => {
+    ctx.save(); ctx.strokeStyle = color; ctx.setLineDash(dash); ctx.lineWidth = 1.5; ctx.beginPath();
+    const y = base - v * k; ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color; ctx.font = '12px sans-serif'; ctx.textAlign = 'right'; ctx.fillText(label, W - 6, y - 3); ctx.restore();
+  };
+  line(0, '#6b7280', [], 'baseline 0');
+  line(head.yMax, '#9ca3af', [2, 3], 'bbox yMax ' + head.yMax); line(head.yMin, '#9ca3af', [2, 3], 'bbox yMin ' + head.yMin);
+  if (hhea) { line(hhea.ascender, '#2563eb', [], 'hhea asc ' + hhea.ascender); line(hhea.descender, '#2563eb', [], 'hhea desc ' + hhea.descender); }
+  if (os2) {
+    line(os2.typoAscender, '#16a34a', [8, 4], 'typo asc ' + os2.typoAscender); line(os2.typoDescender, '#16a34a', [8, 4], 'typo desc ' + os2.typoDescender);
+    line(os2.winAscent, '#ea580c', [2, 3], 'win asc ' + os2.winAscent); line(-os2.winDescent, '#ea580c', [2, 3], 'win desc ' + -os2.winDescent);
+  }
+  if (loaded) {
+    ctx.fillStyle = '#111'; ctx.font = `${size}px "${family}"`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillText('Hgxあ永ÁgÅ', 20, base);
+    note.textContent = '';
+  } else note.textContent = 'このフォントはブラウザで描画できなかったため、線のみ表示しています（TTC など）。';
+}
+
+function showError(e) { $('#out').innerHTML = `<div class="card"><div class="warn">⚠ ${esc(e.message || e)}</div></div>`; console.error(e); }
+
+async function handleFile(f) {
+  if (!f) return;
+  try { await inspect(await f.arrayBuffer(), f.name); } catch (e) { showError(e); }
+}
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+fileIn.onchange = () => handleFile(fileIn.files[0]);
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); if (!drop.contains(e.target)) handleFile(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>
