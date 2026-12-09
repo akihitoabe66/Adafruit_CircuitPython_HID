@@ -52,7 +52,18 @@ class Bits {
 async function parse(buf) {
   const u8 = new Uint8Array(buf), sig = String.fromCharCode(u8[0], u8[1], u8[2]), version = u8[3];
   if (sig === 'ZWS') throw new Error('LZMA 圧縮 (ZWS) は未対応です。');
-  if (sig !== 'FWS' && sig !== 'CWS') throw new Error('SWF として認識できません');
+  if (sig !== 'FWS' && sig !== 'CWS') {
+    /* Animate の SwfTagCache のファイル: SWF ヘッダなしで、タグが並んでいるだけ。全体がタグ列として読めれば、それを表示する */
+    const body = u8.slice(), dv = new DataView(body.buffer), tags = []; let pos = 0, okc = body.length > 2;
+    while (pos + 2 <= body.length) {
+      const h = dv.getUint16(pos, true); const type = h >> 6; let len = h & 63, hl = 2;
+      if (len === 63) { if (pos + 6 > body.length) { okc = false; break; } len = dv.getUint32(pos + 2, true); hl = 6; }
+      if (pos + hl + len > body.length || ![48, 75, 73, 88, 91, 13, 62].includes(type) && tags.length === 0) { okc = false; break; }
+      tags.push({ type, pos, hl, len, c: pos + hl }); pos += hl + len;
+    }
+    if (!okc || pos !== body.length || !tags.length) throw new Error('SWF として認識できません');
+    return { sig: 'タグ列のみ（Animate の SwfTagCache ファイル）', version: 0, body, dv, rect: [0, 0, 0, 0], fps: 0, frames: 0, tags, size: buf.byteLength, unc: body.length };
+  }
   const body = sig === 'CWS' ? await zinflate(u8.subarray(8)) : u8.slice(8);
   const br = new Bits(body, 0), nb = br.u(5), rect = [br.s(nb), br.s(nb), br.s(nb), br.s(nb)]; br.align();
   const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
