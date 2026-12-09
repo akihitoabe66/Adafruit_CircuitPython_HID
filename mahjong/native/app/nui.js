@@ -1483,7 +1483,7 @@
     let y = CY + CH + 8; // テンパイの人: 手牌と待ち(読み上げのあとで出る)
     P.forEach((p, i) => {
       if (i >= rd.shown) return;
-      if (!r.tenpai[i]) { // ノーテンの人: 伏せた牌を 読み上げの順に 並べる。 読み上げが おわったら 「めくる」ボタン(決定で 手牌が ひらく)
+      if (!r.tenpai[i] && !(rd.open && rd.open[i])) { // ノーテンの人: 伏せた牌を 読み上げの順に 並べる。 読み上げが おわったら 「めくる」ボタン(決定で 手牌が ひらく)
         rrect(52, y - 2, 740, 36, 6, [22, 50, 44], 150); text(p.name, 62, y + 5, fitSz(p.name, 18, 108, 12), GREY);
         let x = 180; const v = r.hands[i];
         v.concealed.forEach(() => { back(x, y, 24, 32); x += 25; });
@@ -1498,16 +1498,8 @@
       const ws = rd.waits[i] || []; if (ws.length) { const wx = Math.max(560, x + 14), nmax = Math.max(1, Math.min(8, Math.floor((790 - (wx + 40)) / 24))); text('待ち', wx, y + 6, 18, YEL); ws.slice(0, nmax).forEach((t, k) => tile(t, wx + 40 + k * 24, y, 22, 30)); } // 手牌が長い(カンなど)ときも、「待ち」が牌に かさならないよう、手牌の終わりの すぐ右から
       y += 36;
     });
-    text('テンパイの人が、ノーテンの人から合計3000点を受け取ります', 60, 422, 15, GREY); if (!rd.reading) text('← → えらぶ    決定: 手牌を見る', 60, 440, 15, GREY);
+    text('テンパイの人が、ノーテンの人から合計3000点を受け取ります', 60, 422, 15, GREY); if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
     if (!rd.reading) button(600, 414, 192, 38, '次へ', rd.sel === 4);
-    if (rd.pop >= 0) {
-      const p = P[rd.pop], v = r.hands[rd.pop], all = v.concealed.map((h) => h).concat((v.melds || []).reduce((a, m) => a.concat(m.tiles), [])), tw = 46;
-      overlay(170); panel(60, 130, 712, 210, 16, [14, 50, 38], [240, 210, 120], 3);
-      text(p.name + 'の手牌(' + (r.tenpai[rd.pop] ? 'テンパイ' : 'ノーテン') + ')', SW / 2, 142, 26, YEL, 1);
-      const x0 = Math.round((SW - all.length * tw) / 2); all.forEach((h, k) => tile(h.t, x0 + k * tw, 190, 42, 56, h.red));
-      const ws = rd.waits[rd.pop] || []; if (ws.length) { text('待ち', 300, 266, 22, YEL); ws.slice(0, 8).forEach((t, k) => tile(t, 350 + k * 30, 260, 26, 36)); }
-      text('決定・もどる で とじる', SW / 2, 312, 18, GREY, 1);
-    }
   }
   function drawResSay() { // 結果画面の上(見出しの右)に、上がった人・放銃した人のひとこと(小さな吹き出し)。 交代で出る
     const R = S.resSay; if (!R || !R.lines.length) return; const t = __now() - R.t0;
@@ -2900,7 +2892,6 @@
     if (S.result && S.result.rd) { // 流局の結果: 読み上げ中は、決定で全部見せる / そのあとは ← → で人を選んで 決定=手牌 / 「次へ」で つぎの画面
       const r = S.result, rd = r.rd;
       if (rd.reading) { if (k === 'ok') { rd.token++; rd.reading = false; rd.shown = 4; rd.now = -1; NSND.stopSpeak(true); dirty(); } return; }
-      if (rd.pop >= 0) { if (k === 'ok' || k === 'back') { rd.pop = -1; dirty(); } return; }
       const ns = []; r.tenpai.forEach((t, i) => { if (!t) ns.push(i); }); // 下の段に「めくる」ボタンが ならぶ ノーテンの人(上から順)
       if (k === 'left') { rd.rowMode = false; rd.sel = Math.max(0, rd.sel - 1); } else if (k === 'right') { rd.rowMode = false; rd.sel = Math.min(4, rd.sel + 1); }
       else if (k === 'down') { // 人のカード → ノーテンの人の「めくる」ボタンを 上から順に → 「次へ」
@@ -2910,7 +2901,12 @@
         if (rd.sel === 4) { if (ns.length) { rd.rowMode = true; rd.sel = ns[ns.length - 1]; } else rd.sel = 3; }
         else if (rd.rowMode) { const pv = ns.filter((j) => j < rd.sel).pop(); if (pv !== undefined) rd.sel = pv; else rd.rowMode = false; }
       }
-      else if (k === 'ok') { if (rd.sel < 4) rd.pop = rd.sel; else { S.result = null; r.done(); } }
+      else if (k === 'ok') {
+        if (rd.sel === 4) { S.result = null; r.done(); }
+        else if (!r.tenpai[rd.sel] && !(rd.open && rd.open[rd.sel])) { // ノーテンの人の ふせた牌を めくる(その場で ひらく。 ひらいたままで、とじるボタンは ない)
+          rd.open = rd.open || {}; rd.open[rd.sel] = true; const nx = ns.find((j) => !rd.open[j]); if (nx !== undefined) { rd.sel = nx; rd.rowMode = true; } else { rd.sel = 4; rd.rowMode = false; }
+        }
+      }
       dirty(); return;
     }
     if (S.result) { if (k === 'ok') { const r = S.result; S.result = null; r.done(); } return; }
@@ -3141,7 +3137,7 @@
     },
     gameEnd(g, f) { if (g.practice) { NSND.sfx('end'); return new Promise((done) => { S.end = Object.assign({}, f, { rk: null, done }); }); } // 練習対局: 記録・順位・認定証なし
  try { __slotlist().forEach((q) => __slotdel(q)); } catch (e) { /* ignore */ } try { if (g.length !== 'single' && (g.handCount || 0) >= 4) metMark(g.players.map((p) => p.char && p.char.id)); } catch (e) { /* ignore */ } /* 列伝に出るのは、4局以上 最後まで対局した相手だけ */ try { const mine0 = f.results.find((x) => x.p.isHuman); if (mine0) { const ks = mine0.rank === 1 ? ['v:end_win1', '.', 'v:end_win2'] : g.tenka ? ['v:end_lose1', '.', 'v:end_lose2'] /* 天下分け目で 1位になれなかった: 負けた声 */ : (mine0.rank === 3 && S.prevRank === 4) ? ['v:end_close1', '.', 'v:end_close2'] : mine0.rank === 4 ? ['v:end_lose1', '.', 'v:end_lose2'] : null; if (ks && ks.every((k) => k === '.' || NSND.has(k))) setTimeout(() => { try { NSND.speak(ks); } catch (e) { /* ignore */ } }, 900); } } catch (e) { /* ignore */ } /* 対局終了の声: 1位=勝った!やったね! / 4位から3位に逆転=ふぅ、あぶない / 4位=負けた、ざんねん */ NSND.sfx('end'); try { const mk = f.results.find((x) => x.p.isHuman); const rk0 = mk ? mk.rank : 2; setTimeout(() => { try { NSND.endBgm(g.tenka && rk0 !== 1 ? 4 : rk0); } catch (e) { /* ignore */ } }, 700); } catch (e) { /* ignore */ } /* 順位の画面の曲(最後の局で 曲が切りかわっていなければ ここで切りかえる) */ // 対局が終わったら、自動セーブは消す(終わった対局が「つづきから」に出ないように)
- try { const mine = f.results.find((x) => x.p.isHuman); setMood((g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[mine ? mine.rank : 2] || 'normal'); /* 天下分け目は 1位だけが 永世名人: 2位以下は、笑顔にしない */ } catch (e) { /* ignore */ } let rk = null; try { rk = MJ.Rank.record(g, f); } catch (e) { print('rank err ' + e); } return new Promise((done) => { S.end = Object.assign({}, f, { rk, tenka: !!g.tenka, done: () => { const go0 = () => { try { NSND.home(); } catch (e) { /* ignore */ } S.rankScr = { rk, done }; dirty(); }; /* はじめて 対局を 最後まで終えたら(無段のあいだ)、一度だけ、旅のはじまり(熊本の地図)を出す */ const go = (g.length !== 'single' && !introSeen() && (!rk || (rk.from || 0) === 0) && !(rk && rk.promoted && (introMark() || true))) ? () => { introMark(); S.mode = 'menu'; try { startMap({ from: 0, to: 0, intro: true }, go0); } catch (e) { go0(); } } : go0; /* 結果の曲のまま あなたの段位の画面に来ない(ホームの曲に) */ if (rk && rk.promoted) startCert(rk, go); else go(); } }); }); },
+ try { const mine = f.results.find((x) => x.p.isHuman); setMood((g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[mine ? mine.rank : 2] || 'normal'); /* 天下分け目は 1位だけが 永世名人: 2位以下は、笑顔にしない */ } catch (e) { /* ignore */ } let rk = null; try { rk = MJ.Rank.record(g, f); } catch (e) { print('rank err ' + e); } return new Promise((done) => { S.end = Object.assign({}, f, { rk, tenka: !!g.tenka, done: () => { const go0 = () => { try { NSND.stopSpeak(true); /* 結果・経験値の画面の しゃべりが 残っていたら、あなたの段位の画面に 変わるときに 止める */ NSND.home(); } catch (e) { /* ignore */ } S.rankScr = { rk, done }; dirty(); }; /* はじめて 対局を 最後まで終えたら(無段のあいだ)、一度だけ、旅のはじまり(熊本の地図)を出す */ const go = (g.length !== 'single' && !introSeen() && (!rk || (rk.from || 0) === 0) && !(rk && rk.promoted && (introMark() || true))) ? () => { introMark(); S.mode = 'menu'; try { startMap({ from: 0, to: 0, intro: true }, go0); } catch (e) { go0(); } } : go0; /* 結果の曲のまま あなたの段位の画面に来ない(ホームの曲に) */ if (rk && rk.promoted) startCert(rk, go); else go(); } }); }); },
   };
 
   const AI_T = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]; // js/chars.js の mk() と同じ
