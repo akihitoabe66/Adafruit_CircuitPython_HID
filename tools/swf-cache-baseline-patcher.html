@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ベースライン修正ツール［キャッシュ用］（Animate → Flash CS5.5）</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2433; --mute:#667085; --line:#e3e6ec; --acc:#2563eb; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; --okbg:#e8f6ec; --ng:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2030; --fg:#e6e9f0; --mute:#97a0b5; --line:#2c3347; --acc:#6ea0ff; --warn:#fbbf24; --warnbg:#3a2e12; --ok:#4ade80; --okbg:#12301c; --ng:#f87171; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:20px 24px 4px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--mute); }
+  main { padding:12px 24px 48px; max-width:1100px; margin:0 auto; }
+  .zones { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:12px; }
+  @media (max-width:760px) { .zones { grid-template-columns:1fr; } }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:22px 16px; text-align:center; background:var(--card); cursor:pointer; transition:.15s; min-height:120px; }
+  .drop.over { border-color:var(--acc); background:color-mix(in srgb,var(--acc) 8%,var(--card)); }
+  .drop b { color:var(--acc); }
+  .drop .step { display:inline-block; background:var(--acc); color:#fff; border-radius:50%; width:22px; height:22px; line-height:22px; font-size:13px; margin-right:6px; }
+  .drop .files { margin-top:8px; font-size:13px; color:var(--mute); word-break:break-all; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-top:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:5px 10px 5px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; }
+  .mute { color:var(--mute); } .small { font-size:12px; }
+  .warn { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .okbox { background:var(--okbg); color:var(--ok); border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .st-ok { color:var(--ok); font-weight:600; } .st-ng { color:var(--ng); } .st-skip { color:var(--mute); }
+  .tag { display:inline-block; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:color-mix(in srgb,var(--acc) 12%,transparent); color:var(--acc); border-radius:4px; padding:0 6px; margin:1px 3px 1px 0; }
+  button.primary { font:inherit; font-size:15px; padding:10px 22px; border-radius:10px; border:none; background:var(--acc); color:#fff; cursor:pointer; }
+  button.primary:disabled { opacity:.4; cursor:not-allowed; }
+  button.link { font:inherit; font-size:12px; background:none; border:none; color:var(--acc); cursor:pointer; padding:0 4px; }
+  ol { margin:6px 0 0 18px; padding:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ベースライン修正ツール［キャッシュ用］　Animate → Flash CS5.5</h1>
+  <p>Animate のフォントキャッシュ（SwfTagCache フォルダのファイル）の DefineFont3 の <b>Ascent / Descent / Leading の 3 つの数値だけ</b>を上書きします（合計 6 バイト、長さは変わりません）。名前や他のデータは触りません。すべてブラウザ内で処理され、送信されません。</p>
+</header>
+<main>
+  <div class="zones" style="grid-template-columns:1fr">
+    <div class="drop" id="dropSwf"><span class="step">1</span><b>キャッシュファイル（SwfTagCache の tag など）をドロップ</b>（クリックで選択）<input id="fileSwf" type="file" hidden><div class="files" id="swfInfo">未読み込み</div></div>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TAGNAME = {13:'DefineFontInfo', 62:'DefineFontInfo2', 48:'DefineFont2', 75:'DefineFont3', 88:'DefineFontName', 91:'DefineFont4'};
+
+/* ================= SWF ================= */
+async function parseSwf(buf) {   // キャッシュファイル = SWF ヘッダなし、タグが並んでいるだけ
+  const body = new Uint8Array(buf).slice(), dv = new DataView(body.buffer), tags = [];
+  let pos = 0;
+  while (pos + 2 <= body.length) {
+    const h = dv.getUint16(pos, true); const type = h >> 6; let len = h & 63, hl = 2;
+    if (len === 63) { if (pos + 6 > body.length) throw new Error('タグの長さが不正です'); len = dv.getUint32(pos + 2, true); hl = 6; }
+    if (pos + hl + len > body.length) throw new Error('タグの長さが不正です');
+    if (!tags.length && ![48, 75, 91].includes(type)) throw new Error('Animate のフォントキャッシュ（SwfTagCache のファイル）として認識できません');
+    tags.push({ type, pos, hl, len, long: hl === 6 }); pos += hl + len;
+  }
+  if (!tags.length) throw new Error('Animate のフォントキャッシュとして認識できません');
+  return { sig: 'cache', version: 0, body, tags, trailerStart: pos };
+}
+/* フォント名を持つタグから、名前の位置を求める */
+function locateName(body, t) {
+  const c = t.pos + t.hl, end = c + t.len;
+  let lenOff = -1, start;
+  if (t.type === 48 || t.type === 75) lenOff = c + 4;
+  else if (t.type === 13 || t.type === 62) lenOff = c + 2;
+  if (lenOff >= 0) {
+    if (lenOff + 1 > end) return null;
+    const n = body[lenOff]; start = lenOff + 1;
+    if (start + n > end) return null;
+    return { lenOff, start, end: start + n, fontId: body[c] | (body[c+1] << 8) };
+  }
+  if (t.type === 88 || t.type === 91) {
+    start = c + (t.type === 88 ? 2 : 3);
+    let e = start; while (e < end && body[e] !== 0) e++;
+    if (e >= end) return null;
+    return { lenOff: -1, start, end: e, fontId: body[c] | (body[c+1] << 8) };
+  }
+  return null;
+}
+
+/* DefineFont2/3 のレイアウト情報（アセント等）を読むだけ。書き換えはしない */
+function fontLayout(body, t) {
+  if (t.type !== 48 && t.type !== 75) return null;
+  try {
+    const c = t.pos + t.hl, dv = new DataView(body.buffer, body.byteOffset, body.byteLength), flags = body[c + 2];
+    if (!(flags & 0x80)) return null;
+    const wideOff = !!(flags & 8), wideCodes = !!(flags & 4);
+    let p = c + 4; p += 1 + body[p];
+    const n = dv.getUint16(p, true); p += 2;
+    const osz = wideOff ? 4 : 2, cto = wideOff ? dv.getUint32(p + n * osz, true) : dv.getUint16(p + n * osz, true);
+    let q = p + cto + n * (wideCodes ? 2 : 1);
+    const off = q, ascent = dv.getInt16(q, true), descent = dv.getInt16(q + 2, true), leading = dv.getInt16(q + 4, true);
+    q += 6 + n * 2;
+    let bitPos = q * 8, xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9;
+    const rb = k => { let v = 0; for (let i = 0; i < k; i++) { v = v * 2 + ((body[bitPos >> 3] >> (7 - (bitPos & 7))) & 1); bitPos++; } return v; };
+    const sb = k => { const v = rb(k); return k && v >= Math.pow(2, k - 1) ? v - Math.pow(2, k) : v; };
+    for (let i = 0; i < n; i++) {
+      const nb = rb(5), a = sb(nb), b = sb(nb), cc = sb(nb), d = sb(nb);
+      bitPos = Math.ceil(bitPos / 8) * 8;
+      if (a === 0 && b === 0 && cc === 0 && d === 0) continue;
+      xMin = Math.min(xMin, a); xMax = Math.max(xMax, b); yMin = Math.min(yMin, cc); yMax = Math.max(yMax, d);
+    }
+    return { off, n, ascent, descent, leading, em: t.type === 75 ? 20480 : 1024, xMin, xMax, yMin, yMax };
+  } catch (e) { return null; }
+}
+
+/* ===== 配置（Ascent / Descent / Leading）の書き換え：同じ長さの上書きのみ ===== */
+function applyLayout(swf, edits) {      // edits: [{ off, a, d, l }]  → 本体のコピーを返す
+  const body = swf.body.slice(), dv = new DataView(body.buffer);
+  for (const e of edits) { dv.setUint16(e.off, e.a, true); dv.setUint16(e.off + 2, e.d, true); dv.setInt16(e.off + 4, e.l, true); }
+  return body;
+}
+async function verifyLayout(swf, edits, layoutBody, outBytes) {
+  const ok = new Uint8Array(swf.body.length); for (const e of edits) for (let k = 0; k < 6; k++) ok[e.off + k] = 1;
+  for (let i = 0; i < swf.body.length; i++) if (swf.body[i] !== layoutBody[i] && !ok[i]) return '検証失敗: 配置以外のバイトが変化しています';
+  const re = await parseSwf(outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.length));
+  for (const e of edits) {
+    const i = swf.tags.findIndex(t => t.pos === e.tagPos);
+    const m = fontLayout(re.body, re.tags[i]);
+    if (!m || m.ascent !== e.a || m.descent !== e.d || m.leading !== e.l) return '検証失敗: 書き込んだ配置の値が想定と違います';
+  }
+  return `配置検証OK: ${edits.length} 個のフォントの Ascent/Descent/Leading のみ変更（他のバイトは変化なし）。`;
+}
+
+
+/* ================= UI ================= */
+let swfFile = null, swf = null;
+const sel = new Set();
+const val = { a: 20580, d: 4300, l: 4400 };
+
+async function build(edits) {
+  const body = applyLayout(swf, edits);
+  return { out: body, body };
+}
+
+async function setSwf(f) {
+  swfFile = f; swf = null; sel.clear(); let err = '';
+  try { swf = await parseSwf(await f.arrayBuffer()); $('#swfInfo').textContent = `${f.name} (${f.size.toLocaleString()} bytes）`; }
+  catch (e) { err = `${f.name}: ${e.message}`; $('#swfInfo').textContent = '読み込み失敗'; }
+  await render(err);
+}
+
+async function render(err = '') {
+  let html = err ? `<div class="warn">⚠ ${esc(err)}</div>` : '';
+  let vmsg = '';
+  if (swf) {
+    const fonts = [];
+    for (const t of swf.tags) { if (t.type !== 75) continue; const m = fontLayout(swf.body, t), loc = locateName(swf.body, t); if (m && loc) fonts.push({ t, m, name: new TextDecoder().decode(swf.body.subarray(loc.start, loc.end)).replace(/\0+$/, ''), id: loc.fontId }); }
+    if (!fonts.length) html += `<div class="warn">⚠ 配置情報を持つ DefineFont3 が見つかりませんでした。</div>`;
+    else {
+      const u = (v, em) => (v * 1000 / em).toFixed(0);
+      html += `<section class="card"><h2>埋め込みフォントの配置</h2><table><thead><tr><th>書き換え</th><th>Font ID</th><th>名前</th><th>グリフ数</th><th>Ascent</th><th>Descent</th><th>Leading</th></tr></thead><tbody>${
+        fonts.map(({ t, m, name, id }) => `<tr><td><input type="checkbox" data-lay="${t.pos}" ${sel.has(t.pos) ? 'checked' : ''}></td><td class="mono">${id}</td><td>${esc(name)}</td><td class="mono">${m.n}</td>
+        <td class="mono">${m.ascent}<div class="small mute">= ${u(m.ascent, m.em)} /1000em</div></td><td class="mono">${m.descent}<div class="small mute">= ${u(m.descent, m.em)} /1000em</div></td><td class="mono">${m.leading}<div class="small mute">= ${u(m.leading, m.em)} /1000em</div></td></tr>`).join('')}</tbody></table>
+        <div class="small" style="margin-top:10px"><b>書き込む値</b>（1em=20480）：Ascent <input id="layA" type="number" min="0" max="32767" value="${val.a}" style="width:80px"> Descent <input id="layD" type="number" min="0" max="32767" value="${val.d}" style="width:80px"> Leading <input id="layL" type="number" min="-32768" max="32767" value="${val.l}" style="width:80px"> <span class="mute">（BO TBMincho の CS5.5 式: 20580 / 4300 / 4400）</span></div></section>`;
+      const edits = fonts.filter(f => sel.has(f.t.pos)).map(f => ({ tagPos: f.t.pos, off: f.m.off, a: val.a, d: val.d, l: val.l }));
+      const good = Number.isInteger(val.a) && Number.isInteger(val.d) && Number.isInteger(val.l) && val.a >= 0 && val.a <= 32767 && val.d >= 0 && val.d <= 32767 && val.l >= -32768 && val.l <= 32767;
+      if (!edits.length) html += `<div class="mute small">書き換えるフォントにチェックを入れてください。</div>`;
+      else if (!good) html += `<div class="warn">⚠ 数値が範囲外です（Ascent/Descent は 0〜32767、Leading は -32768〜32767）。</div>`;
+      else {
+        try {
+          const { out, body } = await build(edits);
+          vmsg = await verifyLayout(swf, edits, body, out);
+          html += `<div class="${vmsg.startsWith('配置検証OK') ? 'okbox' : 'warn'}">${esc(vmsg)}</div>`;
+          window.__out = out;
+        } catch (e) { html += `<div class="warn">⚠ ${esc(e.message)}</div>`; vmsg = 'NG'; }
+      }
+      html += `<p><button class="primary" id="save" ${vmsg.startsWith('配置検証OK') ? '' : 'disabled'}>保存（${esc(swfFile.name)}）</button></p>
+        <p class="small mute">元ファイルは変更しません。保存されるファイル名は元と同じです（差し替えて使うため）。ダウンロード先で「(1)」が付いた場合は、元の名前に直してください。</p>`;
+    }
+  } else if (!err) html += `<section class="card"><h2>使い方</h2><ol><li>Animate を起動したまま、SwfTagCache フォルダのファイルをドロップします。</li><li>書き換えるフォントにチェックを入れ、数値を確認します。</li><li>緑の検証メッセージを確認して「保存」を押します。</li></ol></section>`;
+  $('#out').innerHTML = html;
+  document.querySelectorAll('[data-lay]').forEach(c => c.onchange = () => { const k = +c.dataset.lay; c.checked ? sel.add(k) : sel.delete(k); render(); });
+  for (const [id, k] of [['#layA', 'a'], ['#layD', 'd'], ['#layL', 'l']]) { const el = $(id); if (el) el.onchange = () => { val[k] = el.value === '' ? NaN : Number(el.value); render(); }; }
+  const sb = $('#save');
+  if (sb) sb.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([window.__out], { type: 'application/octet-stream' }));
+    a.download = swfFile.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+
+(function () {
+  const z = $('#dropSwf'), inp = $('#fileSwf');
+  z.onclick = () => inp.click();
+  inp.onchange = () => { if (inp.files[0]) setSwf(inp.files[0]); inp.value = ''; };
+  ['dragenter', 'dragover'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove('over'); }));
+  z.addEventListener('drop', e => { e.stopPropagation(); if (e.dataTransfer.files[0]) setSwf(e.dataTransfer.files[0]); });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+})();
+render();
+</script>
+</body>
+</html>
