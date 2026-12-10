@@ -97,7 +97,7 @@
         lastDiscard: this.lastDiscard ? { by: this.lastDiscard.by, seq: this.lastDiscard.d.seq } : null,
         discardLog: this.discardLog.map((x) => ({ seq: x.seq, tile: x.tile.id, by: x.by })),
         players: this.players.map((p) => ({
-          hand: ids(p.hand), flowers: ids(p.flowers), drawn: id(p.drawn), melds: p.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: ids(m.tiles), from: m.from, called: id(m.called) })),
+          hand: ids(p.hand), flowers: ids(p.flowers), drawn: id(p.drawn), melds: p.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: ids(m.tiles), from: m.from, called: id(m.called), live: m.live })),
           discards: p.discards.map((d) => ({ tile: d.tile.id, riichi: !!d.riichi, called: !!d.called, seq: d.seq })),
           riichi: !!p.riichi, riichiPending: !!p.riichiPending, riichiSeq: p.riichiSeq, ippatsu: !!p.ippatsu, tempFuriten: !!p.tempFuriten, riichiFuriten: !!p.riichiFuriten, kuikae: (p.kuikae || []).slice(), score: p.score,
         })),
@@ -113,7 +113,7 @@
       this.players.forEach((p, i) => {
         const q = c.players[i];
         p.hand = mkA(q.hand); p.flowers = mkA(q.flowers); p.drawn = mk(q.drawn);
-        p.melds = q.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: mkA(m.tiles), from: m.from, called: mk(m.called) }));
+        p.melds = q.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: mkA(m.tiles), from: m.from, called: mk(m.called), live: m.live }));
         p.discards = q.discards.map((d) => ({ tile: mk(d.tile), riichi: d.riichi, called: d.called, seq: d.seq }));
         p.discardTypes = new Set(p.discards.map((d) => d.tile.t));
         p.riichi = q.riichi; p.riichiPending = q.riichiPending; p.riichiSeq = q.riichiSeq; p.ippatsu = q.ippatsu; p.tempFuriten = q.tempFuriten; p.riichiFuriten = q.riichiFuriten; p.kuikae = q.kuikae || []; p.score = q.score; p.lastSay = '';
@@ -595,6 +595,7 @@
         q.kuikae = MJ.RULES.kuikae ? [] : (opt ? opt.forbid : [t]);
       }
       this.lastDiscard.d.called = true;
+      meld.live = this.live.length; // 鳴いたときの、山の残り(成績の「鳴き」で、後半のテンパイ狙いの鳴きを見分ける)
       q.melds.push(meld);
       for (const x of this.players) x.ippatsu = false;
       q.drawn = null;

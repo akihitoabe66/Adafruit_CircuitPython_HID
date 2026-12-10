@@ -44,6 +44,7 @@
 
   MJ.DAN_NAME = (i) => DAN[i] ? DAN[i][0] : '';
   const R = (MJ.Rank = {
+    CRUSH: { gap: 20000, mult: 1.2 }, // 圧勝: 1位で、2位との差が gap 点以上。 段位ポイントが mult 倍(例: 17点 → 20点)になり、対局終了の声が「やったー圧勝!」になる
     DAN, _imgs: {},
     get() {
       const raw = load(RK, {}), s = Object.assign(base(), raw);
@@ -70,6 +71,8 @@
         const lv = game.baseLevels && game.baseLevels.length ? game.baseLevels.map((v) => v || 1) : final.results.filter((r) => r.p.seat !== 0 && r.p.char).map((r) => r.p.char.level || 1); /* CPUの強さの設定を変えても、ポイントは かわらない: 「ふつう」の強さで計算 */ avg = lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : null;
         if (avg != null) { const d = avg - (1 + 0.8 * s.dan); mult = me.rank <= 2 ? clampN(1 + 0.15 * d, 0.5, 2) : me.rank === 4 ? clampN(1 - 0.15 * d, 0.5, 2) : 1; delta = Math.round(delta * mult); }
       }
+      let crush = false, crushBase = delta; // 圧勝ボーナス: 1位で、2位との差が 20000点以上のとき、ポイントを 1.2倍に(17点なら 20点)
+      if (me.rank === 1 && final.order && final.order[1] && me.p.score - final.order[1].score >= R.CRUSH.gap && delta > 0) { crush = true; delta = Math.round(delta * R.CRUSH.mult); }
       const tr = game.town != null && game.town < s.dan; let capped = false, note = ''; // 修行(地図で、低い段位の街を選んだ対局): ポイントは半分、4位でも減らない。昇段も降段もしない(次の段位の1点手前まで)
       if (tr) { const want = delta > 0 ? Math.max(1, Math.round(delta / 2)) : 0, nx = DAN[s.dan + 1], room = nx ? Math.max(0, nx[1] - 1 - s.pt) : want; delta = Math.min(want, room); capped = !!nx && (room === 0 || delta < want); /* 上限にいる(これ以上 増えない) */ note = capped ? '' : '修行の対局(ポイント半分)'; }
       s.hist = (s.hist || []).concat({ p: delta, r: me.rank, o: avg == null ? null : Math.round(avg * 10) / 10, d: s.dan, t: tr ? 1 : 0 }).slice(-30); // d=その対局のときの段位 t=修行
@@ -89,7 +92,7 @@
       });
       save(RK, s);
       const f = R.info();
-      return { delta, avg, mult, pt: s.pt, name: f.name, next: f.next, tenka: f.tenka, left: f.left, from: ch.before, to: ch.after, promoted: ch.after > ch.before, demoted: ch.after < ch.before, msg: tr ? note : msgOf(ch), train: tr, capped, dan: ch.after > ch.before ? DAN[ch.after][0] : null, tkBeat, tk: Object.assign({}, s.tk) };
+      return { delta, avg, mult, crush, crushBase, pt: s.pt, name: f.name, next: f.next, tenka: f.tenka, left: f.left, from: ch.before, to: ch.after, promoted: ch.after > ch.before, demoted: ch.after < ch.before, msg: tr ? note : msgOf(ch), train: tr, capped, dan: ch.after > ch.before ? DAN[ch.after][0] : null, tkBeat, tk: Object.assign({}, s.tk) };
     },
     /* 次の対局の「やさしさ」: 何段ぶん下の相手にするか(0=ふつう 〜4)。 record() が、不調ならすぐ上げ、よくなったら 1局ごとに 1段ずつ下げる */
     ease() { return Math.max(0, Math.min(4, R.get().ease || 0)); },
@@ -121,7 +124,7 @@
     gainLine(r) {
       if (!r) return '';
       const sign = r.delta >= 0 ? '+' : '';
-      return `<div class="rk-gain"><b>${sign}${r.delta}点</b> ${r.next ? `${r.next}まであと${r.left}点` : 'いちばん上の段位です'}${r.msg ? `<div class="rk-up">${r.msg}</div>` : ''}</div>`;
+      return `<div class="rk-gain"><b>${sign}${r.delta}点</b>${r.crush ? ` (圧勝ボーナス +${r.delta - r.crushBase})` : ''} ${r.next ? `${r.next}まであと${r.left}点` : 'いちばん上の段位です'}${r.msg ? `<div class="rk-up">${r.msg}</div>` : ''}</div>`;
     },
     /* 麻雀クイズに正解したとき: 10問正解ごとに+2点(1日+6点まで) */
     quizOk() {

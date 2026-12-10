@@ -1597,6 +1597,7 @@
       rrect(60, yb, 600, 92, 8, tkLose ? [64, 34, 30] : [10, 58, 38]);
       const d = rk.delta, col = tkLose ? [170, 180, 170] : d > 0 ? [140, 240, 150] : d < 0 ? [255, 130, 120] : WHITE;
       text('段位ポイント', 80, yb + 8, tkLose ? 20 : 24, tkLose ? [190, 200, 190] : WHITE); text((d > 0 ? '+' : '') + d + ' 点', 290, yb + (tkLose ? 7 : 5), tkLose ? 26 : 32, col);
+      if (rk.crush && rk.delta > rk.crushBase) text('圧勝ボーナス +' + (rk.delta - rk.crushBase), 440, yb + 14, 20, YEL); // 1位で 2位と2万点以上の差: ポイントが 1.2倍
       { const rt = rk.tkBeat && rk.tkBeat.length && !f.tenka ? tkBeatMsg(rk) : rk.msg ? rk.msg.replace('🎉 ', '') : tkLose ? '天下分け目の決戦で、1位だけが 永世名人に なれます。' : rk.next ? rk.name + '   あと ' + rk.left + ' 点で ' + rk.next : rk.tenka ? 'いま 名人。 永世名人へは 天下分け目で 1位' : rk.name; text(rt, 80, yb + 38, fitSz(rt, 21, 570, 13), tkLose ? [255, 200, 150] : YEL); }
       if (rk.capped) { text('修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。', 80, yb + 64, 16, YEL); } else
       if (rk.avg != null) text('相手の強さ ★' + rk.avg.toFixed(1) + (Math.abs(rk.mult - 1) >= 0.05 ? '  →  ポイント ×' + rk.mult.toFixed(2) + (rk.mult > 1 ? '(強い相手ボーナス)' : '(弱い相手)') : '(ふつう)'), 80, yb + 66, 16, [200, 225, 205]);
@@ -1759,7 +1760,7 @@
   function startQuiz(opts) { // opts: { title, gens, n, onEnd(ok, n) }
     S.mode = 'quiz'; S.quiz = Object.assign({ n: 0, ok: 0, phase: 'gen', p: null, idx: 0, res: null, scroll: 0 }, { title: opts.title, gens: opts.gens, total: opts.n, onEnd: opts.onEnd, rank: !!opts.rank }); if (opts.rank && !opts.direct) { S.quiz.phase = 'intro'; try { if (NSND.has('v:q_title')) NSND.speakSoft(['v:q_title']); } catch (e) { /* ignore */ } dirty(); return; } /* 「麻雀クイズ」のページ(級と分野の星の画面)に入ったとき、「麻雀クイズ」の声 */ quizNext(); dirty();
   }
-  const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { const pk = q.pf && NSND.has('v:qe_perfect') ? 'v:qe_perfect' : 'v:qe_hongaku'; if (NSND.has(pk)) keys.push(null, pk); /* 全問正解は 専用の声があれば それ(なければ「本格派」) */ /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
+  const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { const pk = q.pf && NSND.has('v:qe_perfect') ? 'v:qe_perfect' : 'v:qe_hongaku'; if (NSND.has(pk)) keys.push(null, pk); /* 全問正解は 専用の声があれば それ(なければ「本格派」) */ /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } if (q && q.onEnd && q.learn && q.total) { if (q.ok >= Math.ceil(q.total * 0.8)) { if (NSND.has('v:qe_pass')) keys.unshift('v:qe_pass'); /* 勉強のクイズに合格: 「合格!」→「お疲れ様でした」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 不合格: 「お疲れ様でした」→「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
   const qLvVoice = (q) => { // 級の認定: 「(数字) 級になりました」。 数字の声(n:1〜10)に 後ろ半分(lv_kyu)をつなげる。 1・6・8・10級は つなぐと「いち・ろく・はち・じゅう」で不自然なので、録音した「いっ・ろっ・はっ・じゅっ」入りの全文の声(lv_1 / lv_6 / lv_8 / lv_10)を優先する
     try {
       const e = q && q.lvq && q.lvq[q.lvi]; if (!e || e.t !== 'lv') return; const n = parseInt(e.name, 10); let keys = null;
@@ -1865,7 +1866,7 @@
     if (left) text(left, 24, 8, 28, WHITE); if (title) { const sz = gfx.measure(title, 28) > 440 ? 22 : 28; text(title, SW / 2, sz === 28 ? 8 : 12, sz, YEL, 1); } if (right) text(right, SW - 24, 14, 18, YEL, 2);
     if (hint) { let hs = 20; while (hs > 15 && gfx.measure(hint, hs) > SW - 40) hs--; text(hint, SW / 2, SH - 29, hs, [210, 225, 205], 1); }
   }
-  const PF_SPK = [[40, 76], [196, 62], [26, 196], [150, 226], [88, 56], [22, 140], [118, 40], [172, 100], [700, 70], [790, 120], [740, 196], [684, 236], [800, 210], [232, 52]]; // 星(金色)の位置
+  const PF_SPK = [[40, 76], [196, 62], [26, 196], [206, 150], [88, 56], [22, 140], [118, 40], [172, 100], [700, 70], [790, 120], [740, 196], [684, 236], [800, 210], [232, 52]]; // 星(金色)の位置
   function drawQuizPerfect(q) { // 全問正解の結果: 金の「満点」ハンコが ドンと押され、星が またたく
     const pf = q.pf, now = __now(), t = (now - pf.t0) / 1000, I = qlInfo(qlLoad().c);
     quizFrame(q.title, '', '', '決定ボタンで すすむ');
@@ -1874,7 +1875,7 @@
     if (t < 0.28) { const u = t / 0.28; z = B * (2.6 - 1.6 * u * u); al = Math.round(70 + 185 * u); } else { const u = t - 0.28; z = B * (1 - 0.14 * Math.exp(-7 * u) * Math.cos(u * 26)); al = 255; if (!pf.hit) { pf.hit = true; try { NSND.sfx('slam'); } catch (e) { /* ignore */ } } }
     z = Math.round(z); gfx.image('img/perfect_stamp.webp', cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, al);
     PF_SPK.forEach((c, i) => { const w = Math.sin(t * 5 + i * 1.7), sz = w > 0.5 ? 30 : w > -0.2 ? 24 : w > -0.7 ? 18 : 0; if (sz && t > 0.28) text('★', c[0], c[1], sz, [255, 214, 90], 1); }); // 星: 大きさは 3通りだけ(文字の絵を 作りなおさない)
-    let y = 246; const L = (str, col, sz) => { text(str, 60, y, sz || 21, col || WHITE); y += 27; }, GR = [190, 215, 195];
+    const lines = [], L = (str, col, sz) => { lines.push([str, col, sz]); }, GR = [190, 215, 195]; // 左の説明: 行が多いとき(称号がつく回など)は、下の「決定ボタンで すすむ」にかからないよう 行のあいだをつめる
     L('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''));
     L(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', [210, 225, 205]);
     if ((q.ev || []).length) L((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', YEL);
@@ -1882,6 +1883,7 @@
     if (pf.titleXp) L('称号ボーナス  経験値 +' + pf.titleXp + ' 点', YEL, 22); if (q.xp) L('ほかに 経験値 +' + q.xp + ' 点', [255, 190, 150]);
     L('全問正解  ' + pf.n + '回目' + (pf.name ? '    称号: ' + pf.name : ''));
     if (pf.newTitle) L('「' + pf.newTitle + '」に なったのだ！', YEL, 22); else if (pf.next) L('次の称号「' + pf.next + '」まで あと ' + pf.left + '回', GR, 19);
+    { const step = Math.min(27, Math.floor(178 / Math.max(1, lines.length - 1))); lines.forEach((l, i) => text(l[0], 60, 232 + i * step, l[2] || 21, l[1] || WHITE)); }
     tFace('ok', 'qe' + q.total + q.ok, SW - 250, 238, 180);
     if (t >= 0.28 && t < 0.58) fill(0, 0, SW, SH, [255, 255, 255], Math.round(120 * (1 - (t - 0.28) / 0.3))); // ドンの瞬間の 白いひかり
     dirty(); // 星は この画面を出ているあいだ ずっと またたく(大きさは 3通りだけなので、文字の絵は 作りなおさない)
@@ -1917,7 +1919,9 @@
       tFace(pass ? 'ok' : 'cheer', 'qe' + q.total + q.ok, SW - 240, 250, 170);
       if (q.rank) { const I = qlInfo(qlLoad().c), ns = (q.ev || []).length; text('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''), 60, 296, 22, WHITE); text(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', 60, 332, 22, [210, 225, 205]);
         if (ns) text((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', 60, 368, 22, YEL); if (q.xp) text('経験値 +' + q.xp + ' 点', 60, 400, 22, [255, 190, 150]); }
-      text(q.onEnd && q.learn ? (pass ? 'ごうかく! 「おぼえた」に しました' : 'もう一度 読んで、またチャレンジしましょう') : (q.ok >= q.total * 0.8 ? 'すばらしい! 本格派ですね' : q.ok >= q.total * 0.5 ? 'よくできました' : 'またチャレンジしましょう'), SW / 2, 240, 24, [255, 190, 150], 1); return;
+      text(q.onEnd && q.learn ? (pass ? '合格! 「おぼえた」に しました' : 'またチャレンジしましょう') : (q.ok >= q.total * 0.8 ? 'すばらしい! 本格派ですね' : q.ok >= q.total * 0.5 ? 'よくできました' : 'またチャレンジしましょう'), SW / 2, 240, 24, [255, 190, 150], 1);
+      if (q.onEnd && q.learn && !pass) text('もう一度 読んでから 挑戦しましょう', SW / 2, 280, 19, [210, 225, 205], 1); // 声のない ひとこと(上の行は 声と同じ文)
+      return;
     }
     if (q.phase === 'res') {
       const r = q.res.r, col = r === 'ok' ? [255, 110, 90] : r === 'near' ? [255, 200, 70] : [200, 210, 200];
@@ -2479,11 +2483,11 @@
     for (let y = Math.ceil(y0); y <= Math.floor(y1); y++) { const xs = []; for (let i = 0; i < pts.length; i++) { const A = pts[i], B = pts[(i + 1) % pts.length]; if ((A[1] <= y + 0.5) !== (B[1] <= y + 0.5)) xs.push(A[0] + (y + 0.5 - A[1]) / (B[1] - A[1]) * (B[0] - A[0])); } xs.sort((m, n) => m - n); for (let k = 0; k + 1 < xs.length; k += 2) fill(Math.round(xs[k]), y, Math.max(1, Math.round(xs[k + 1]) - Math.round(xs[k])), 1, c, a); }
   }
   function recordDiscard(g, p, h) { if (g.practice) return; // 実戦の記録: 打った牌が 最善に近いか(牌効率) / ほかの人の当たり牌を 持っていて、切らずに すんだか(洞察力)
-    if (g.fast || p.riichi) return; const A = MJ.AI; let effOk = null;
-    try { const ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 0.4; let an; try { an = A.analyze(g, p, { know: 2 }); } finally { MJ.AI_BUDGET = ob; } if (an.evals.length && !an.opps.length) { const me = an.evals.find((e) => e.t === h.t); if (me) { const mx = Math.max.apply(null, an.evals.filter((e) => e.sh === an.minSh).map((e) => e.ukeire.n)); effOk = me.sh === an.minSh && me.ukeire.n >= mx * 0.8; } } } catch (e) { /* ignore */ }
+    if (g.fast || p.riichi) return; const A = MJ.AI; let effOk = null, oh = null;
+    try { const ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 0.4; let an; try { an = A.analyze(g, p, { know: 2 }); } finally { MJ.AI_BUDGET = ob; } oh = MJ.Stats.ohJudge(g, p, an, h); /* 押し引き: リーチを受けているときの 降りる・押すの判断 */ if (an.evals.length && !an.opps.length) { const me = an.evals.find((e) => e.t === h.t); if (me) { const mx = Math.max.apply(null, an.evals.filter((e) => e.sh === an.minSh).map((e) => e.ukeire.n)); effOk = me.sh === an.minSh && me.ukeire.n >= mx * 0.8; } } } catch (e) { /* ignore */ }
     const safe = [];
     try { const mine = new Set(p.hand.map((x) => x.t)); g.players.forEach((q) => { if (q === p || q.hand.length % 3 !== 1) return; const c = MJ.toCounts(q.hand); if (MJ.shanten(c, q.melds.length) !== 0) return; const ws = MJ.waits(c.slice(), q.melds.length); if (ws.length && ws.some((w) => mine.has(w))) safe.push(!ws.includes(h.t)); }); } catch (e) { /* ignore */ }
-    MJ.Stats.discard(effOk, safe);
+    MJ.Stats.discard(effOk, safe, oh);
   }
   function startDiag() { try { petBump('st'); } catch (e) { /* ignore */ } S.mode = 'diag'; for (let i = 10; i <= 19; i++) S.lay[i] = null; /* 前に開いたときの絵(古い数字)を、使い回さない */ let rk = { hist: [] }, info = null; try { rk = MJ.Rank.get(); info = MJ.Rank.info(); } catch (e) { /* ignore */ } S.diag = { pg: 0, d: MJ.Stats.diag(), sg: MJ.Stats.strength(), dd: MJ.Stats.detailDiag(), dc: 0, rk, info }; dirty(); }
   function diagWarm() { // 入ったあと、「強さ」の各項目を選んだときの画面を、画面に出さずに 先に描いておく
@@ -2494,7 +2498,7 @@
     const D = S.diag;
     if (S.bbf) { if (k === 'down') { S.bbf = false; if (D.pg === 2 && !D.sub) D.fz = 'btn'; } else if (k === 'ok' || k === 'back') { S.bbf = false; S.mode = 'menu'; S.diag = null; } dirty(); return; } // 左上の「もどる」に合わせているとき
     if (D.sub) { // アドバイスの中の「くわしく見る」: ▲▼ で 項目(役と点数・鳴き・振り込み)、戻るで アドバイスへ
-      if (k === 'back' || k === 'ok') D.sub = false; else if (k === 'up' || k === 'down') D.dc = Math.max(0, Math.min(2, (D.dc || 0) + (k === 'up' ? -1 : 1))); dirty(); return; }
+      if (k === 'back' || k === 'ok') D.sub = false; else if (k === 'up' || k === 'down') D.dc = Math.max(0, Math.min(3, (D.dc || 0) + (k === 'up' ? -1 : 1))); dirty(); return; }
     if (k === 'back') { S.mode = 'menu'; S.diag = null; }
     else if (D.pg === 2 && D.fz !== 'btn' && k === 'up') { D.fz = 'btn'; } // アドバイスの下の札から ▲ で、ページの中の ボタン(くわしく見る / 苦手を練習)へ
     else if (D.pg === 2 && D.fz === 'btn') { // ボタンに 合わせているとき: ◀ ▶ で ボタンを切りかえ、決定で 開く、▼ で 札へ、▲ で もどる
@@ -2579,10 +2583,10 @@
       blocks.forEach((b, i) => { const y = 186 + i * 80; text(b[0], 614, y, 15, [200, 220, 205]); text(b[1], 614, y + 20, 30, WHITE); text(b[2], 614, y + 58, 14, [150, 240, 190]); });
       diagTabs(1, '◀ ▶ ページ  戻る: ホーム'); return;
     }
-    if (pg === 2 && D.sub) { // アドバイスの中の「くわしく見る」: 左で 項目(役と点数・鳴き・振り込み)、右に 具体的な指摘
+    if (pg === 2 && D.sub) { // アドバイスの中の「くわしく見る」: 左で 項目(役と点数・鳴き・振り込み・押し引き)、右に 具体的な指摘
       const dd = D.dd, dc = D.dc || 0;
       dd.cats.forEach((c, i) => { const y = 60 + i * 86, sel = dc === i; panel(16, y, 210, 74, 12, sel ? YEL : CREAM, sel ? [160, 110, 0] : GREEN, sel ? 4 : 2, 255); text(c.name, 32, y + 10, 26, INK); text(c.warn ? '気になる ' + c.warn : c.items.length ? '問題なし' : dd.hands >= 10 ? '特になし' : 'まだ記録中', 32, y + 44, 18, c.warn ? [170, 60, 0] : [60, 110, 60]); });
-      text('集めた局: ' + dd.hands + '局', 18, 330, 16, [205, 225, 210]);
+      text('集めた局: ' + dd.hands + '局', 18, 402, 16, [205, 225, 210]);
       panel(240, 56, 576, 362, 12, [6, 44, 26], [140, 190, 130], 3, 240);
       const c = dd.cats[dc];
       if (!c.items.length) { const f = fitRich(dd.hands < 10 ? 'まだ 記録が すくないです。\nあと ' + (10 - dd.hands) + '局ほど 遊ぶと、くわしく お知らせします。' : 'いまのところ、目立つ点は ありません。\nこの調子で 遊んでみましょう。', [22, 20, 18], 520, 300); richDraw(f.lines, 262, 90, f.sz, WHITE, 0); }
@@ -3182,7 +3186,7 @@
       return Promise.resolve();
     },
     gameEnd(g, f) { if (g.practice) { NSND.sfx('end'); return new Promise((done) => { S.end = Object.assign({}, f, { rk: null, done }); }); } // 練習対局: 記録・順位・認定証なし
- try { __slotlist().forEach((q) => __slotdel(q)); } catch (e) { /* ignore */ } try { if (g.length !== 'single' && (g.handCount || 0) >= 4) metMark(g.players.map((p) => p.char && p.char.id)); } catch (e) { /* ignore */ } /* 列伝に出るのは、4局以上 最後まで対局した相手だけ */ try { const mine0 = f.results.find((x) => x.p.isHuman); if (mine0) { const ks = mine0.rank === 1 ? ['v:end_win1', '.', 'v:end_win2'] : g.tenka ? ['v:end_lose1', '.', 'v:end_lose2'] /* 天下分け目で 1位になれなかった: 負けた声 */ : (mine0.rank === 3 && S.prevRank === 4) ? ['v:end_close1', '.', 'v:end_close2'] : mine0.rank === 4 ? ['v:end_lose1', '.', 'v:end_lose2'] : null; if (ks && ks.every((k) => k === '.' || NSND.has(k))) setTimeout(() => { try { NSND.speak(ks); } catch (e) { /* ignore */ } }, 900); } } catch (e) { /* ignore */ } /* 対局終了の声: 1位=勝った!やったね! / 4位から3位に逆転=ふぅ、あぶない / 4位=負けた、ざんねん */ NSND.sfx('end'); try { const mk = f.results.find((x) => x.p.isHuman); const rk0 = mk ? mk.rank : 2; setTimeout(() => { try { NSND.endBgm(g.tenka && rk0 !== 1 ? 4 : rk0); } catch (e) { /* ignore */ } }, 700); } catch (e) { /* ignore */ } /* 順位の画面の曲(最後の局で 曲が切りかわっていなければ ここで切りかえる) */ // 対局が終わったら、自動セーブは消す(終わった対局が「つづきから」に出ないように)
+ try { __slotlist().forEach((q) => __slotdel(q)); } catch (e) { /* ignore */ } try { if (g.length !== 'single' && (g.handCount || 0) >= 4) metMark(g.players.map((p) => p.char && p.char.id)); } catch (e) { /* ignore */ } /* 列伝に出るのは、4局以上 最後まで対局した相手だけ */ try { const mine0 = f.results.find((x) => x.p.isHuman); if (mine0) { const crush = mine0.rank === 1 && f.order && f.order[1] && mine0.p.score - f.order[1].score >= MJ.Rank.CRUSH.gap && NSND.has('v:end_crush'), ks = crush ? ['v:end_crush'] /* 2位と2万点以上の差: 「やったー圧勝!」 */ : mine0.rank === 1 ? ['v:end_win1', '.', 'v:end_win2'] : g.tenka ? ['v:end_lose1', '.', 'v:end_lose2'] /* 天下分け目で 1位になれなかった: 負けた声 */ : (mine0.rank === 3 && S.prevRank === 4) ? ['v:end_close1', '.', 'v:end_close2'] : mine0.rank === 4 ? ['v:end_lose1', '.', 'v:end_lose2'] : null; if (ks && ks.every((k) => k === '.' || NSND.has(k))) setTimeout(() => { try { NSND.speak(ks); } catch (e) { /* ignore */ } }, 900); } } catch (e) { /* ignore */ } /* 対局終了の声: 1位=勝った!やったね! / 4位から3位に逆転=ふぅ、あぶない / 4位=負けた、ざんねん */ NSND.sfx('end'); try { const mk = f.results.find((x) => x.p.isHuman); const rk0 = mk ? mk.rank : 2; setTimeout(() => { try { NSND.endBgm(g.tenka && rk0 !== 1 ? 4 : rk0); } catch (e) { /* ignore */ } }, 700); } catch (e) { /* ignore */ } /* 順位の画面の曲(最後の局で 曲が切りかわっていなければ ここで切りかえる) */ // 対局が終わったら、自動セーブは消す(終わった対局が「つづきから」に出ないように)
  try { const mine = f.results.find((x) => x.p.isHuman); setMood((g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[mine ? mine.rank : 2] || 'normal'); /* 天下分け目は 1位だけが 永世名人: 2位以下は、笑顔にしない */ } catch (e) { /* ignore */ } let rk = null; try { rk = MJ.Rank.record(g, f); } catch (e) { print('rank err ' + e); } return new Promise((done) => { S.end = Object.assign({}, f, { rk, tenka: !!g.tenka, done: () => { const go0 = () => { try { NSND.stopSpeak(true); /* 結果・経験値の画面の しゃべりが 残っていたら、あなたの段位の画面に 変わるときに 止める */ NSND.home(); } catch (e) { /* ignore */ } S.rankScr = { rk, done }; dirty(); }; /* はじめて 対局を 最後まで終えたら(無段のあいだ)、一度だけ、旅のはじまり(熊本の地図)を出す */ const go = (g.length !== 'single' && !introSeen() && (!rk || (rk.from || 0) === 0) && !(rk && rk.promoted && (introMark() || true))) ? () => { introMark(); S.mode = 'menu'; try { startMap({ from: 0, to: 0, intro: true }, go0); } catch (e) { go0(); } } : go0; /* 結果の曲のまま あなたの段位の画面に来ない(ホームの曲に) */ if (rk && rk.promoted) startCert(rk, go); else go(); } }); }); },
   };
 
