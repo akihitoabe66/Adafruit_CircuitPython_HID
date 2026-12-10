@@ -1862,7 +1862,7 @@
   function drawQuizPerfect(q) { // 全問正解の結果: 金の「満点」ハンコが ドンと押され、星が またたく
     const pf = q.pf, now = __now(), t = (now - pf.t0) / 1000, I = qlInfo(qlLoad().c);
     quizFrame(q.title, '', '', '決定ボタンで すすむ');
-    text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 138, 44, WHITE, 1); text('全部正解、完璧なのだ！', SW / 2, 196, 30, [255, 222, 110], 1);
+    text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 138, 44, WHITE, 1); text('全問正解、完璧なのだ！', SW / 2, 196, 30, [255, 222, 110], 1);
     const cx = 112, cy = 142, B = 150; let z, al; // ハンコ: 大きく うすい状態から ぐっと下りて ドン(つぶれて はずむ)
     if (t < 0.28) { const u = t / 0.28; z = B * (2.6 - 1.6 * u * u); al = Math.round(70 + 185 * u); } else { const u = t - 0.28; z = B * (1 - 0.14 * Math.exp(-7 * u) * Math.cos(u * 26)); al = 255; if (!pf.hit) { pf.hit = true; try { NSND.sfx('slam'); } catch (e) { /* ignore */ } } }
     z = Math.round(z); gfx.image('img/perfect_stamp.webp', cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, al);
