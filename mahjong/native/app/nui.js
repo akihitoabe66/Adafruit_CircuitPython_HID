@@ -1653,9 +1653,10 @@
   }
   function drawDialog(title, items, idx, note) {
     overlay(190); const h = 70 + items.length * 50; const y0 = Math.round((H - h) / 2);
-    panel(150, y0, 420, h, 16, [20, 60, 42], [240, 210, 120], 3);
+    let bw = 340; items.forEach((l) => { bw = Math.max(bw, Math.ceil(gfx.measure(l, 18)) + 36); }); const pw = bw + 80, px0 = 360 - Math.round(pw / 2); // 長い文でも 札の中に収める(窓を 横に ひろげる)
+    panel(px0, y0, pw, h, 16, [20, 60, 42], [240, 210, 120], 3);
     text(title, 360, y0 + 12 + Math.round((22 - fitSz(title, 22, 396, 15)) / 2), fitSz(title, 22, 396, 15), YEL, 1);
-    items.forEach((l, i) => button(190, y0 + 48 + i * 50, 340, 40, l, idx === i));
+    items.forEach((l, i) => button(px0 + 40, y0 + 48 + i * 50, bw, 40, l, idx === i));
     if (note) text(note, 360, y0 + h + 6, 19, WHITE, 1);
   }
 
@@ -3293,7 +3294,8 @@
     if (S.menuP) drawDialog('メニュー', menuItems(), S.menuP.idx, '');
     if (S.soundP) drawSound();
     if (S.teachQ) drawTeachQ();
-    if (S.playQ) drawDialog('麻雀をはじめます', ['つづきから(' + kyokuText(S.playQ.snap) + ')', 'はじめから'], S.playQ.idx, '');
+    if (S.playQ) { const q = S.playQ; let tn = ''; try { const d0 = q.snap.town != null ? q.snap.town : (MJ.Rank.get().dan || 0); tn = townName(d0) + '・'; } catch (e) { tn = ''; } // つづきの対局が どの街か(地図で ちがう街を えらんだときに まぎらわしいので)
+      drawDialog('麻雀をはじめます', ['つづきから(' + tn + kyokuText(q.snap) + ')', q.town != null ? 'はじめから(' + townName(q.town) + 'で)' : 'はじめから'], q.idx, 'はじめからを えらぶと、つづきは きえます'); }
     if (S.confirmQ) drawDialog('このまま ゲームが 終了しますが よろしいですか?', ['終了', 'もどる'], S.confirmQ.idx, '');
     if (S.resetQ) drawDialog('ゲームを はじめから にしますか?', ['リセットする', 'やめる'], S.resetQ.idx, '成績・段位・雀士・ビデオ・勉強の進みが 消えます');
     gfx.view(0, 0);
