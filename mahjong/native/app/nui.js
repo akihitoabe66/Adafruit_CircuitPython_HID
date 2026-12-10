@@ -1721,6 +1721,20 @@
     return { k, sh, stars, name: sh ? '師範' : k === 0 ? 'はじめ' : (11 - k) + '級', left: next - c, prog: Math.max(0, Math.min(1, (c - prev) / (next - prev))), nextName: sh ? '星' + (stars + 1) + '個' : k < 10 ? (10 - k) + '級' : '師範' };
   }
   const qcStars = (n) => { let st = 0; QCS.forEach((t) => { if (n >= t) st++; }); const gold = n >= 150 ? Math.min(5, Math.floor((n - 150) / 100)) : 0; return { st, gold, tot: st + gold }; };
+  /* 全問正解(5問ぜんぶ せいかい): 回数の記録・称号・経験値のボーナス */
+  const PF_T = [[3, '満点の人'], [10, '満点名人'], [30, '満点の達人'], [100, '満点の神様']], PF_XP = 3, PF_DAY = 3; // 称号(全問正解の回数) / 1回の経験値 / 1日に もらえる回数
+  const pfInfo = (n) => { let name = '', next = null; PF_T.forEach((t) => { if (n >= t[0]) name = t[1]; else if (!next) next = t; }); return { name, next: next ? next[1] : '', left: next ? next[0] - n : 0 }; };
+  function qlPerfect(q) { // クイズが終わったとき、全問正解なら 記録して、経験値(1日3回まで +3点)と 称号を渡す
+    if (!q || !q.rank || !q.total || q.ok !== q.total || q.pf) return;
+    const D = qlLoad(), n0 = D.pf || 0, n1 = n0 + 1, dd = new Date(), day = dd.getFullYear() + '-' + (dd.getMonth() + 1) + '-' + dd.getDate();
+    if (D.pd !== day) { D.pd = day; D.pn = 0; }
+    const capped = (D.pn || 0) >= PF_DAY; let want = 0; if (!capped) { D.pn = (D.pn || 0) + 1; want += PF_XP; }
+    const t0 = pfInfo(n0), t1 = pfInfo(n1), nt = t1.name !== t0.name ? t1.name : ''; if (nt) want += 3;
+    D.pf = n1; qlSave(); let given = 0; if (want) { try { given = MJ.Rank.addXp(want); } catch (e) { given = 0; } }
+    const bonus = capped ? 0 : Math.min(given, PF_XP);
+    q.pf = { n: n1, name: t1.name, next: t1.next, left: t1.left, newTitle: nt, bonus, titleXp: given - bonus, capped, full: !capped && bonus === 0, t0: __now(), hit: false };
+    try { NSND.result('win'); } catch (e) { /* ignore */ } // おめでたい曲(終わるとき ホームの曲にもどす)
+  }
   function qlAnswer(q, p, ok) { // 麻雀クイズ(級のあるもの)で 1問答えたとき
     const D = qlLoad(); q.ev = q.ev || []; q.lvq = q.lvq || []; q.evNow = '';
     if (!ok) { q.run = 0; return; }
@@ -1745,7 +1759,7 @@
   function startQuiz(opts) { // opts: { title, gens, n, onEnd(ok, n) }
     S.mode = 'quiz'; S.quiz = Object.assign({ n: 0, ok: 0, phase: 'gen', p: null, idx: 0, res: null, scroll: 0 }, { title: opts.title, gens: opts.gens, total: opts.n, onEnd: opts.onEnd, rank: !!opts.rank }); if (opts.rank && !opts.direct) { S.quiz.phase = 'intro'; try { if (NSND.has('v:q_title')) NSND.speak(['v:q_title']); } catch (e) { /* ignore */ } dirty(); return; } /* 「麻雀クイズ」のページ(級と分野の星の画面)に入ったとき、「麻雀クイズ」の声 */ quizNext(); dirty();
   }
-  const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { if (NSND.has('v:qe_hongaku')) keys.push(null, 'v:qe_hongaku'); /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
+  const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { const pk = q.pf && NSND.has('v:qe_perfect') ? 'v:qe_perfect' : 'v:qe_hongaku'; if (NSND.has(pk)) keys.push(null, pk); /* 全問正解は 専用の声があれば それ(なければ「本格派」) */ /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
   const byeQuit = () => { S.bye = { t0: __now() }; dirty(); /* 画面に「ゲーム終了中」の帯を出す(終わるまで、そのまま画面に のこる) */ try { if (NSND.has('v:shutdown')) { NSND.speak(['v:shutdown']); S.locked = true; setTimeout(() => __quit(), 2300); return; } } catch (e) { /* ignore */ } __quit(); }; // 終了を選んだら「ゲームを終了します」と言ってから終わる
   const qVoiceKey = (p) => { // 問題 → 出題の声の名前(audio/yk/q_*.mp3 の v:q_*)。 声がない種類は、鳴らさない
     const T = String(p.title || '');
@@ -1765,7 +1779,7 @@
   };
   function quizNext() {
     const q = S.quiz; if (!q) return;
-    if (q.n >= q.total) { if (q.rank && q.lvq && q.lvq.length) { q.phase = 'lvup'; q.lvi = 0; NSND.sfx('slam'); } else { q.phase = 'end'; qEndVoice(); } dirty(); return; }
+    if (q.n >= q.total) { if (q.rank && q.lvq && q.lvq.length) { q.phase = 'lvup'; q.lvi = 0; NSND.sfx('slam'); } else { q.phase = 'end'; qlPerfect(q); qEndVoice(); } dirty(); return; }
     q.phase = 'gen'; q.p = null; q.res = null; q.scroll = 0; q.idx = 0; dirty();
     setTimeout(() => {
       if (S.mode !== 'quiz' || S.quiz !== q) return;
@@ -1812,7 +1826,7 @@
       if (!f) f = fitRich('', [20], 730, 236); q.rsz = f.sz; q.rlines = f.lines; q.rh = f.h;
     } dirty();
   }
-  function quizClose() { const q = S.quiz; S.quiz = null; if (q && q.onEnd) q.onEnd(q.ok, q.total, true); else { S.mode = 'menu'; } dirty(); }
+  function quizClose() { const q = S.quiz; S.quiz = null; if (q && q.pf) { try { NSND.home(); } catch (e) { /* ignore */ } } if (q && q.onEnd) q.onEnd(q.ok, q.total, true); else { S.mode = 'menu'; } dirty(); }
   function quizKey(k) {
     const q = S.quiz; if (!q) { S.mode = 'menu'; return; }
     if (q.confirm) { // 「ホームにもどりますか?」(つづける / ホームにもどる)
@@ -1824,7 +1838,7 @@
     if (k === 'back') { if (q.phase === 'end' || q.phase === 'intro') { quizClose(); return; } q.confirm = { idx: 0 }; dirty(); return; }
     if (q.phase === 'gen') return;
     if (q.phase === 'intro') { if (k === 'ok') quizNext(); else if (k === 'back') quizClose(); dirty(); return; }
-    if (q.phase === 'lvup') { if (k === 'ok') { q.lvi++; if (q.lvi >= q.lvq.length) { q.phase = 'end'; qEndVoice(); } else NSND.sfx('slam'); } dirty(); return; }
+    if (q.phase === 'lvup') { if (k === 'ok') { q.lvi++; if (q.lvi >= q.lvq.length) { q.phase = 'end'; qlPerfect(q); qEndVoice(); } else NSND.sfx('slam'); } dirty(); return; }
     if (q.phase === 'fail') { if (k === 'ok') quizNext(); return; }
     if (q.phase === 'end') { if (k === 'ok') quizClose(); return; }
     if (q.phase === 'ask') {
@@ -1844,6 +1858,27 @@
     if (left) text(left, 24, 8, 28, WHITE); if (title) { const sz = gfx.measure(title, 28) > 440 ? 22 : 28; text(title, SW / 2, sz === 28 ? 8 : 12, sz, YEL, 1); } if (right) text(right, SW - 24, 14, 18, YEL, 2);
     if (hint) { let hs = 20; while (hs > 15 && gfx.measure(hint, hs) > SW - 40) hs--; text(hint, SW / 2, SH - 29, hs, [210, 225, 205], 1); }
   }
+  const PF_SPK = [[40, 76], [196, 62], [26, 196], [150, 226], [88, 56], [22, 140], [118, 40], [172, 100], [700, 70], [790, 120], [740, 196], [684, 236], [800, 210], [232, 52]]; // 星(金色)の位置
+  function drawQuizPerfect(q) { // 全問正解の結果: 金の「満点」ハンコが ドンと押され、星が またたく
+    const pf = q.pf, now = __now(), t = (now - pf.t0) / 1000, I = qlInfo(qlLoad().c);
+    quizFrame(q.title, '', '', '決定ボタンで すすむ');
+    text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 138, 44, WHITE, 1); text('全部正解、完璧なのだ！', SW / 2, 196, 30, [255, 222, 110], 1);
+    const cx = 112, cy = 142, B = 150; let z, al; // ハンコ: 大きく うすい状態から ぐっと下りて ドン(つぶれて はずむ)
+    if (t < 0.28) { const u = t / 0.28; z = B * (2.6 - 1.6 * u * u); al = Math.round(70 + 185 * u); } else { const u = t - 0.28; z = B * (1 - 0.14 * Math.exp(-7 * u) * Math.cos(u * 26)); al = 255; if (!pf.hit) { pf.hit = true; try { NSND.sfx('slam'); } catch (e) { /* ignore */ } } }
+    z = Math.round(z); gfx.image('img/perfect_stamp.webp', cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, al);
+    PF_SPK.forEach((c, i) => { const w = t >= 6 ? 0.2 : Math.sin(t * 5 + i * 1.7), sz = w > 0.5 ? 30 : w > -0.2 ? 24 : w > -0.7 ? 18 : 0; if (sz && t > 0.28) text('★', c[0], c[1], sz, [255, 214, 90], 1); }); // 星: 大きさは 3通りだけ(文字の絵を 作りなおさない)
+    let y = 246; const L = (str, col, sz) => { text(str, 60, y, sz || 21, col || WHITE); y += 27; }, GR = [190, 215, 195];
+    L('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''));
+    L(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', [210, 225, 205]);
+    if ((q.ev || []).length) L((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', YEL);
+    if (pf.capped) L('今日の満点ボーナスは おしまいです(1日 ' + PF_DAY + '回まで)', GR, 19); else if (pf.full) L('(いまの段位では 経験値は これ以上 ふえません)', GR, 19); else L('満点ボーナス  経験値 +' + pf.bonus + ' 点', YEL, 22);
+    if (pf.titleXp) L('称号ボーナス  経験値 +' + pf.titleXp + ' 点', YEL, 22); if (q.xp) L('ほかに 経験値 +' + q.xp + ' 点', [255, 190, 150]);
+    L('全問正解  ' + pf.n + '回目' + (pf.name ? '    称号: ' + pf.name : ''));
+    if (pf.newTitle) L('「' + pf.newTitle + '」に なったのだ！', YEL, 22); else if (pf.next) L('次の称号「' + pf.next + '」まで あと ' + pf.left + '回', GR, 19);
+    tFace('ok', 'qe' + q.total + q.ok, SW - 250, 238, 180);
+    if (t >= 0.28 && t < 0.58) fill(0, 0, SW, SH, [255, 255, 255], Math.round(120 * (1 - (t - 0.28) / 0.3))); // ドンの瞬間の 白いひかり
+    if (t < 6) dirty(); // 星の またたきと ハンコのあいだだけ 描きなおす
+  }
   let QSEQ = 0;
   function drawQuiz() {
     const q = S.quiz; const p = q.p;
@@ -1857,7 +1892,9 @@
       RCATS.forEach((t, i) => { const x = 60 + (i % 4) * ((SW - 120 + 12) / 4), y = 172 + Math.floor(i / 4) * 100, w = (SW - 120 + 12) / 4 - 12, cs = qcStars(D.t[t] || 0);
         panel(x, y, w, 88, 12, [6, 36, 24], [150, 190, 140], 2, 235); text(QCAT_N[t], x + w / 2, y + 6, 24, WHITE, 1);
         let line = ''; for (let j = 0; j < 5; j++) line += j < cs.st ? '★' : '☆'; text(line, x + w / 2, y + 40, 24, cs.st ? YEL : [110, 150, 130], 1); if (cs.gold) text('金の星 ' + cs.gold, x + w / 2, y + 64, 16, [255, 190, 60], 1); });
-      text('分野ごとの星は、その分野の正解が ふえると ふえます', SW / 2, 384, 18, [190, 215, 195], 1); return;
+      text('分野ごとの星は、その分野の正解が ふえると ふえます', SW / 2, 384, 18, [190, 215, 195], 1);
+      { const pn = D.pf || 0, pi = pfInfo(pn); text(pn > 0 ? '全問正解 ' + pn + '回' + (pi.name ? '   称号: ' + pi.name : '') + (pi.next ? '   次の「' + pi.next + '」まで あと ' + pi.left + '回' : '') : '5問ぜんぶ 正解すると「満点」の ごほうびが あります', SW / 2, 408, 19, [255, 214, 120], 1); }
+      return;
     }
     if (q.phase === 'lvup') { // 級・師範の認定
       const e = q.lvq[q.lvi] || {}; quizFrame('級の認定', '', '', '決定ボタンで すすむ'); panel(150, 80, SW - 300, 270, 16, [10, 50, 36], [255, 220, 40], 5, 245);
@@ -1867,8 +1904,9 @@
     }
     if (q.phase === 'fail') { quizFrame(q.title, '', '', ''); text('問題を作れませんでした', SW / 2, 180, 26, WHITE, 1); text('決定ボタンで もう一度', SW / 2, 230, 20, GREY, 1); return; }
     if (q.phase === 'end') {
+      if (q.pf) { drawQuizPerfect(q); return; }
       const pass = q.ok >= Math.ceil(q.total * 0.8);
-      quizFrame(q.title, '', '', '決定ボタンで すすむ'); text('おつかれさまでした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  せいかい', SW / 2, 150, 44, WHITE, 1);
+      quizFrame(q.title, '', '', '決定ボタンで すすむ'); text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 150, 44, WHITE, 1);
       tFace(pass ? 'ok' : 'cheer', 'qe' + q.total + q.ok, SW - 240, 250, 170);
       if (q.rank) { const I = qlInfo(qlLoad().c), ns = (q.ev || []).length; text('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''), 60, 296, 22, WHITE); text(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', 60, 332, 22, [210, 225, 205]);
         if (ns) text((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', 60, 368, 22, YEL); if (q.xp) text('経験値 +' + q.xp + ' 点', 60, 400, 22, [255, 190, 150]); }
@@ -2175,7 +2213,7 @@
   window.__uraDemoStart = (n) => { if (S.game) return window.__uraDemo(n); startGame(null, {}); const iv = setInterval(() => { const g = S.game; if (g && g.doraInd && g.players && g.players[0].hand && g.live && g.live.length < 70 && !S.deal && S.mode === 'game' && !S.ura && !S.result) { clearInterval(iv); setTimeout(() => window.__uraDemo(n), 800); } }, 500); return true; }; // シミュレーターのボタン: 対局を始めて、配牌がおわったら、裏ドラの確認アニメを見せる
   window.__openSettings = () => { if (S.game) return false; S.mode = 'settings'; S.setIdx = 0; S.rankScr = null; dirty(); return true; }; // 試験用
   window.__openPromo = () => { if (S.game) return false; S.promo = S.promo || { from: 0, to: 1, row: 0 }; S.mode = 'promo'; S.rankScr = null; dirty(); return true; }; // シミュレーターのボタンから、昇段の演出テストを開く
-  window.__dictOpen = (n) => { startDict(); const L = D_().list; const i = L.findIndex((e) => e.n === n); S.dict.ids = L.map((e, k) => k); S.dict.id = i < 0 ? 0 : i; S.dict.view = 'detail'; dirty(); return i; }; // 試験用
+  window.__perfect = (q) => qlPerfect(q); window.__dictOpen = (n) => { startDict(); const L = D_().list; const i = L.findIndex((e) => e.n === n); S.dict.ids = L.map((e, k) => k); S.dict.id = i < 0 ? 0 : i; S.dict.view = 'detail'; dirty(); return i; }; // 試験用
   window.__startDiag = () => startDiag(); // 試験用
   window.__mapView = (d) => startMapView(d); // 試験用
   window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; window.__padMini = (on) => { S.padMini = on !== false; S.padMiniT = __now(); dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
