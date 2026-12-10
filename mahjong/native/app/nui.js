@@ -1760,10 +1760,10 @@
     S.mode = 'quiz'; S.quiz = Object.assign({ n: 0, ok: 0, phase: 'gen', p: null, idx: 0, res: null, scroll: 0 }, { title: opts.title, gens: opts.gens, total: opts.n, onEnd: opts.onEnd, rank: !!opts.rank }); if (opts.rank && !opts.direct) { S.quiz.phase = 'intro'; try { if (NSND.has('v:q_title')) NSND.speakSoft(['v:q_title']); } catch (e) { /* ignore */ } dirty(); return; } /* 「麻雀クイズ」のページ(級と分野の星の画面)に入ったとき、「麻雀クイズ」の声 */ quizNext(); dirty();
   }
   const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { const pk = q.pf && NSND.has('v:qe_perfect') ? 'v:qe_perfect' : 'v:qe_hongaku'; if (NSND.has(pk)) keys.push(null, pk); /* 全問正解は 専用の声があれば それ(なければ「本格派」) */ /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
-  const qLvVoice = (q) => { // 級の認定: 「(数字) 級になりました」。 数字の声(n:1〜10)に 後ろ半分(lv_kyu)をつなげる。 「いっ・ろっ・はっ・じゅっ」になる 1・6・8・10級は 全文の声(lv_1 / lv_6 / lv_8 / lv_10)があるときだけ
+  const qLvVoice = (q) => { // 級の認定: 「(数字) 級になりました」。 数字の声(n:1〜10)に 後ろ半分(lv_kyu)をつなげる。 1・6・8・10級は つなぐと「いち・ろく・はち・じゅう」で不自然なので、録音した「いっ・ろっ・はっ・じゅっ」入りの全文の声(lv_1 / lv_6 / lv_8 / lv_10)を優先する
     try {
       const e = q && q.lvq && q.lvq[q.lvi]; if (!e || e.t !== 'lv') return; const n = parseInt(e.name, 10); let keys = null;
-      if (NSND.has('v:lv_' + n)) keys = ['v:lv_' + n]; else if ([2, 3, 4, 5, 7, 9].indexOf(n) >= 0 && NSND.has('v:lv_kyu') && NSND.has('n:' + n)) keys = ['n:' + n, '+', 'v:lv_kyu'];
+      if (NSND.has('v:lv_' + n)) keys = ['v:lv_' + n]; else if (n >= 1 && n <= 10 && NSND.has('v:lv_kyu') && NSND.has('n:' + n)) keys = ['n:' + n, '+', 'v:lv_kyu'];
       if (keys) setTimeout(() => { if (S.quiz === q && q.phase === 'lvup' && q.lvq[q.lvi] === e) NSND.speakSoft(keys); }, 450); // 「ドン」(slam)のあと
     } catch (x) { /* ignore */ }
   };
@@ -1873,7 +1873,7 @@
     const cx = 112, cy = 142, B = 150; let z, al; // ハンコ: 大きく うすい状態から ぐっと下りて ドン(つぶれて はずむ)
     if (t < 0.28) { const u = t / 0.28; z = B * (2.6 - 1.6 * u * u); al = Math.round(70 + 185 * u); } else { const u = t - 0.28; z = B * (1 - 0.14 * Math.exp(-7 * u) * Math.cos(u * 26)); al = 255; if (!pf.hit) { pf.hit = true; try { NSND.sfx('slam'); } catch (e) { /* ignore */ } } }
     z = Math.round(z); gfx.image('img/perfect_stamp.webp', cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, al);
-    PF_SPK.forEach((c, i) => { const w = t >= 6 ? 0.2 : Math.sin(t * 5 + i * 1.7), sz = w > 0.5 ? 30 : w > -0.2 ? 24 : w > -0.7 ? 18 : 0; if (sz && t > 0.28) text('★', c[0], c[1], sz, [255, 214, 90], 1); }); // 星: 大きさは 3通りだけ(文字の絵を 作りなおさない)
+    PF_SPK.forEach((c, i) => { const w = Math.sin(t * 5 + i * 1.7), sz = w > 0.5 ? 30 : w > -0.2 ? 24 : w > -0.7 ? 18 : 0; if (sz && t > 0.28) text('★', c[0], c[1], sz, [255, 214, 90], 1); }); // 星: 大きさは 3通りだけ(文字の絵を 作りなおさない)
     let y = 246; const L = (str, col, sz) => { text(str, 60, y, sz || 21, col || WHITE); y += 27; }, GR = [190, 215, 195];
     L('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''));
     L(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', [210, 225, 205]);
@@ -1884,7 +1884,7 @@
     if (pf.newTitle) L('「' + pf.newTitle + '」に なったのだ！', YEL, 22); else if (pf.next) L('次の称号「' + pf.next + '」まで あと ' + pf.left + '回', GR, 19);
     tFace('ok', 'qe' + q.total + q.ok, SW - 250, 238, 180);
     if (t >= 0.28 && t < 0.58) fill(0, 0, SW, SH, [255, 255, 255], Math.round(120 * (1 - (t - 0.28) / 0.3))); // ドンの瞬間の 白いひかり
-    if (t < 6) dirty(); // 星の またたきと ハンコのあいだだけ 描きなおす
+    dirty(); // 星は この画面を出ているあいだ ずっと またたく(大きさは 3通りだけなので、文字の絵は 作りなおさない)
   }
   let QSEQ = 0;
   function drawQuiz() {
