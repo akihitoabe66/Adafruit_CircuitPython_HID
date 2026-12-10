@@ -1757,7 +1757,7 @@
     startQuiz({ title: weak.length ? '苦手をねらい撃ち' : '麻雀クイズ', gens: () => qlGens(tags, weak), n: 5, rank: true, direct: true });
   }
   function startQuiz(opts) { // opts: { title, gens, n, onEnd(ok, n) }
-    S.mode = 'quiz'; S.quiz = Object.assign({ n: 0, ok: 0, phase: 'gen', p: null, idx: 0, res: null, scroll: 0 }, { title: opts.title, gens: opts.gens, total: opts.n, onEnd: opts.onEnd, rank: !!opts.rank }); if (opts.rank && !opts.direct) { S.quiz.phase = 'intro'; try { if (NSND.has('v:q_title')) NSND.speak(['v:q_title']); } catch (e) { /* ignore */ } dirty(); return; } /* 「麻雀クイズ」のページ(級と分野の星の画面)に入ったとき、「麻雀クイズ」の声 */ quizNext(); dirty();
+    S.mode = 'quiz'; S.quiz = Object.assign({ n: 0, ok: 0, phase: 'gen', p: null, idx: 0, res: null, scroll: 0 }, { title: opts.title, gens: opts.gens, total: opts.n, onEnd: opts.onEnd, rank: !!opts.rank }); if (opts.rank && !opts.direct) { S.quiz.phase = 'intro'; try { if (NSND.has('v:q_title')) NSND.speakEntrance(['v:q_title']); } catch (e) { /* ignore */ } dirty(); return; } /* 「麻雀クイズ」のページ(級と分野の星の画面)に入ったとき、「麻雀クイズ」の声 */ quizNext(); dirty();
   }
   const qEndVoice = () => { try { if (NSND.has('v:otsukare')) { const q = S.quiz, keys = ['v:otsukare']; if (q && !(q.onEnd && q.learn) && q.total) { if (q.ok >= q.total * 0.8) { const pk = q.pf && NSND.has('v:qe_perfect') ? 'v:qe_perfect' : 'v:qe_hongaku'; if (NSND.has(pk)) keys.push(null, pk); /* 全問正解は 専用の声があれば それ(なければ「本格派」) */ /* 8割以上: 画面の「すばらしい! 本格派ですね」の声 */ } else if (q.ok >= q.total * 0.5) { if (NSND.has('v:qe_yoku')) keys.push(null, 'v:qe_yoku'); /* 5割以上: 「よくできました」 */ } else if (NSND.has('v:qe_again')) keys.push(null, 'v:qe_again'); /* 5割未満: 「また、チャレンジしましょう」 */ } NSND.speak(keys); } } catch (e) { /* ignore */ } }; // クイズが終わって「おつかれさまでした」の画面になるとき、その声
   const byeQuit = () => { S.bye = { t0: __now() }; dirty(); /* 画面に「ゲーム終了中」の帯を出す(終わるまで、そのまま画面に のこる) */ try { if (NSND.has('v:shutdown')) { NSND.speak(['v:shutdown']); S.locked = true; setTimeout(() => __quit(), 2300); return; } } catch (e) { /* ignore */ } __quit(); }; // 終了を選んだら「ゲームを終了します」と言ってから終わる
@@ -2911,7 +2911,7 @@
         else if (k === 'down') { if (bi < 2) S.homeBotIdx = 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } } // 下: 診断へ。いちばん下から下: 「麻雀をはじめる」へ
         else if (k === 'up') { if (bi === 2) S.homeBotIdx = 0; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } }
         else if (k === 'back') { /* ホームでBボタンは、何もしない(まちがって 終了しないように) */ }
-        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speak(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.mode = 'stats'; S.statsPg = 0; } else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speak(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
+        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakEntrance(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.mode = 'stats'; S.statsPg = 0; } else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakEntrance(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
         return;
       }
       if (k === 'up') { const j = firstOn(items, S.menuIdx - 1, -1); S.menuIdx = j < S.menuIdx ? j : firstOn(items, items.length - 1, -1); } // いちばん上から上: いちばん下(設定)へ
@@ -2923,7 +2923,7 @@
         if (it.act === 'play') { try { if (NSND.has('v:hajimeru')) S.hjU = __now() + (NSND.speak(['v:hajimeru']) || 0) * 1000; } catch (e) { /* ignore */ } } // 「麻雀をはじめる」を押したとき、「この麻雀をはじめるのだ」の声
         if (it.act === 'play') later(() => { tl('play-pressed'); const l = slotRead(); tl('slots-read'); if (l.length) S.playQ = { idx: 0, snap: l[0].v.snap }; else askTeach(null); });
         else if (it.act === 'quiz') later(() => startQuiz({ title: '麻雀クイズ', gens: () => qlGens(RCATS), n: 5, rank: true }));
-        else if (it.act === 'study') later(() => { startStudy(); try { if (NSND.has('v:q_study')) NSND.speak(['v:q_study']); } catch (e) { /* ignore */ } }); /* ホームから「麻雀の勉強」に入ったとき、「麻雀の勉強」の声(中のページから もどったときは 鳴らさない) */
+        else if (it.act === 'study') later(() => { startStudy(); try { if (NSND.has('v:q_study')) NSND.speakEntrance(['v:q_study']); } catch (e) { /* ignore */ } }); /* ホームから「麻雀の勉強」に入ったとき、「麻雀の勉強」の声(中のページから もどったときは 鳴らさない) */
         else if (it.act === 'settings') later(() => { S.mode = 'settings'; S.setIdx = 0; });
       }
       return;

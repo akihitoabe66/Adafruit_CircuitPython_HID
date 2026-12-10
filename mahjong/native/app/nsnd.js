@@ -62,10 +62,14 @@
     /* 「なのだ」は3種類: firm=少し暗い・言い切る(x:なのだ) / bright=明るい(x:なのだ2) / flat=フラット(x:なのだ3)。場面に合うものを選ぶ */
     nd(mood) { const M = { firm: 'x:なのだ', bright: 'x:なのだ2', flat: 'x:なのだ3' }; if (!yk) return null; if (M[mood] && yk[M[mood]]) return M[mood]; const ks = Object.keys(M).map((m) => M[m]).filter((k) => yk[k]); return ks.length ? ks[Math.floor(Math.random() * ks.length)] : null; },
     nanoda(keys, p, mood) { const k = Math.random() < (p == null ? 0.3 : p) ? A.nd(mood) : null; return k ? keys.concat('+', k) : keys; },
-    stopSpeak(now) { token++; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
+    stopSpeak(now) { token++; A._entEnd = 0; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
     klen(k) { return yk && yk[k] ? snd.len('audio/yk/' + yk[k]) || 0 : 0; }, // 録音(キー)の長さ(秒)
     /* 'y:ツモ' などの並び(null は短い間)を、録音をつなげて鳴らす。 BGMは読み上げの間だけ小さくする */
+    speakEntrance(keys, cb) { // コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
+      A._entEnd = 0; const d = A.speak(keys, cb); A._entEnd = __now() + (d || 0) * 1000; return d;
+    },
     speak(keys, cb, lead) {
+      if (A._entEnd) { const live = __now() < A._entEnd; A._entEnd = 0; if (live && typeof snd.stopAll === 'function') snd.stopAll(); } // 入口の声が まだ鳴っているなら 止める
       const id = ++token, lead0 = lead == null ? 0.05 : lead, known = keys.filter((k) => !k || k === '+' || k === '.' || yk[k]);
       const segs = []; let extra = 0, plus = false;
       known.forEach((k) => {
