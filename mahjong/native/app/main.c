@@ -186,6 +186,7 @@ static JSValue j_ls(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* �
   static char *lst[400]; int m = listdir(d, e ? e : ".webp", lst, 400, 0); for (int i = 0; i < m; i++) { JS_SetPropertyUint32(c, arr, i, JS_NewString(c, lst[i])); free(lst[i]); }
   JS_FreeCString(c, d); if (e) JS_FreeCString(c, e); return arr; }
 static JSValue j_warm(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* ファイルを 前もって 読んでおく(SDカードの読みを 起動のうちに 済ませる。 絵や曲としては 開かない = メモリを使わない)。 第2引数: 読む最大バイト数(0=ぜんぶ) */
+  static int nowarm = -1; if (nowarm < 0) { char nf[1500]; snprintf(nf, sizeof nf, "%s/nowarm", datadir); nowarm = access(nf, F_OK) == 0; } if (nowarm) return JS_NewInt32(c, 0); /* mjdata/nowarm があるときは 先読みをしない(前に 先読みで止まったとき、自動で作る。 消すと また先読みする) */
   const char *p = n > 0 ? JS_ToCString(c, a[0]) : NULL; if (!p) return JS_NewInt32(c, 0); long lim = n > 1 ? (long)ai(c, a[1]) : 0; char full[1400]; snprintf(full, sizeof full, "%s/%s", root, p); JS_FreeCString(c, p);
   int fd = open(full, O_RDONLY); if (fd < 0) return JS_NewInt32(c, 0); static char buf[65536]; long tot = 0; for (;;) { long want = sizeof buf; if (lim > 0 && lim - tot < want) want = lim - tot; if (want <= 0) break; ssize_t r = read(fd, buf, (size_t)want); if (r <= 0) break; tot += r; } close(fd); return JS_NewInt32(c, (int)(tot / 1024)); }
 static JSValue j_layer(JSContext *c, JSValueConst t, int n, JSValueConst *a){ int i = ai(c,a[0]); if (i < 0 || i >= 32 || !lay[i]) return JS_UNDEFINED; SDL_Rect d = { 0, 0, W, H }; SDL_RenderCopy(ren, lay[i], NULL, &d); return JS_UNDEFINED; } /* 描く原点を動かす(画面の外側は切れる) */
@@ -388,6 +389,7 @@ static volatile int g_pre_on = 0; static volatile double g_pre_t = 0; static cha
 static int pre_watch_thread(void *u){ (void)u; while (g_pre_on) { SDL_Delay(1000); if (g_pre_on && nowms() - g_pre_t > 20000) {
     char p[1500]; snprintf(p, sizeof p, "%s/crash.log", crash_dir ? crash_dir : "/tmp"); int fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) { char m[400]; int n = snprintf(m, sizeof m, "boot-stuck 20s+ at: %s\n", g_pre_cur); (void)!write(fd, m, n); fsync(fd); close(fd); }
+    if (!strncmp(g_pre_cur, "warm", 4)) { char nf[1500]; snprintf(nf, sizeof nf, "%s/nowarm", crash_dir ? crash_dir : "/tmp"); int nfd = open(nf, O_WRONLY | O_CREAT, 0644); if (nfd >= 0) close(nfd); } /* 先読みで止まったときは、次の起動から 先読みをしない(止まりつづけて 起動できなくなるのを防ぐ) */
     abort(); } } return 0; }
 static void preload(void){
   static char *list[1200]; int n = 0;
@@ -421,6 +423,12 @@ static void preload(void){
   loading_screen(n, n); printf("preload: %d files, %.0fms\n", n, nowms() - t0); fflush(stdout);
   for (int i = 0; i < n; i++) free(list[i]);
 }
+static JSValue j_bootwatch(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* gfx.bootWatch(名前): JS側の起動の準備が 20秒以上 止まったら、名前を crash.log に書いて 自分で落ちる(自動で やりなおす)。 名前が空なら 見はりを終える */
+  const char *s = n > 0 ? JS_ToCString(c, a[0]) : NULL; if (!s || !*s) { g_pre_on = 0; if (s) JS_FreeCString(c, s); return JS_UNDEFINED; }
+  snprintf(g_pre_cur, sizeof g_pre_cur, "%s", s); g_pre_t = nowms(); JS_FreeCString(c, s);
+  if (!g_pre_on) { g_pre_on = 1; SDL_Thread *wt = SDL_CreateThread(pre_watch_thread, "prewatch", NULL); if (wt) SDL_DetachThread(wt); }
+  return JS_UNDEFINED; }
+
 
 
 static char *readfile(const char *p, size_t *n){ FILE *f = fopen(p, "rb"); if (!f) return NULL; fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(L + 1); fread(b, 1, L, f); b[L] = 0; fclose(f); *n = L; return b; }
@@ -563,7 +571,7 @@ int main(int argc, char **argv){
   ctx = JS_NewContext(rt); JSValue g = JS_GetGlobalObject(ctx);
   JSValue gfx = JS_NewObject(ctx);
   reg(gfx, "dry", j_dry, 1); reg(gfx, "rrect", j_rrect, 9); reg(gfx, "fill", j_fill, 8); reg(gfx, "frame", j_frame, 8); reg(gfx, "image", j_image, 6); reg(gfx, "imageTop", j_imagetop, 5); reg(gfx, "fillTop", j_filltop, 8); reg(gfx, "imageRotTop", j_imagerottop, 7); reg(gfx, "textTop", j_texttop, 8); reg(gfx, "imageSil", j_imagesil, 6); reg(gfx, "text", j_text, 8); reg(gfx, "imageRot", j_imagerot, 7); reg(gfx, "textRot", j_textrot, 8); reg(gfx, "measure", j_measure, 2);
-  reg(gfx, "health", j_health, 0); reg(gfx, "unload", j_unload, 1); reg(gfx, "ls", j_ls, 2); reg(gfx, "warm", j_warm, 2); reg(gfx, "free", j_free, 1); reg(gfx, "clear", j_clear, 3); reg(gfx, "present", j_present, 0); reg(gfx, "keyLat", j_keylat, 0); reg(gfx, "view", j_view, 2); reg(gfx, "clip", j_clip, 4); reg(gfx, "layerBegin", j_layerbegin, 1); reg(gfx, "layerEnd", j_layerend, 0); reg(gfx, "layer", j_layer, 1); reg(gfx, "status", j_status, 1); reg(gfx, "mem", j_mem, 0); reg(gfx, "preload", j_preload, 1); reg(gfx, "grab", j_grab, 1); reg(gfx, "shot", j_shot, 1); JS_SetPropertyStr(ctx, gfx, "bold", JS_TRUE); /* 太字(字の大きさをマイナスで指定)に対応している、という印。古い本体(再ビルド前)では、JSが太字を使わないようにする */ reg(gfx, "snap", j_snap, 1);
+  reg(gfx, "health", j_health, 0); reg(gfx, "unload", j_unload, 1); reg(gfx, "ls", j_ls, 2); reg(gfx, "warm", j_warm, 2); reg(gfx, "bootWatch", j_bootwatch, 1); reg(gfx, "free", j_free, 1); reg(gfx, "clear", j_clear, 3); reg(gfx, "present", j_present, 0); reg(gfx, "keyLat", j_keylat, 0); reg(gfx, "view", j_view, 2); reg(gfx, "clip", j_clip, 4); reg(gfx, "layerBegin", j_layerbegin, 1); reg(gfx, "layerEnd", j_layerend, 0); reg(gfx, "layer", j_layer, 1); reg(gfx, "status", j_status, 1); reg(gfx, "mem", j_mem, 0); reg(gfx, "preload", j_preload, 1); reg(gfx, "grab", j_grab, 1); reg(gfx, "shot", j_shot, 1); JS_SetPropertyStr(ctx, gfx, "bold", JS_TRUE); /* 太字(字の大きさをマイナスで指定)に対応している、という印。古い本体(再ビルド前)では、JSが太字を使わないようにする */ reg(gfx, "snap", j_snap, 1);
   JS_SetPropertyStr(ctx, g, "gfx", gfx);
   JSValue snd = JS_NewObject(ctx); reg(snd, "play", j_play, 2); reg(snd, "playAt", j_playat, 3); reg(snd, "cancelAt", j_cancelat, 0); reg(snd, "len", j_len, 1); reg(snd, "stopAll", j_stopall, 0); reg(snd, "pauseAll", j_pause, 0); reg(snd, "resumeAll", j_resume, 0); reg(snd, "music", j_music, 2); reg(snd, "musicVol", j_mvol, 1); reg(snd, "musicInfo", j_musicinfo, 0);
   JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__evlog", j_evlog, 3); reg(g, "__evscene", j_evscene, 1); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));

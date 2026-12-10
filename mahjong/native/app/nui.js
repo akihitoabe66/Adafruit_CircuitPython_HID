@@ -3486,7 +3486,7 @@
     try { gfx.ls('img/video', '.webp').forEach((f) => add(f)); } catch (e) { /* ignore */ }
     try { gfx.ls('img/map', '.webp').forEach((f) => add(f)); } catch (e) { /* ignore */ }
     try { gfx.ls('video', '.mp4').forEach((f) => add(f, 1048576)); } catch (e) { /* ignore */ }
-    const jobs = []; for (let k = 0; k < L.length; k += 4) { const part = L.slice(k, k + 4); jobs.push(() => { part.forEach((e) => { try { gfx.warm(e[0], e[1]); } catch (x) { /* ignore */ } }); }); }
+    const jobs = []; for (let k = 0; k < L.length; k += 4) { const part = L.slice(k, k + 4); const job = () => { part.forEach((e) => { try { gfx.bootWatch && gfx.bootWatch('warm ' + e[0]); gfx.warm(e[0], e[1]); } catch (x) { /* ignore */ } }); }; job.lbl = 'warm ' + part[0][0]; jobs.push(job); } /* 20秒以上 止まったら、どのファイルかを crash.log に書いて やりなおす(C側の見はり)。 ここで止まったときは、次の起動から 先読みをしない */
     return jobs;
   }
   function drawBoot() { /* C側の起動画面(img/boot.webp + 棒)と同じ見た目で、棒の70%から続けて100%まで */
@@ -3501,9 +3501,9 @@
     const jobs = warmTextJobs().concat([titleWarm], homeWarmJobs(), warmFileJobs()), total = jobs.length || 1, t0 = __now(); let done = 0;
     S.mode = 'boot'; S.bootP = 0; tl('boot-start ' + total); dirty();
     const run = () => {
-      const t1 = __now(); while (jobs.length && __now() - t1 < 80) { jobs.shift()(); done++; }
+      const t1 = __now(); const bw = typeof gfx.bootWatch === 'function' ? gfx.bootWatch : null; while (jobs.length && __now() - t1 < 80) { const j = jobs.shift(); try { if (bw) bw('job ' + done + '/' + total + (j.lbl ? ' ' + j.lbl : '')); } catch (e) { /* ignore */ } j(); done++; }
       S.bootP = done / total; dirty();
-      if (jobs.length) setTimeout(run, 0); else { S.mode = 'title'; S.readyT = __now(); NSND.home(); tl('boot-done ' + Math.round(__now() - t0) + 'ms'); print('boot-js ' + total + ' jobs ' + Math.round(__now() - t0) + 'ms'); dirty(); }
+      if (jobs.length) setTimeout(run, 0); else { try { if (bw) bw('boot-end'); } catch (e) { /* ignore */ } S.mode = 'title'; S.readyT = __now(); NSND.home(); try { if (bw) bw(''); } catch (e) { /* ignore */ } tl('boot-done ' + Math.round(__now() - t0) + 'ms'); print('boot-js ' + total + ' jobs ' + Math.round(__now() - t0) + 'ms'); dirty(); }
     };
     setTimeout(run, 30);
   }
