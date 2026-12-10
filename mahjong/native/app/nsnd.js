@@ -65,7 +65,7 @@
     stopSpeak(now) { token++; A._entEnd = 0; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
     klen(k) { return yk && yk[k] ? snd.len('audio/yk/' + yk[k]) || 0 : 0; }, // 録音(キー)の長さ(秒)
     /* 'y:ツモ' などの並び(null は短い間)を、録音をつなげて鳴らす。 BGMは読み上げの間だけ小さくする */
-    speakEntrance(keys, cb) { // コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
+    speakSoft(keys, cb) { // 「次の声が来たら止めてよい声」: コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声・級の認定の声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
       A._entEnd = 0; const d = A.speak(keys, cb); A._entEnd = __now() + (d || 0) * 1000; return d;
     },
     speak(keys, cb, lead) {
