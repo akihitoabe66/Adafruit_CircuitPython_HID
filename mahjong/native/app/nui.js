@@ -1472,7 +1472,33 @@
     const toReveal = () => { if (ids.length) { S.reveal = { ids, i: 0, t0: __now(), then: () => { try { NSND.revealOff(); } catch (e) { /* ignore */ } toRank(); } }; try { NSND.revealOn(); } catch (e) { /* ignore */ } NSND.sfx('slam'); dirty(); } else toRank(); };
     S.cert = { rk, t0: __now(), then: toMap, snd: false }; try { NSND.certOn(); } catch (e) { /* ignore */ } dirty();
   }
+  const RK_CERT = { x: 30, y: 16, w: 72 }; // 「あなたの段位」の左上に出す 小さな認定証の 場所
+  function certThumb(x, y, w, dan) { // 完成した認定証(名前・顔写真・ハンコつき)を、幅 w で 出す。 小さいときは 字は 出さない
+    const CW = 334, h = Math.round(w * 468 / 334), s = w / CW, px = (u) => x + Math.round(w * u), py = (v) => y + Math.round(h * v), dn = dan || '';
+    gfx.image('img/cert.webp', x, y, w, h, 255);
+    if (s >= 0.45) { text(dn, px(0.37), py(0.434) - Math.round(14 * s) + (dn.length > 3 ? Math.round(3 * s) : 0), Math.round((dn.length > 3 ? 19 : 25) * s), [17, 17, 17], 1); text('あなた', px(0.445), py(0.48) - Math.round(11 * s), Math.round(21 * s), [17, 17, 17], 1); }
+    const fw = Math.round(w * 0.163), fh = Math.round(h * 0.139); rrect(px(0.721), py(0.395), fw, fh, 2, [122, 163, 179]); if (!gfx.imageTop('img/certface/01.webp', px(0.721), py(0.395), fw, fh)) gfx.image(youSrc(), px(0.721), py(0.395), fw, fh, 255);
+    const z = Math.round(w * 0.15); gfx.image('img/cert_stamp.webp', px(0.645) - Math.round(z / 2), py(0.775) - Math.round(z / 2), z, z, 255);
+    return h;
+  }
+  function startCertView() { // 成績(段位)の画面から: 取った認定証を、いつでも見かえす。 ◀ ▶ で、これまでの 段位ごとの認定証(ハンコは もう押してある・音楽や声は かえない)
+    let cur = 0; try { cur = MJ.Rank.info().i || 0; } catch (e) { cur = 0; }
+    if (cur < 1) return; // 無段は まだ 認定証がない
+    S.cert = { rk: { dan: MJ.DAN_NAME(cur), from: cur - 1, to: cur }, view: true, vd: cur, maxd: cur, t0: __now(), vt: 9999, snd: true, then: () => { dirty(); } }; dirty();
+  }
   function drawCert() {
+    if (S.cert.view) { // 見かえす画面: 「あなたの段位」の左上の 小さな認定証から、大きく ひろがる
+      const C = S.cert, nw = __now(), u = Math.min(1, (nw - C.t0) / 260), e = 1 - Math.pow(1 - u, 3), CW = 334, CH = 468, cx = 40, w = Math.round(RK_CERT.w + (CW - RK_CERT.w) * e), x = Math.round(RK_CERT.x + (cx - RK_CERT.x) * e), y = Math.round(RK_CERT.y * (1 - e));
+      if (S.rankScr) drawRankScreen(); else gfx.clear(14, 40, 30);
+      gfx.image('img/menu_bg.webp', 0, 0, SW, SH, Math.round(255 * e)); fill(0, 0, SW, SH, [0, 0, 0], Math.round(175 * e)); // 段位の画面から 見なれた暗い背景へ すうっと 切りかわる
+      fill(x + 6, y + 8, w, Math.round(w * 468 / 334) - 8, [0, 0, 0], Math.round(120 * e)); certThumb(x, y, w, C.rk.dan);
+      if (u >= 1) {
+        text('あなたの 段位認定証', 590, 112, 34, YEL, 1); text(C.rk.dan + ' の 認定証', 590, 168, 30, WHITE, 1);
+        if (C.maxd > 1) { text(C.vd + ' / ' + C.maxd, 590, 232, 24, [205, 224, 212], 1); text(C.vd > 1 ? '◀' : '', 470, 228, 30, YEL, 1); text(C.vd < C.maxd ? '▶' : '', 710, 228, 30, YEL, 1); text('◀ ▶ で 前の 段位の 認定証', 590, 282, 20, [205, 224, 212], 1); }
+        nextBtn('', '決定ボタンで もどる');
+      } else dirty();
+      return;
+    }
     const C = S.cert, nw = __now(); C.vt = (C.vt || 0) + Math.min(nw - (C.l || nw), 50); C.l = nw; const t = C.vt, CW = 334, CH = 468, cx = 40; // 画面が止まっても、アニメは 1コマずつ 最後まで見せる(時計は 1コマ最大50msだけ進める)
     gfx.clear(14, 40, 30); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 175);
     const TI = 1340; // ハンコが紙に当たる時刻(はじめは ゆっくり、そのあと 一気に)
@@ -1496,7 +1522,7 @@
     if (t > TI + 380) nextBtn();
     if (t < TI + 600) dirty();
   }
-  function certKey(k) { const C = S.cert; if (!C || (C.vt || 0) < 1720) return; if (k === 'ok' || k === 'back') { S.cert = null; C.then(); } dirty(); }
+  function certKey(k) { const C = S.cert; if (!C || (C.vt || 0) < 1720) return; if (C.view && (k === 'left' || k === 'right')) { const d = Math.max(1, Math.min(C.maxd, C.vd + (k === 'left' ? -1 : 1))); if (d !== C.vd) { C.vd = d; C.rk = { dan: MJ.DAN_NAME(d), from: d - 1, to: d }; } dirty(); return; } if (k === 'ok' || k === 'back') { S.cert = null; C.then(); } dirty(); }
   function drawReveal() { // 新しい雀士: 黒いシルエット → 顔と名前
     const V = S.reveal, t = __now() - V.t0, c = MJ.CHARS.find((x) => x.id === V.ids[V.i]);
     gfx.clear(8, 16, 22); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], t < 900 ? 215 : 160);
@@ -1510,9 +1536,9 @@
     else text('？？？？', 560, 190, 36, [200, 215, 230], 1);
     if (t < 1000) dirty();
   }
-  function nextBtn(extra) { // 「Aボタン(決定)ですすむ」: 画面の下に、うすい黒の帯(上に金のふち)をしき、赤い丸の「A」と金色の文字を出す(ほかの画面の下の案内と同じ形。下すれすれにしない)
+  function nextBtn(extra, lab0) { // 「Aボタン(決定)ですすむ」: 画面の下に、うすい黒の帯(上に金のふち)をしき、赤い丸の「A」と金色の文字を出す(ほかの画面の下の案内と同じ形。下すれすれにしない)
     const by = 412, bh = 44; fill(0, by, SW, bh, [10, 20, 16], 184); fill(0, by, SW, 2, [230, 184, 48]);
-    const lab = '決定ボタンで すすむ', lw = gfx.measure(lab, -25), xw = extra ? gfx.measure(extra, -20) + 24 : 0, d = 36, tot = d + 12 + lw + xw, x0 = Math.round((SW - tot) / 2);
+    const lab = lab0 || '決定ボタンで すすむ', lw = gfx.measure(lab, -25), xw = extra ? gfx.measure(extra, -20) + 24 : 0, d = 36, tot = d + 12 + lw + xw, x0 = Math.round((SW - tot) / 2);
     rrect(x0, by + 4, d, d, d / 2, [255, 255, 255]); rrect(x0 + 2, by + 6, d - 4, d - 4, (d - 4) / 2, [214, 70, 56]); text('A', x0 + d / 2, by + 9, -24, WHITE, 1);
     text(lab, x0 + d + 12, by + 9, -25, [255, 215, 90], 0); if (extra) text(extra, x0 + d + 12 + lw + 24, by + 12, -20, [210, 225, 205], 0);
   }
@@ -1532,6 +1558,12 @@
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
     if (f.next) { const pt = (f.s.pt - f.base) + ' / ' + (f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
     { const bl = ['◀ もどる', '対戦成績', '対戦相手を見る', '地図を見る'], bwid = [130, 140, 190, 150]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.idx || 0; bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
+    if (f.i >= 1 && !S.cert) { // 左上に 小さな認定証。 ▲で えらんで 決定 → 大きく ひらく
+      const on = !!S.rankScr.up, W = RK_CERT.w, H = Math.round(W * 468 / 334), X = RK_CERT.x, Y = RK_CERT.y;
+      if (on) rrect(X - 5, Y - 5, W + 10, H + 10, 6, YEL); else rrect(X - 2, Y - 2, W + 4, H + 4, 4, [40, 26, 10]);
+      certThumb(X, Y, W, MJ.DAN_NAME(f.i));
+      if (on) { rrect(X + W + 12, Y + 30, 142, 36, 10, [255, 233, 160]); text('決定で 大きく', X + W + 12 + 71, Y + 37, 20, INK, 1); } else { rrect(X - 2, Y + H + 6, W + 4, 22, 6, [36, 24, 10]); text('▲ 認定証', X + W / 2, Y + H + 8, 15, [246, 220, 148], 1); }
+    }
     if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + rk.delta + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
     if (__auto && globalThis.__shotDir && !S._rkShot) { S._rkShot = 1; gfx.shot(__shotDir + '/rank.bmp'); }
   }
@@ -3102,7 +3134,7 @@
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
     if (S.reveal) { revealKey(k); return; }
-    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 4); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; r.done(); } else if (k === 'ok' && (r.idx || 0) === 3) { startMapView(); } else if (k === 'ok') { S.statsPrev = S.mode; S.mode = 'stats'; S.statsPg = 0; if ((r.idx || 0) === 2) { S.ros = { sel: 0, pick: [] }; S.rosFrom = 'rank'; } } return; }
+    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 4); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; r.done(); } else if (k === 'ok' && (r.idx || 0) === 3) { startMapView(); } else if (k === 'ok') { S.statsPrev = S.mode; S.mode = 'stats'; S.statsPg = 0; if ((r.idx || 0) === 2) { S.ros = { sel: 0, pick: [] }; S.rosFrom = 'rank'; } } return; }
     if (k === 'menu' && !S.menuP) { openMenu(); return; } // スタート+セレクト長押し
     if (S.menuP) {
       const items = menuItems();
