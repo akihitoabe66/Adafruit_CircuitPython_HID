@@ -2411,11 +2411,65 @@
       SUBS.forEach((lb, i) => { const y = 164 + i * 44, sel = L.sub === i, lab = i === 2 && D.done[st.id] ? '「おぼえた」を はずす' : i === 0 && D.bm.step === L.sel && D.bm.read ? '読む(しおりの ところから)' : lb; panel(220, y, 392, 38, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [150, 160, 140], sel ? 4 : 2, 255); text(lab, SW / 2, y + 7, 21, INK, 1); });
     }
   }
+  /* ---- 「勉強の 目標と 進めかた」: 文字だけだった 3ページを、先生・牌・階段・カードの絵つきに(紙芝居と同じ 見た目) ---- */
+  const GD_SAY = [
+    ['勉強は 2つの 段階に 分けたのだ。', 'まず 第1段階が「合格ライン」!', '符は ぜんぶ「30符」で OK なのだ。'],
+    ['①読む → ②クイズ → ③早見表で 確認。', 'これを くりかえせば 覚えられるのだ!'],
+    ['「合」を ふやしていくのだ。', 'ぜんぶ そろえば マスターなのだ!'],
+  ];
+  const GD_MOOD = ['greet', 'advice', 'cheer'];
+  function guideBubble(L, lines) { // 先生の ふきだし(紙芝居と 同じ形)。 戻り値: ふきだしの 下はし
+    const c = L.gdc || (L.gdc = {}), key = L.page; if (!c[key]) { const items = lines.map((ln) => { const ls = richWrap(ln, 24, 510); return { ls, h: richH(ls, 24) + 2 }; }); c[key] = { items, bh: Math.max(100, items.reduce((a, o) => a + o.h, 0) + 20) }; }
+    const g = c[key], by = 54 + g.bh; panel(24, 54, 548, g.bh, 16, CREAM, GREEN, 3, 255); gPoly([[470, by - 2], [520, by - 2], [606, 214]], GREEN, 255); gPoly([[476, by - 4], [514, by - 4], [592, 208]], CREAM, 255);
+    let y = 64; g.items.forEach((o) => { richDraw(o.ls, 42, y, 24, INK, 0); y += o.h; }); return by;
+  }
+  function guideLabel(lb, x, y, bg, t, ph) { // 色つきの札 + 白い文字(うすい色の文字は 読みにくい)
+    const w = Math.round(gfx.measure(lb, 22)), yy = y + Math.round(Math.sin(t * 4 + ph) * 2); rrect(x, yy - 3, w + 22, 32, 10, bg); text(lb, x + 11 + Math.round(w / 2), yy, 22, WHITE, 1); return w + 22;
+  }
+  function drawGuide(L) {
+    const st = MJ.Learn.GUIDE, D = L.d, STEPS = MJ.Learn.STEPS, pgN = L.page, t = __now() / 1000;
+    quizFrame(st.t, '', (pgN + 1) + ' / ' + st.pages.length, pgN < st.pages.length - 1 ? '◀ ▶ でページをめくる    戻る: 地図へ' : '決定ボタンで 地図へ    ◀ 前のページ    戻る: 地図へ');
+    const by = guideBubble(L, GD_SAY[pgN] || []);
+    const bob = Math.round(Math.sin(t * 2.2) * 4); tFace(GD_MOOD[pgN] || 'advice', 'gd' + pgN, SW - 260, 196 + bob, 250);
+    const stg = (n) => STEPS.map((x, i) => ({ x, i })).filter((o) => o.x.stage === n);
+    if (pgN === 0) { // 階段: 第1段階(低い・緑)と 第2段階(高い・赤茶)。 駒は 旗の となりに
+      const base = 418, H1 = 104, H2 = 152, T1 = base - H1, T2 = base - H2, hop = Math.round(Math.sin(t * 3) * 2);
+      rrect(40, T1, 230, H1, 8, [80, 150, 70]); text('第1段階', 155, T1 + 8, 24, WHITE, 1); text('飜だけ!', 155, T1 + 38, 32, YEL, 1); text('役 → 飜 → 早見表', 155, T1 + 78, 18, [235, 245, 225], 1);
+      rrect(270, T2, 250, H2, 8, [190, 90, 70]); text('第2段階', 395, T2 + 8, 24, WHITE, 1); text('符も 数える', 395, T2 + 38, 32, YEL, 1); text('(おまけ・上級)', 395, T2 + 84, 20, [255, 225, 205], 1); text('符まで 数えて 正確に', 395, T2 + 114, 18, [255, 225, 205], 1);
+      const flag = (x, y, c, ph) => { fill(x, y - 34, 3, 34, [235, 235, 225]); gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7 + ph) * 3)], [x + 3, y - 18]], c, 255); };
+      flag(244, T1, YEL, 0); flag(504, T2, [255, 190, 140], 1);
+      tile(33, 206, T1 - 45 - hop, 34, 45); tile(33, 464, T2 - 45 + hop, 34, 45);
+      guideLabel('★ 合格ライン', 40, T1 - 36, [58, 128, 58], t, 0); guideLabel('◎ 目標', 282, T2 - 36, [180, 78, 58], t, 1);
+    } else if (pgN === 1) { // ①読む → ②クイズ → ③早見表 の カード
+      const cols = [[90, 150, 70], [210, 150, 40], [50, 110, 170]], names = ['① 読む', '② クイズ', '③ 早見表'], CW = 156, Y = 164;
+      for (let k = 0; k < 3; k++) {
+        const x = 24 + k * 194; rrect(x, Y, CW, 116, 10, cols[k]); rrect(x + 3, Y + 30, CW - 6, 83, 8, CREAM); text(names[k], x + CW / 2, Y + 2, 22, WHITE, 1);
+        if (k === 0) { [1, 2, 3].forEach((tt, j) => tile(tt, x + 20 + j * 38, Y + 35 + Math.round(Math.sin(t * 3 + j) * 2), 32, 42)); text('短い 読み物', x + CW / 2, Y + 85, 18, INK, 1); }
+        else if (k === 1) { text('8割', x + 52, Y + 34, 38, QRED, 1); text('正解で', x + 52, Y + 80, 18, INK, 1); rrect(x + 92, Y + 40, 50, 50, 25, [60, 138, 60]); text('合', x + 117, Y + 46, 34, WHITE, 1); }
+        else { for (let r = 0; r < 4; r++) fill(x + 16, Y + 36 + r * 13, CW - 32, 10, r === 2 ? [255, 206, 70] : [222, 222, 204]); text('点数を 確認', x + CW / 2, Y + 90, 17, INK, 1); }
+        if (k < 2) text('▶', x + CW + 19 + Math.round(Math.sin(t * 6) * 2), Y + 40, 26, YEL, 1);
+      }
+      rrect(150, 286, 296, 28, 13, [255, 233, 160]); text('↻ ここを くりかえします', 298, 289, 19, INK, 1);
+      const tips = ['分からなくなったら、前の ステップに もどって OK。', '地図の「点数早見表」は、いつでも 開けます。', '合格ラインに 来たら 実戦へ。符は そのあとで OK!'];
+      const c = L.gdt || (L.gdt = tips.map((tx) => { const ls = richWrap(tx, 19, 500); return { ls, h: richH(ls, 19) + 5 }; })), th = c.reduce((a, o) => a + o.h, 0) + 14;
+      panel(24, 322, 548, th, 12, CREAM, GREEN, 3, 255); let y = 329; c.forEach((o) => { rrect(36, y + 8, 10, 10, 5, GREEN); richDraw(o.ls, 56, y, 19, INK, 0); y += o.h; });
+    } else { // 「合」の ならび(いまの 進み具合つき)
+      const row = (n, ox, oy, list, on, last) => list.forEach((o, k) => { const x = ox + (k % n) * 54, y = oy + Math.floor(k / n) * 28, done = !!D.done[o.x.id], fin = k === list.length - 1; rrect(x, y, 48, 24, 6, done ? (fin ? [240, 190, 40] : on) : [40, 70, 56]); text(done ? (fin ? '★' : '合') : String(o.i + 1), x + 24, y + 3, 16, done ? WHITE : [150, 185, 155], 1); });
+      const s1 = stg(1), s2 = stg(2), d1 = s1.filter((o) => D.done[o.x.id]).length, d2 = s2.filter((o) => D.done[o.x.id]).length;
+      guideLabel('★ 合格ライン', 24, 168, [58, 128, 58], t, 0); text('第1段階 ' + s1.length + 'ステップ   いま ' + d1 + ' / ' + s1.length, 214, 170, 20, WHITE);
+      row(10, 24, 202, s1, [60, 138, 60]);
+      guideLabel('◎ 目標', 24, 270, [180, 78, 58], t, 1); text('第2段階 ' + s2.length + 'ステップ   いま ' + d2 + ' / ' + s2.length, 150, 272, 20, WHITE);
+      row(10, 24, 304, s2, [190, 90, 70]);
+      panel(24, 342, 548, 84, 12, CREAM, GREEN, 3, 255); text('「合」は、クイズで 8割 正解すると もらえます。', 40, 348, 20, INK); text('合格ラインだけでも、実戦で 十分 役に立ちます。', 40, 374, 20, INK); text('ぜんぶ そろえば、点数計算は マスターです!', 40, 400, 20, INK);
+    }
+    dirty(); // 先生や旗が 動くので、ずっと 描きなおす
+  }
   function drawLearn() {
     const L = S.learn, STEPS = MJ.Learn.STEPS, D = L.d;
     if (L.view === 'show') { drawShow(L); return; }
     if (L.view === 'tbl') { drawPtTable(L.tbl); return; }
     if (L.view !== 'read' && !LEARN_OLD) { drawLearnB(L); return; }
+    if (L.view === 'read' && L.step < 0) { drawGuide(L); return; }
     if (L.view === 'read') {
       const st = L.step < 0 ? MJ.Learn.GUIDE : STEPS[L.step], pg = st.pages[L.page], c = learnPage(L);
       quizFrame(L.step < 0 ? st.t : 'ステップ' + (L.step + 1) + '  ' + st.t, '', (L.page + 1) + ' / ' + st.pages.length, L.page < st.pages.length - 1 ? '◀ ▶ でページをめくる    戻る: 地図へ' : (L.step < 0 ? '決定ボタンで 地図へ' : '決定ボタンで クイズに進む') + '    ◀ 前のページ    戻る: 地図へ');
