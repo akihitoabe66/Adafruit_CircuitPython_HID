@@ -121,7 +121,8 @@
         if (!w.tsumo) keys.push(...num(p.ron), 'pt');
         else if (game.dealer === w.winner.seat) keys.push(...num(p.each), 'pt_all');
         else keys.push(...num(p.fromOther), null, ...num(p.fromDealer), 'pt');
-        if (Math.random() < 0.3) { const nk = A.nd(w.winner.isHuman || r.limit ? 'bright' : w.loser && w.loser.isHuman ? 'firm' : 'flat'); if (nk) keys.push('+', nk); } // ときどき、ずんだもんの語尾「なのだ」(自分の上がり・満貫以上は明るく / 放銃したときは言い切り / ほかはフラット)
+        if (r.limit && yk['x:凄い']) keys.push(null, 'x:凄い'); // 満貫以上は、だれが上がっても 同じ: 点数のあと、最後に 「凄い!」の声(audio/yk/x_sugoi.mp3。 画面の文字は なし・声だけ)
+        else if (Math.random() < 0.3) { const nk = A.nd(w.winner.isHuman || r.limit ? 'bright' : w.loser && w.loser.isHuman ? 'firm' : 'flat'); if (nk) keys.push('+', nk); } // ときどき、ずんだもんの語尾「なのだ」(自分の上がり・満貫以上は明るく / 放銃したときは言い切り / ほかはフラット)
         keys.push(null);
       });
       const wait = Math.max(1100, (A.callEnd || 0) - __now() + 500); setTimeout(() => A.speak(keys), wait); // 掛け声と重ならないように
