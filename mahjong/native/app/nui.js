@@ -742,8 +742,8 @@
   function rankBtn(x, y, w, h, sel) { // 「現在: 初段(白文字・赤ふち)  成績・記録」
     brownBtn(x, y, w, h, '', sel, 19);
     let nm = ''; try { nm = MJ.Rank.label(); } catch (e) { nm = ''; }
-    const c1 = sel ? [255, 245, 200] : [243, 227, 176], lab2 = '成績・記録'; let s1 = 19, s2 = 25;
-    if (gfx.measure('現在：', s1) + gfx.measure(nm, s2) + gfx.measure(lab2, s1) + 50 > w) { s1 = 17; s2 = 22; }
+    const c1 = sel ? [255, 245, 200] : [243, 227, 176], lab2 = '成績・記録'; let s1 = 19, s2 = 19; // 段位の名前は、赤いふちで目立つので、大きさは ほかの文字と同じ
+    if (gfx.measure('現在：', s1) + gfx.measure(nm, s2) + gfx.measure(lab2, s1) + 50 > w) { s1 = 17; s2 = 17; }
     const w1 = gfx.measure('現在：', s1), ty1 = y + Math.round((h - s1) / 2), ty2 = y + Math.round((h - s2) / 2), nx = x + 21 + w1;
     text('現在：', x + 18, ty1, s1, c1);
     for (let a = 0; a < 16; a++) text(nm, nx + Math.round(3 * Math.cos(a * Math.PI / 8)), ty2 + Math.round(3 * Math.sin(a * Math.PI / 8)), s2, [217, 43, 26]); // 赤いふち(まるく)
