@@ -1272,6 +1272,7 @@
     const from = Math.max(0, Math.min(11, rk.from || 0)), to = Math.max(from, Math.min(11, rk.to || 0)), steps = [];
     const ms = mapSetNo(), L = MAP2.sets[ms].legs;
     for (let d = from + 1; d <= to; d++) { const pts = L[d - 1].map(mapPt); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d, pts, seg, len, dur: len < 4 ? 1500 : Math.max(2400, Math.min(9000, len / 38 * 1000)) }); }
+    mapFaces(steps, 1);
     const base = MAP_T.slide + MAP_T.hold; // 歩きはじめる時刻。 昇段で歩くときは、いま居る街(熊本など)のセリフは 読まない(もう聞いているので)。 着いた街のセリフだけ
     let tt = base; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; tt += i < steps.length - 1 ? MAP_T.dwell : 0; return { a, b }; });
     try { NSND.mapOn(); } catch (e) { /* ignore */ }
@@ -1285,6 +1286,23 @@
     S.map = { here: !!rk.here, intro, ms, L, vd: rk.intro || rk.here ? -1 : from, congrats: !!rk.congrats, tenka: to === 11 && from < 11, rk, from, to, steps, tl, endT: intro ? intro.end : steps.length ? tt : base, base, t0: __now(), then, fin: false, tapT: 0, lastStep: -1 }; dirty();
     if (rk.here) { const mm = S.map; mm.vUntil = Math.max(0, (S.hjU || 0) + 900); /* 「この麻雀をはじめるのだ」が終わって、少し間をあけてから 地名の声 */ const chk = () => { if (S.map !== mm || mm.hdone) return; const nw = __now(); if (nw - mm.t0 >= MAP_T.slide + MAP_T.hold + 5500 && nw >= (mm.vUntil || 0) + 2400) mapClose(mm); else setTimeout(chk, 250); }; setTimeout(chk, 1000); } // 対局の前の「いまここ」: 声が終わって少したってから 自動で進む(決定ボタンなら すぐ)
   }
+  /* 歩く向き(左右): 道の「ほぼ縦」の区間や こまかい ジグザグで、ずんだもんが 左右に ぶれないように、反対向きに FACE_T(画面ピクセル)以上 進んだときだけ 向きを変える。 切りかわる場所(道のり)を st.fl に、歩きはじめの向きを st.f0、歩き終わりの向きを st.f1 に しまう。 歩きはじめてすぐ(FACE_T*3以内)に 変わるなら、はじめから その向きで 歩きだす */
+  const FACE_T = 14;
+  function mapFaces(steps, f0) {
+    let f = f0 || 1;
+    steps.forEach((st) => {
+      st.f0 = f; st.fl = []; let acc = 0;
+      for (let i = 1; i < st.pts.length; i++) {
+        const dx = st.pts[i][0] - st.pts[i - 1][0];
+        if (dx === 0 || dx * f > 0) { if (dx !== 0) acc = 0; continue; }
+        const ax = Math.abs(dx), need = FACE_T - acc;
+        if (ax >= need) { f = -f; acc = 0; st.fl.push([st.seg[i - 1] + (st.seg[i] - st.seg[i - 1]) * need / ax, f]); } else acc += ax;
+      }
+      if (st.fl.length && st.fl[0][0] <= FACE_T * 3) { st.f0 = st.fl[0][1]; st.fl.shift(); }
+      st.f1 = f;
+    });
+  }
+  const mapFaceAt = (st, dist) => { let f = st.f0; for (let i = 0; i < st.fl.length && dist >= st.fl[i][0]; i++) f = st.fl[i][1]; return f; };
   function mapAlong(st, u) { const dist = st.len * u; let i = 1; while (i < st.pts.length - 1 && st.seg[i] < dist) i++; const a = st.pts[i - 1], b = st.pts[i], sl = st.seg[i] - st.seg[i - 1] || 1, v = Math.max(0, Math.min(1, (dist - st.seg[i - 1]) / sl)); return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v, b[0] - a[0]]; }
   function drawWater(t, a0) { // 水面: 横長の帯を、少しずつ ずらして 波うたせる(2枚 重ねて、きらめき)
     const A = a0 == null ? 255 : a0; if (A <= 0) return; if (A >= 255) gfx.clear(20, 40, 56); // 巻物が閉じていくときは、海を 透明にして 下の絵(雀卓)を すかす
@@ -1313,8 +1331,8 @@
     gfx.image('img/map/scroll2.webp', MAP_V.x0 + ox, MAP_V.y0, Math.round(MAP_V.w), Math.round(MAP_V.h), 255);
     const shift = (q) => [q[0] + ox, q[1]];
     // いまの位置(歩いている途中か、段位に着いたあと)
-    let pos = mapStop(M.from, M.L), walking = false, curDan = M.from, stepIdx = -1, face = 1;
-    M.steps.forEach((st, i) => { const w = M.tl[i]; if (t >= w.b) { pos = st.pts[st.pts.length - 1]; curDan = st.d; } else if (t >= w.a) { pos = mapAlong(st, (t - w.a) / st.dur); walking = st.len > 3; stepIdx = i; if (pos[2] < 0) face = -1; } });
+    let pos = mapStop(M.from, M.L), walking = false, curDan = M.from, stepIdx = -1, face = M.sf || 1;
+    M.steps.forEach((st, i) => { const w = M.tl[i]; if (t >= w.b) { pos = st.pts[st.pts.length - 1]; curDan = st.d; face = st.f1; } else if (t >= w.a) { const u = (t - w.a) / st.dur; pos = mapAlong(st, u); walking = st.len > 3; stepIdx = i; face = mapFaceAt(st, st.len * u); } }); if (!walking) M.sf = face; /* 止まっているときは、さいごに歩いた向きのまま(向きは 歩いている間だけ かわる) */
     // 足あと(歩いたところ)
     M.steps.forEach((st, i) => { const w = M.tl[i]; const u = t >= w.b ? 1 : t >= w.a ? (t - w.a) / st.dur : 0; for (let d = 11; d < st.len * u; d += 11) { const q = shift(mapAlong(st, d / st.len)); fill(Math.round(q[0]) - 1, Math.round(q[1]) - 1, 3, 3, [196, 52, 40], 210); } });
     if (M.intro && t >= M.intro.G) { const I = M.intro, u = t - I.G, k = Math.min(1, u / 2600), ep = shift(mapStop(10, M.L)), pu = 0.5 + 0.5 * Math.sin(u / 110); // 江戸=ゴール: 金色に光り、道が のびる
@@ -1347,7 +1365,7 @@
     if (M.congrats || (M.tenka && arrived)) { if (!M.vsaid) { M.vsaid = true; NSND.speak(['v:eisei']); } /* 永世名人の声 */ const tt2 = M.congrats ? t : t - M.endT, k = 1 + Math.sin(tt2 / 220) * 0.03, w = Math.round(600 * k), h = Math.round(w * 0.1404), cy = 190; fill(0, cy - 66, SW, 146, [10, 8, 14], 150); gfx.image('img/map/congrats.webp', Math.round(SW / 2 - w / 2), Math.round(cy - h / 2) - 18, w, h, 255); text('天下統一!', SW / 2, cy + 34, 32, [255, 224, 90], 1); for (let i = 0; i < 14; i++) { const a = tt2 / 600 + i * 1.7, qx = Math.round(SW / 2 + Math.cos(a * 1.3 + i) * 290), qy = Math.round(cy + Math.sin(a * 2.1 + i * 2) * 52), sz = 3 + (i % 3); if (Math.sin(tt2 / 130 + i * 2.3) > -0.2) { fill(qx - sz, qy, sz * 2 + 1, 1, [255, 240, 150], 230); fill(qx, qy - sz, 1, sz * 2 + 1, [255, 240, 150], 230); } } }
     // 下の 帯: ずんだもんの ひとこと(1段ずつ)
     if (uiOn) panel(24, 408, 784, 54, 12, [252, 246, 228], [120, 84, 40], 3, 245);
-    if (uiOn) { gfx.image(skin('img/zunda/01.webp'), 32, 413, 44, 44, 255); frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
+    if (uiOn) { gfx.image(skin('img/zunda/01_f.webp'), 32, 413, 44, 44, 255); /* 左に置くので、左右反転(右の ひとことを向く) */ frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
     const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国') + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
     let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
     if (M.here) { try { const f = mapInfo(M), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
@@ -1381,6 +1399,7 @@
   function mapGo(M, dest) { // ▼で えらんだ街へ、ずんだもんが 歩いて行く(戻るときは、道を 逆に歩く)
     const steps = [], fwd = dest > M.from;
     for (let k = M.from; k !== dest; k += fwd ? 1 : -1) { const d = fwd ? k + 1 : k, pts = M.L[d - 1].map(mapPt); if (!fwd) pts.reverse(); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d: fwd ? d : d - 1, pts, seg, len, dur: len < 4 ? (steps.length < 1 ? 1500 : 300) : (M.view ? Math.max(1300, Math.min(5000, len / 70 * 1000)) : Math.max(fwd ? 2400 : 1200, Math.min(fwd ? 9000 : 4500, len / (fwd ? 38 : 76) * 1000))) }); } // 自分で えらんだ移動(地図を見る画面)は、行きも戻りも同じ速さ(少し速め)。 昇段のあとの自動の移動は、ゆっくり
+    mapFaces(steps, M.sf || 1);
     let tt = MAP_T.slide + MAP_T.hold; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; return { a, b }; }); // 途中の街では 止まらず通りぬける(着いた街で だけ止まる)
     M.steps = steps; M.tl = tl; M.endT = tt; M.t0 = __now() - (MAP_T.slide + MAP_T.hold); M.go = dest; M.ask = null; M.back = dest < M.from; M.capSay = false; NSND.sfx('select', 0.6);
     if (M.back) { // 下の街(修行)へ歩き出すとき、声を出す。 歩きは そのまま続く。 修行のポイントが上限のときは、段位ごとに はじめての1回だけ「これ以上は成長しない」を話す
