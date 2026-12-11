@@ -2053,7 +2053,7 @@
   let dByName = null; const dFind = (nm) => { if (!dByName) { dByName = {}; D_().list.forEach((e, i) => [e.n].concat(e.a).forEach((t) => { if (t && dByName[t] == null) dByName[t] = i; })); } return dByName[nm]; };
   const dStar = (e) => STAR.includes(e.n), DPER = 10, DM = DCAT.map((c) => c[1]).concat('五十音');
   const dIdsOf = (m, row) => { const L = D_().list, all = L.map((e, i) => i); return m < 8 ? all.filter((i) => L[i].c === DCAT[m][0]) : all.filter((i) => dRow(L[i]) === row).sort((a, b) => hira(L[a].y).localeCompare(hira(L[b].y), 'ja')); };
-  const dItems = (d) => { const L = D_().list; if (d.m === 8 && d.kana == null) return KROW.map((k, i) => ({ n: k + ' の行', r: dIdsOf(8, i).length + '語', row: i })); return dIdsOf(d.m, d.kana).map((i) => ({ n: L[i].n, r: L[i].y, id: i, star: dStar(L[i]) })); };
+  const dItems = (d) => { const L = D_().list; if (d.m === 8 && d.kana == null) return KROW.map((k, i) => ({ n: k + ' の行', r: dIdsOf(8, i).length + '語', row: i })); const base = dIdsOf(d.m, d.kana).map((i) => ({ n: L[i].n, r: L[i].y, id: i, star: dStar(L[i]) })); return d.m === 2 ? [{ n: '点数早見表', r: 'てんすうはやみひょう', tbl: 'han' }, { n: '符の早見表', r: 'ふのはやみひょう', tbl: 'fu' }].concat(base) : base; }; // 「点数・符」の先頭に 早見表(勉強の地図と 同じ表)
   function startDict() { try { petBump('vw'); } catch (e) { /* ignore */ } S.dict = { view: 'main', foc: 0, m: 0, kana: null, sel: 0, id: 0, rel: -1, hist: [], ids: [] }; S.mode = 'dict'; dirty(); }
   function dTiles(str) { return String(str).split(' ').map((grp) => { const m = grp.match(/^(\d+)([mpsz])$/); if (!m) return { sep: grp }; const base = { m: 0, p: 9, s: 18, z: 27 }[m[2]]; return { tiles: m[1].split('').map((c) => ({ t: base + (c === '0' ? 4 : +c - 1), red: c === '0' })) }; }); }
   function dTileRow(str, x, y, availW, maxTw) { // 幅に、きっちり入る大きさで、牌を1列に並べる
@@ -2065,22 +2065,23 @@
   function dChips(items, x, y, maxw, selK, right) { // ことばの札を、並べて、はしで折り返す。 戻り値: つぎの y
     let cx = x, cy = y; items.forEach((s, k) => { const w = gfx.measure(s, 18) + 20; if (cx + w > x + maxw && cx > x) { cx = x; cy += 32; } const on = k === selK; rrect(cx, cy, w, 28, 12, on ? [255, 214, 58] : GREEN); text(s, cx + w / 2, cy + 5, 18, on ? INK : WHITE, 1); cx += w + 6; }); return cy + 34;
   }
-  function dBtn(x, y, w, h, n, r, on, star) { // 名前+ふりがなだけのボタン(文字が上下に はみ出さない余白つき)
-    panel(x, y, w, h, 12, on ? YEL : WHITE, on ? [160, 110, 0] : GREEN, on ? 4 : 2, 255);
+  function dBtn(x, y, w, h, n, r, on, star, tbl) { // 名前+ふりがなだけのボタン(文字が上下に はみ出さない余白つき) / tbl: 早見表(うすい緑)
+    panel(x, y, w, h, 12, on ? YEL : tbl ? [214, 238, 206] : WHITE, on ? [160, 110, 0] : GREEN, on ? 4 : 2, 255);
     text(r, x + w / 2, y + 5, 15, [90, 90, 80], 1); const sz = fitSz(n, 28, w - (star ? 56 : 28), 16); text(n, x + w / 2 + (star ? 12 : 0), y + 23 + Math.round((28 - sz) / 2), sz, INK, 1);
     if (star) text('★', x + w / 2 - gfx.measure(n, sz) / 2 - 10, y + 26, 20, [214, 150, 0], 1);
     if (on) { rrect(x + w - 40, y + 14, 32, 36, 8, [160, 110, 0]); text('▶', x + w - 24, y + 21, 22, WHITE, 1); } // 選んでいるボタン: 「押すと ひらく」の目印
   }
   function drawDict() {
     const d = S.dict, L = D_().list;
+    if (d.view === 'tbl') { drawPtTable(d.tbl); return; }
     if (d.view === 'main') {
       const items = dItems(d), np = Math.max(1, Math.ceil(items.length / DPER)), pg = Math.floor(d.sel / DPER);
       quizFrame('麻雀用語じてん', '', d.foc === 1 && items.length ? (d.sel + 1) + ' / ' + items.length + ' 語' : '', '');
-      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : '決定ボタンを押すと、くわしい説明が ひらきます', 501, 418, 22, WHITE, 1); text(d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
+      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : (items[d.sel] && items[d.sel].tbl ? '決定ボタンを押すと、早見表が ひらきます' : '決定ボタンを押すと、くわしい説明が ひらきます'), 501, 418, 22, WHITE, 1); text(d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
       DM.forEach((c, i) => { const cur = d.m === i, f = d.foc === 0 && cur && !S.bbf; panel(14, 56 + i * 40, 176, 36, 10, f ? YEL : cur ? [60, 130, 60] : [50, 70, 60], f ? [160, 110, 0] : cur ? [150, 200, 140] : [74, 97, 84], f ? 4 : 2, 255); text(c, 102, 56 + i * 40 + (c.length > 6 ? 9 : 7), c.length > 6 ? 17 : 20, f ? INK : cur ? WHITE : [185, 201, 189], 1); });
       { // 一覧は 1段ずつ動く(学習の一覧と同じ): カーソルは4段めで止まり、下の2段は うすく(まだ先があると分かる)
         const VR = 6, rowsN = Math.ceil(items.length / 2), selRow = Math.floor(d.sel / 2), topRow = rowsN <= VR ? 0 : Math.max(0, Math.min(selRow - 3, rowsN - VR));
-        for (let r = 0; r < VR; r++) for (let c = 0; c < 2; c++) { const idx = (topRow + r) * 2 + c; if (idx >= items.length) break; const it = items[idx]; dBtn(204 + c * 302, 54 + r * 58, 292, 54, it.n, it.r, d.foc === 1 && !S.bbf && idx === d.sel, it.star); }
+        for (let r = 0; r < VR; r++) for (let c = 0; c < 2; c++) { const idx = (topRow + r) * 2 + c; if (idx >= items.length) break; const it = items[idx]; dBtn(204 + c * 302, 54 + r * 58, 292, 54, it.n, it.r, d.foc === 1 && !S.bbf && idx === d.sel, it.star, !!it.tbl); }
         if (topRow + VR < rowsN) { fill(200, 54 + 4 * 58 - 2, 600, 58, [8, 24, 18], 90); fill(200, 54 + 5 * 58 - 2, 600, 58, [8, 24, 18], 150); }
         if (topRow > 0) gPoly([[484, 56], [518, 56], [501, 41]], YEL, 235); if (topRow + VR < rowsN) gPoly([[484, 393], [518, 393], [501, 408]], YEL, 235); // 矢印は、大きめに
       }
@@ -2099,6 +2100,7 @@
   }
   function dictKey(k) {
     const d = S.dict; dirty();
+    if (d.view === 'tbl') { ptTblKey(d.tbl, k, () => { d.view = 'main'; }); return; } // 早見表を 見ているとき
     if (d.view === 'main') {
       if (d.foc === 0) {
         if (k === 'up') { if (d.m === 0) S.bbf = true; else { d.m--; d.kana = null; d.sel = 0; } } else if (k === 'down') { d.m = (d.m + 1) % DM.length; d.kana = null; d.sel = 0; }
@@ -2109,14 +2111,14 @@
       if (k === 'left') { if (d.sel % 2 === 0) d.foc = 0; else d.sel--; } else if (k === 'right') { if (d.sel + 1 < n && d.sel % 2 === 0) d.sel++; }
       else if (k === 'up') { if (d.sel - 2 >= 0) d.sel -= 2; } else if (k === 'down') { if (d.sel + 2 < n) d.sel += 2; else if (d.sel % 2 === 1 && d.sel + 1 < n) d.sel = n - 1; }
       else if (k === 'back') { if (d.m === 8 && d.kana != null) { d.kana = null; d.sel = 0; } else d.foc = 0; }
-      else if (k === 'ok') { const it = items[d.sel]; if (!it) return; if (it.row != null) { d.kana = it.row; d.sel = 0; } else { d.ids = items.map((x) => x.id); d.id = it.id; d.rel = -1; d.hist = []; d.view = 'detail'; } }
+      else if (k === 'ok') { const it = items[d.sel]; if (!it) return; if (it.tbl) { d.tbl = { kind: it.tbl, page: 0 }; d.view = 'tbl'; } else if (it.row != null) { d.kana = it.row; d.sel = 0; } else { d.ids = items.filter((x) => x.id != null).map((x) => x.id); d.id = it.id; d.rel = -1; d.hist = []; d.view = 'detail'; } }
       return;
     }
     const n = d.ids.length, at = d.ids.indexOf(d.id), rels = d.rels || [];
     if (k === 'left' || k === 'right') { if (at >= 0) { d.sel = (at + (k === 'left' ? n - 1 : 1)) % n; d.id = d.ids[d.sel]; d.rel = -1; d.hist = []; } }
     else if (k === 'up') { if (rels.length) d.rel = d.rel <= 0 ? rels.length - 1 : d.rel - 1; } else if (k === 'down') { if (rels.length) d.rel = d.rel + 1 >= rels.length ? 0 : d.rel + 1; }
     else if (k === 'ok') { if (d.rel >= 0 && rels[d.rel] != null) { d.hist.push(d.id); d.id = dFind(rels[d.rel]); d.rel = -1; } }
-    else if (k === 'back') { if (d.hist.length) { d.id = d.hist.pop(); d.rel = -1; } else { d.view = 'main'; d.sel = Math.max(0, at); } }
+    else if (k === 'back') { if (d.hist.length) { d.id = d.hist.pop(); d.rel = -1; } else { d.view = 'main'; d.sel = Math.max(0, dItems(d).findIndex((x) => x.id === d.id)); } }
   }
   /* ---- 学習コーナー(地図 → 読み物 → クイズ。しおりと「おぼえた」を覚えておく) ---- */
   const LKEY = 'mj_learn';
@@ -2184,15 +2186,17 @@
       if (t > 2.0) { const d = ((t - 2.0) * 80) % 76; rrect(514, 212 + Math.round(d), 12, 18, 6, [120, 190, 240]); } // 冷や汗が 流れる
       if (t > 2.2) { fx('s', 'select'); text('むずかしそう…', 290, 330 + Math.round(eOut((t - 2.2) / 0.4) * 30), 28, [210, 225, 205], 1); }
     } else if (i === 1) {
-      const base = 392, h1 = Math.round(96 * eOut((t - 0.3) / 0.6)), h2 = Math.round(176 * eOut((t - 2.9) / 0.7));
-      if (h1 > 0) { rrect(40, base - h1, 230, h1, 8, [80, 150, 70]); if (h1 > 90) { text('第1段階', 155, base - 88, 24, WHITE, 1); text('飜だけ!', 155, base - 54, 32, YEL, 1); } }
-      if (h2 > 0) { rrect(270, base - h2, 250, h2, 8, [190, 90, 70]); if (h2 > 170) { text('第2段階', 395, base - 168, 24, WHITE, 1); text('符も 数える', 395, base - 134, 32, YEL, 1); text('(おまけ)', 395, base - 90, 20, [255, 225, 205], 1); } }
-      const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [56, base - 46], P1 = [140, base - 96 - 46], P2 = [382, base - 176 - 46];
+      // 階段: 第1段階(低い) → 第2段階(高い)。 生徒の駒は「旗の となり」に のぼり、 ラベル(★合格ライン / ◎目標)は 旗の 反対がわ(段の左はし)に 出す ← 駒と文字が かさならない
+      const base = 396, H1 = 88, H2 = 136, T1 = base - H1, T2 = base - H2, h1 = Math.round(H1 * eOut((t - 0.3) / 0.6)), h2 = Math.round(H2 * eOut((t - 2.9) / 0.7));
+      if (h1 > 0) { rrect(40, base - h1, 230, h1, 8, [80, 150, 70]); if (h1 >= H1 - 4) { text('第1段階', 155, T1 + 8, 24, WHITE, 1); text('飜だけ!', 155, T1 + 38, 32, YEL, 1); } }
+      if (h2 > 0) { rrect(270, base - h2, 250, h2, 8, [190, 90, 70]); if (h2 >= H2 - 4) { text('第2段階', 395, T2 + 8, 24, WHITE, 1); text('符も 数える', 395, T2 + 38, 32, YEL, 1); text('(おまけ)', 395, T2 + 86, 20, [255, 225, 205], 1); } }
+      const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [46, base - 50], P1 = [206, T1 - 45], P2 = [464, T2 - 45];
       let pos = P0; if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7);
       if (t > 0.8) { const sq = (t > 1.9 && t < 2.1) || (t > 4.7 && t < 4.9) ? 4 : 0; tile(33, Math.round(pos.x), Math.round(pos.y) + sq, 34, 45 - sq); } // 生徒の駒が 階段を のぼる
       const flag = (x, y, c, t0) => { const g = eOut((t - t0) / 0.4); if (g <= 0.02) return; const ph = Math.round(34 * g); fill(x, y - ph, 3, ph, [235, 235, 225]); if (g > 0.9) gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7) * 3)], [x + 3, y - 18]], c, 255); };
-      flag(244, base - 96, YEL, 2.1); if (t > 2.2) { fx('f1', 'ok'); text('★ 合格ライン', 150, base - 96 - 36 + Math.round(Math.sin(t * 4) * 3), 22, YEL, 1); }
-      flag(504, base - 176, [255, 225, 205], 5.0); if (t > 5.1) { fx('f2', 'ok'); text('◎ 目標', 400, base - 176 - 36 + Math.round(Math.sin(t * 4 + 1) * 3), 22, [255, 225, 205], 1); }
+      const lab = (lb, x, y, bg, ph) => { const w = Math.round(gfx.measure(lb, 22)), yy = y + Math.round(Math.sin(t * 4 + ph) * 3); rrect(x, yy - 3, w + 22, 32, 10, bg); text(lb, x + 11 + Math.round(w / 2), yy, 22, WHITE, 1); }; // 色のついた札に 白い文字(うすい色の文字は 読みにくい)・左はしそろえ
+      flag(244, T1, YEL, 2.1); if (t > 2.2) { fx('f1', 'ok'); lab('★ 合格ライン', 40, T1 - 36, [58, 128, 58], 0); }
+      flag(504, T2, [255, 190, 140], 5.0); if (t > 5.1) { fx('f2', 'ok'); lab('◎ 目標', 282, T2 - 36, [180, 78, 58], 1); }
     } else if (i === 2) {
       const cols = [[90, 150, 70], [210, 150, 40], [50, 110, 170], [190, 70, 60]], names = ['①役', '②飜', '③早見表', '④点数'], CW = 122, T = [0.3, 1.3, 2.3, 3.3];
       for (let k = 0; k < 4; k++) {
