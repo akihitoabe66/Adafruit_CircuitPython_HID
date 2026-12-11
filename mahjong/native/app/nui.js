@@ -1801,6 +1801,7 @@
       q.disp = (p.hand || []).slice().sort((a, b) => a.t - b.t);
       q.rv = qRiverInfo(p); { const hs = mark(p.sit || '') + (p.sit ? '\n' : '') + mark(String(p.prompt || '').replace(/<span class="cc-s">[\s\S]*?<\/span>/g, '').replace(/(<br\s*\/?>\s*)+$/, '')), f = q.rv ? (q.rv.cp ? fitRich(hs, [20, 18, 16], 770, 64) : fitRich(hs, [26, 24, 22, 20, 18], 770, 110)) : fitRich(hs, [30, 28, 26, 24, 22, 20, 18], 770, p.kind === 'choice' ? 140 : 262); q.hsz = f.sz; q.head = f.lines; q.hh = f.h; }
       q.opts = (p.options || []).slice(0, 4).map((o) => { const f = fitRich(mark(o.html), [28, 26, 24, 22, 20, 18], 290, 50); return { id: o.id, lines: f.lines, sz: f.sz, h: f.h }; });
+      if (q.peek && p.kind === 'choice' && !q.disp.length && q.opts.length === 4) q.opts.push({ id: '__peek', peek: true, lines: [], sz: 20, h: 0 }); // 5つ目: 「早見表を みる」(ヒント)
       dirty();
     }, 60);
   }
@@ -1829,7 +1830,7 @@
     q.res = r; q.phase = 'res'; q.scroll = 0; if (r.r === 'ok') q.ok++; try { if (q.rank) qlAnswer(q, p, r.r === 'ok'); } catch (e) { print('ql err ' + e); } NSND.sfx(r.r === 'ok' ? 'ok' : 'ng', 0.7); q.wrongRun = r.r === 'ng' ? (q.wrongRun || 0) + 1 : 0; r.alt = r.r === 'ng' && q.wrongRun % 2 === 0; // つづけて まちがえたとき、2回目は「ちがうよ」(同じ声ばかりにならないように)
     setTimeout(() => { try { const kq = 'q:' + (r.r === 'ok' ? '正解' : r.r === 'near' ? 'おしい' : r.alt ? 'ちがうよ' : '不正解'), nk = Math.random() < 0.3 ? NSND.nd(r.r === 'ok' ? 'bright' : r.r === 'near' ? 'flat' : 'firm') : null; NSND.speak(nk ? [kq, '.', nk] : [kq]); } catch (e) { /* ignore */ } }, 500); // 答え合わせの声(「なのだ」は30%。正解は明るい2・おしいはフラット3・まちがいは言い切り1。声が終わってから)
     { // 解説は、入りきる大きさの字で出す。長いときは、おまけの説明(小さな注)と、うしろの段落を はぶいて、スクロールさせない
-      const paras = mark(String(r.html).replace(/<div class="cc-s">[\s\S]*?<\/div>/g, '')).split('\n').filter((x) => x.trim() !== '');
+      const paras = mark((q.learn ? String(r.html).replace(/<\/p>/g, '<br>') : String(r.html)).replace(/<div class="cc-s">[\s\S]*?<\/div>/g, '')).split('\n').filter((x) => x.trim() !== '');
       let f = null; while (paras.length) { f = fitRich(paras.join('\n'), [28, 26, 24, 22, 20], 730, 236); if (f.h <= 236 || paras.length <= 1) break; paras.pop(); }
       if (!f) f = fitRich('', [20], 730, 236); q.rsz = f.sz; q.rlines = f.lines; q.rh = f.h;
     } dirty();
@@ -1843,6 +1844,7 @@
       else if (k === 'ok') { const go = q.confirm.idx === 1; q.confirm = null; if (go) { const o = q.onEnd; S.quiz = null; if (o) o(q.ok, q.total, false); else S.mode = 'menu'; } }
       dirty(); return;
     }
+    if (q.tbl) { ptTblKey(q.tbl, k, () => { q.tbl = null; }); dirty(); return; } // 早見表を 見ているとき
     if (k === 'back') { if (q.phase === 'end' || q.phase === 'intro') { quizClose(); return; } q.confirm = { idx: 0 }; dirty(); return; }
     if (q.phase === 'gen') return;
     if (q.phase === 'intro') { if (k === 'ok') quizNext(); else if (k === 'back') quizClose(); dirty(); return; }
@@ -1852,7 +1854,7 @@
     if (q.phase === 'ask') {
       const p = q.p;
       if (p.kind === 'tile') { const n = q.disp.length; if (k === 'left') q.idx = wrap(q.idx - 1, n); else if (k === 'right') q.idx = wrap(q.idx + 1, n); else if (k === 'up') q.idx = 0; else if (k === 'down') q.idx = n - 1; else if (k === 'ok') quizAnswer(q.disp[q.idx]); } // ▲ で 左はし、▼ で 右はし
-      else { const n = q.opts.length; if (k === 'left' || k === 'right') q.idx = wrap(q.idx + (k === 'left' ? -1 : 1), n); else if (k === 'up') q.idx = Math.max(0, q.idx - 2); else if (k === 'down') q.idx = Math.min(n - 1, q.idx + 2); else if (k === 'ok') quizAnswer(q.opts[q.idx].id); }
+      else { const n = q.opts.length; if (k === 'left' || k === 'right') q.idx = wrap(q.idx + (k === 'left' ? -1 : 1), n); else if (k === 'up') q.idx = Math.max(0, q.idx - 2); else if (k === 'down') q.idx = Math.min(n - 1, q.idx + 2); else if (k === 'ok') { const o = q.opts[q.idx]; if (o.peek) q.tbl = { kind: q.peek, page: 0 }; else quizAnswer(o.id); } }
       dirty(); return;
     }
     if (q.phase === 'res') {
@@ -1891,6 +1893,7 @@
   let QSEQ = 0;
   function drawQuiz() {
     const q = S.quiz; const p = q.p;
+    if (q.tbl) { drawPtTable(q.tbl, true); return; }
     if (q.phase === 'gen') { quizFrame(q.title, '', '', ''); text('問題を作っています…', SW / 2, 200, 28, WHITE, 1); return; }
     if (q.phase === 'intro') { // はじめる前: いまの級と、分野ごとの星
       const D = qlLoad(), I = qlInfo(D.c); quizFrame(q.title, '', '', '決定ボタンで はじめる(5問)  /  戻るボタンで もどる');
@@ -1946,6 +1949,7 @@
     if (typeof gfx.layerBegin === 'function') cached(12, 'qz' + (p._id || (p._id = ++QSEQ)), stat); else stat();
     if (p.kind === 'choice') q.opts.forEach((o, i) => {
       const x = 30 + (i % 2) * 394, y = 202 + Math.floor(i / 2) * 62, sel = q.idx === i;
+      if (o.peek) { panel(x, y, 378, 54, 14, sel ? YEL : [214, 232, 250], sel ? [160, 110, 0] : [60, 110, 170], sel ? 4 : 3, 255); text('表を みる(ヒント)', x + 189, y + 13, 24, INK, 1); return; }
       panel(x, y, 378, 54, 14, sel ? YEL : WHITE, sel ? [160, 110, 0] : GREEN, sel ? 4 : 3, 255); rrect(x + 10, y + 10, 34, 34, 17, sel ? [160, 110, 0] : GREEN); text('1234'[i], x + 27, y + 15, 24, WHITE, 1); /* コントローラーの A・B ボタンと まぎらわしいので、数字に。 丸の まんなかに くるよう 位置も直した */
       const sub = p.cat === 'push' ? ({ push: '手を進める牌を切って 勝負', mawashi: '安全寄りに 受けつつ 進める', fold: '手を崩して 安全牌だけ 切る' })[o.id] : null; // 押し引き: 3つの選びかたの意味を、小さく添える
       richDraw(o.lines, x + 44 + 167, y + (sub ? 3 : Math.round((54 - o.h) / 2)), o.sz, INK, 0, true); if (sub) text(sub, x + 44 + 167, y + 32, 15, [90, 90, 80], 1);
@@ -2029,40 +2033,170 @@
   }
   /* ---- 学習コーナー(地図 → 読み物 → クイズ。しおりと「おぼえた」を覚えておく) ---- */
   const LKEY = 'mj_learn';
-  function learnLoad() { try { const v = JSON.parse(localStorage.getItem(LKEY)); if (v && v.done) return v; } catch (e) { /* ignore */ } return { bm: { step: 0, page: 0, read: false }, done: {} }; }
+  function learnLoad() { try { const v = JSON.parse(localStorage.getItem(LKEY)); if (v && v.done) { try { const b = v.bm, k = b && b.id ? MJ.Learn.STEPS.findIndex((x) => x.id === b.id) : -1; if (k >= 0) b.step = k; } catch (e) { /* ignore */ } return v; } } catch (e) { /* ignore */ } return { bm: { step: 0, page: 0, read: false }, done: {} }; }
   function learnSave() { try { localStorage.setItem(LKEY, JSON.stringify(S.learn.d)); } catch (e) { /* ignore */ } }
-  function startLearn() { try { petBump('st'); } catch (e) { /* ignore */ } const d = learnLoad(); S.mode = 'learn'; S.learn = { d, view: 'map', sel: Math.min(d.bm.step || 0, MJ.Learn.STEPS.length - 1), sub: 0, page: 0, scroll: 0 }; dirty(); }
+  function startLearn() { try { petBump('st'); } catch (e) { /* ignore */ } const d = learnLoad(); S.mode = 'learn'; const first = !Object.keys(d.done).length && !d.bm.read && !d.bm.next; S.learn = { d, view: 'map', sel: first && !d.intro && !LEARN_OLD ? -4 : Math.min(d.bm.step || 0, MJ.Learn.STEPS.length - 1), sub: 0, page: 0, scroll: 0 }; if (first && !d.intro && !LEARN_OLD) startShow(S.learn); dirty(); }
   const LEARN_OLD = globalThis.__learnEnv === 'old'; // MJ_LEARN=old で、前の(タブの)見た目に戻る
   const learnPages = () => { const a = [], b = []; if (!LEARN_OLD) return [MJ.Learn.STEPS.map((_, i) => i)]; MJ.Learn.STEPS.forEach((st, i) => (st.lv === '入門' || st.lv === '初級' ? a : b).push(i)); return [a, b]; } // 3ページ目は「用語じてん」、4ページ目は「ビデオ」の入口
   const pgOf = (pgi, sel) => Math.max(0, pgi.findIndex((p) => p.includes(sel))); // 1ページ目: 入門・初級 / 2ページ目: 中級・上級
-  function learnOpen(stepIdx, page) { // 読み物を開く(しおりも、ここに更新)
-    const L = S.learn, st = MJ.Learn.STEPS[stepIdx]; L.step = stepIdx; L.page = Math.max(0, Math.min(st.pages.length - 1, page || 0)); L.scroll = 0; L.view = 'read'; L.cache = null;
-    L.d.bm = { step: stepIdx, page: L.page, read: true }; learnSave(); dirty();
+  function learnOpen(stepIdx, page) { // 読み物を開く(しおりも、ここに更新)。stepIdx < 0 は「目標と進めかた」
+    const L = S.learn, st = stepIdx < 0 ? MJ.Learn.GUIDE : MJ.Learn.STEPS[stepIdx]; L.step = stepIdx; L.page = Math.max(0, Math.min(st.pages.length - 1, page || 0)); L.scroll = 0; L.view = 'read'; L.cache = null;
+    if (stepIdx >= 0) { L.d.bm = { step: stepIdx, page: L.page, read: true, id: st.id }; learnSave(); } dirty();
   }
+  const stageInfo = (D, n) => { const ss = MJ.Learn.STEPS.filter((s) => s.stage === n), done = ss.filter((s) => D.done[s.id]).length; return { n: ss.length, done, left: ss.length - done, clear: done === ss.length }; };
   function learnQuiz(stepIdx) {
     const st = MJ.Learn.STEPS[stepIdx];
     startQuiz({ title: 'ステップ' + (stepIdx + 1) + ' クイズ', gens: () => st.gens, n: st.n, onEnd: (ok, n, finished) => {
       S.mode = 'learn'; S.learn.view = 'map'; S.learn.sel = stepIdx;
-      if (finished && ok >= Math.ceil(n * 0.8)) { S.learn.d.done[st.id] = true; S.learn.sel = Math.min(stepIdx + 1, MJ.Learn.STEPS.length - 1); S.learn.d.bm = { step: S.learn.sel, page: 0, read: false, next: true }; learnSave(); }
+      if (finished && ok >= Math.ceil(n * 0.8)) {
+        const was = stageInfo(S.learn.d, st.stage).clear; S.learn.d.done[st.id] = true;
+        S.learn.sel = Math.min(stepIdx + 1, MJ.Learn.STEPS.length - 1); S.learn.d.bm = { step: S.learn.sel, page: 0, read: false, next: true, id: MJ.Learn.STEPS[S.learn.sel].id }; learnSave();
+        if (!was && stageInfo(S.learn.d, st.stage).clear) { S.learn.cele = st.stage; try { NSND.sfx('slam'); } catch (e) { /* ignore */ } } // 合格ライン(第1段階)・目標(第2段階)を 越えた!
+      }
       dirty();
     } });
-    S.quiz.learn = true;
+    S.quiz.learn = true; if (st.peek) S.quiz.peek = st.peek; // peek: クイズの中から「早見表」を 見られる(han=点数早見表 / fu=符の早見表)
   }
   const SUBS = ['読む', 'クイズに挑戦', '「おぼえた」にする', 'もどる'];
+  /* ---- 学習 はじめの おはなし(紙芝居): 麻雀先生が スライドで「どう勉強して、どうなれるか」を説明する ---- */
+  const c01 = (u) => Math.max(0, Math.min(1, u)), eOut = (u) => 1 - Math.pow(1 - c01(u), 3), eBack = (u) => { u = c01(u); return 1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2); };
+  const ez = (u) => { u = c01(u); return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; };
+  const fmtC = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const SHOW = [ // dur: 絵が ぜんぶ 出そろうまでの秒数(決定ボタンを 1回押すと ここまで早送り、もう1回で つぎへ)
+    { mood: 'greet', mood2: 'advice', dur: 3.8, say: ['こんにちは! 麻雀先生なのだ。', '点数計算は むずかしそう…', 'そう 思っていませんか?'] },
+    { mood: 'advice', mood2: 'ok', dur: 6.2, say: ['だいじょうぶ! 符は あと回しなのだ。', 'まず 第1段階は「飜」だけ。', 'ここまでで 合格ラインです。'] },
+    { mood: 'advice', mood2: 'ok', dur: 6.4, say: ['やることは 4つだけなのだ。', '役を見つけて、飜を数えて、', '早見表を見れば 点数が 出るのだ。'] },
+    { mood: 'ok', mood2: 'cheer', dur: 5.2, say: ['この 早見表が 味方なのだ。', '3飜なら 子のロンは 3,900点。', '表は いつでも 開けるのだ。'] },
+    { mood: 'advice', mood2: 'ok', dur: 7.2, say: ['勉強は 小さく 区切ってあるのだ。', '読む → クイズ → 8割 正解で「合」。', '20ステップで 合格ライン!'] },
+    { mood: 'cheer', mood2: 'cheer', dur: 3.6, say: ['あなたも 簡単に 覚えられるのだ!', 'さあ、いっしょに はじめよう!'] },
+  ];
+  const showCache = (sh, i) => { const c = sh.cc || (sh.cc = {}); if (!c[i]) { const items = SHOW[i].say.map((ln) => { const ls = richWrap(ln, 24, 510); return { ls, h: richH(ls, 24) + 2 }; }); c[i] = { items, bh: Math.max(100, items.reduce((a, o) => a + o.h, 0) + 20) }; } return c[i]; }; // ふきだしの高さは、文(ふりがなで 行が高くなる)に あわせる
+  const fx1 = (sh, k, nm, v) => { const f = sh.fx || (sh.fx = {}); if (!f[k]) { f[k] = 1; try { NSND.sfx(nm || 'select', v || 0.25); } catch (e) { /* ignore */ } } }; // 出てきた瞬間の「ぽん」(1回だけ)
+  function startShow(L) { L.view = 'show'; L.show = { i: 0, t0: __now(), prev: null, fx: {}, cc: {} }; dirty(); }
+  function endShow(L) { // 見おわった(とばした)ら、地図へ。はじめての人は ステップ1に カーソルを合わせる
+    L.view = 'map'; L.show = null; if (!L.d.intro) { L.d.intro = 1; learnSave(); if (!Object.keys(L.d.done).length && !L.d.bm.read) L.sel = 0; } dirty();
+  }
+  function showGoto(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now }; sh.i = n; sh.t0 = now; sh.fx = {}; }
+  function showKey(k) {
+    const L = S.learn, sh = L.show; if (!sh) { L.view = 'map'; return; }
+    const now = __now(), el = (now - sh.t0) / 1000, sl = SHOW[sh.i], N = SHOW.length;
+    if (k === 'back') endShow(L);
+    else if (k === 'left') { if (sh.i > 0) showGoto(sh, sh.i - 1); }
+    else if (sh.prev && now - sh.prev.t1 < 500) sh.prev = null; // 切りかえの最中は、すぐ 切りかえおわり
+    else if (k === 'right') { if (sh.i < N - 1) showGoto(sh, sh.i + 1); }
+    else if (k === 'ok') { if (el - 0.4 < sl.dur) sh.t0 = now - (sl.dur + 1.5) * 1000; else if (sh.i < N - 1) showGoto(sh, sh.i + 1); else endShow(L); } // 絵が動いている途中は 早送り(もう一度で つぎへ)
+    dirty();
+  }
+  function showBg(clear) { if (clear) gfx.clear(14, 40, 30); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 165); fill(0, 48, SW, 2, [150, 190, 140], 160); }
+  function drawShowArt(sh, i, t, live) { // 左の絵(スライドごとに、順番に 動いて出てくる)
+    const fx = (k, nm) => { if (live) fx1(sh, i + k, nm); };
+    if (i === 0) {
+      const u = eBack((t - 0.2) / 0.6), w = Math.round(440 * u), h = Math.round(120 * u);
+      if (u > 0.05) { fx('a', 'select'); panel(290 - Math.round(w / 2), 250 - Math.round(h / 2), w, h, 20, CREAM, GREEN, 4, 255); if (u > 0.85) text('点数計算', 290, 222 + Math.round(Math.sin(t * 2) * 2), 56, INK, 1); }
+      [[80, 196], [500, 200], [480, 340], [100, 340]].forEach((q, k) => { const a = c01((t - 0.9 - k * 0.25) / 0.3); if (a > 0.05) { fx('q' + k, 'click'); text('？', q[0], q[1] + Math.round(Math.sin(t * 3 + k * 1.7) * 7), Math.max(12, Math.round((56 + Math.sin(t * 4 + k) * 5) * eBack(a))), [255, 190, 150], 1); } });
+      if (t > 2.0) { const d = ((t - 2.0) * 80) % 76; rrect(514, 212 + Math.round(d), 12, 18, 6, [120, 190, 240]); } // 冷や汗が 流れる
+      if (t > 2.2) { fx('s', 'select'); text('むずかしそう…', 290, 330 + Math.round(eOut((t - 2.2) / 0.4) * 30), 28, [210, 225, 205], 1); }
+    } else if (i === 1) {
+      const base = 392, h1 = Math.round(96 * eOut((t - 0.3) / 0.6)), h2 = Math.round(176 * eOut((t - 2.9) / 0.7));
+      if (h1 > 0) { rrect(40, base - h1, 230, h1, 8, [80, 150, 70]); if (h1 > 90) { text('第1段階', 155, base - 88, 24, WHITE, 1); text('飜だけ!', 155, base - 54, 32, YEL, 1); } }
+      if (h2 > 0) { rrect(270, base - h2, 250, h2, 8, [190, 90, 70]); if (h2 > 170) { text('第2段階', 395, base - 168, 24, WHITE, 1); text('符も 数える', 395, base - 134, 32, YEL, 1); text('(おまけ)', 395, base - 90, 20, [255, 225, 205], 1); } }
+      const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [56, base - 46], P1 = [140, base - 96 - 46], P2 = [382, base - 176 - 46];
+      let pos = P0; if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7);
+      if (t > 0.8) { const sq = (t > 1.9 && t < 2.1) || (t > 4.7 && t < 4.9) ? 4 : 0; tile(33, Math.round(pos.x), Math.round(pos.y) + sq, 34, 45 - sq); } // 生徒の駒が 階段を のぼる
+      const flag = (x, y, c, t0) => { const g = eOut((t - t0) / 0.4); if (g <= 0.02) return; const ph = Math.round(34 * g); fill(x, y - ph, 3, ph, [235, 235, 225]); if (g > 0.9) gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7) * 3)], [x + 3, y - 18]], c, 255); };
+      flag(244, base - 96, YEL, 2.1); if (t > 2.2) { fx('f1', 'ok'); text('★ 合格ライン', 150, base - 96 - 36 + Math.round(Math.sin(t * 4) * 3), 22, YEL, 1); }
+      flag(504, base - 176, [255, 225, 205], 5.0); if (t > 5.1) { fx('f2', 'ok'); text('◎ 目標', 400, base - 176 - 36 + Math.round(Math.sin(t * 4 + 1) * 3), 22, [255, 225, 205], 1); }
+    } else if (i === 2) {
+      const cols = [[90, 150, 70], [210, 150, 40], [50, 110, 170], [190, 70, 60]], names = ['①役', '②飜', '③早見表', '④点数'], CW = 122, T = [0.3, 1.3, 2.3, 3.3];
+      for (let k = 0; k < 4; k++) {
+        const t0 = T[k]; if (t < t0) continue; fx('c' + k, 'click'); const u = eBack((t - t0) / 0.45), x = 30 + k * 136, y = 196 + Math.round((1 - u) * -70), s = t - t0 - 0.4;
+        rrect(x, y, CW, 150, 10, cols[k]); rrect(x + 3, y + 31, CW - 6, 116, 8, CREAM); text(names[k], x + CW / 2, y + 3, 22, WHITE, 1);
+        if (k === 0) { [1, 2, 3].forEach((tt, j) => { const a = eBack((s - j * 0.15) / 0.25); if (s > j * 0.15) tile(tt, x + 12 + j * 32, y + 44 + Math.round((1 - a) * -16), 28, 37); }); if (s > 0.5) text('タンヤオ', x + CW / 2, y + 90, 20, INK, 1); if (s > 0.8) text('+ リーチ', x + CW / 2, y + 114, 18, INK, 1); }
+        else if (k === 1) { const eq = ['1', '1 + 1', '1 + 1 + 1'][s > 0.8 ? 2 : s > 0.4 ? 1 : 0]; if (s > 0) text(eq, x + CW / 2, y + 52, 24, INK, 1); if (s > 1.3) text('= 3飜', x + CW / 2, y + 86, Math.max(12, Math.round(34 * eBack((s - 1.3) / 0.3))), QRED, 1); }
+        else if (k === 2) { const idx = s < 0 ? -1 : Math.min(2, Math.floor(s / 0.3)); for (let r = 0; r < 4; r++) fill(x + 14, y + 42 + r * 19, CW - 28, 15, r === idx ? (s > 1 && Math.sin(s * 14) > 0 ? [255, 120, 70] : [255, 206, 70]) : [222, 222, 204]); if (s > 0.9) text('3飜の 行', x + CW / 2, y + 120, 18, INK, 1); }
+        else { const v = Math.round(3900 * eOut(s / 0.9) / 100) * 100; if (s > 0) text(fmtC(v) + '点', x + CW / 2, y + 56, 30, INK, 1); if (s > 1) text('子の ロン', x + CW / 2, y + 100, 18, [90, 90, 80], 1); }
+        if (k > 0) text('▶', x - 7 + Math.round(Math.sin(t * 6) * 2), y + 68, 20, YEL, 1);
+      }
+      if (t > 5.2) text('これだけで 点数が 出せます', 290, 372 + Math.round((1 - eOut((t - 5.2) / 0.4)) * 14), 26, YEL, 1);
+    } else if (i === 3) {
+      const X = 30, LW = 100, CW = 104, Y0 = 180, RH = 30, rows = MJ.Learn.hanTable().slice(0, 5), heads = ['飜', '子 ロン', '子 ツモ', '親 ロン', '親 ツモ'];
+      heads.forEach((hd, c) => { const x = c ? X + LW + (c - 1) * CW : X, w = (c ? CW : LW) - 3, fl = c === 1 && t > 3.3 && Math.sin(t * 12) > 0; rrect(x, Y0, w, 28, 6, fl ? [255, 214, 90] : c === 0 ? [60, 110, 80] : c < 3 ? [60, 120, 180] : [190, 80, 70]); text(hd, x + w / 2, Y0 + 4, 18, fl ? INK : WHITE, 1); });
+      rows.forEach((r, k) => { const t0 = 0.3 + 0.3 * k; if (t < t0) return; fx('r' + k, 'click'); const ox = Math.round((1 - eOut((t - t0) / 0.35)) * -260), y = Y0 + 32 + k * RH;
+        fill(X + ox, y, LW + 4 * CW - 3, RH - 2, k === 4 ? [255, 232, 160] : k % 2 ? [244, 240, 222] : [230, 236, 212]); text(r.lab.split(' ')[0], X + 12 + ox, y + 4, 19, INK);
+        r.c.forEach((v, c) => text(v, X + LW + c * CW + (CW - 3) / 2 + ox, y + 4, fitSz(v, 19, CW - 10, 12), INK, 1)); });
+      if (t > 2.2) { const idx = t < 3.2 ? Math.min(2, Math.floor((t - 2.2) / 0.5)) : 2, y = Y0 + 32 + idx * RH, w = 3 + Math.round(Math.abs(Math.sin(t * 5)) * 2); frame(X - 4, y - 3, LW + 4 * CW + 3, RH + 3, [240, 60, 50], w); text('▶', X - 14 + Math.round(Math.sin(t * 8) * 2), y + 6, 16, [240, 60, 50], 1); } // 赤い枠が 上から 3飜まで おりてくる
+      if (t > 3.3) { fx('hit', 'ok'); const y = Y0 + 32 + 2 * RH, sz = Math.max(12, Math.round(19 + 9 * eBack((t - 3.3) / 0.4))); fill(X + LW, y, CW - 3, RH - 2, [255, 214, 90]); text('3,900', X + LW + (CW - 3) / 2, y + 4 - Math.round((sz - 19) / 3), sz, QRED, 1); }
+      if (t > 4.0) text('3飜 → 子の ロンは 3,900点', 290, 368 + Math.round((1 - eOut((t - 4.0) / 0.4)) * 14), 26, YEL, 1);
+    } else if (i === 4) {
+      [['読む', '短い 読み物', [90, 150, 70]], ['クイズ', '8割 正解で', [210, 150, 40]]].forEach((c, k) => { const t0 = 0.3 + 0.8 * k; if (t < t0) return; fx('c' + k, 'click'); const u = eBack((t - t0) / 0.45), x = 30 + k * 175, y = 184 + Math.round((1 - u) * -60);
+        rrect(x, y, 150, 104, 12, c[2]); text(c[0], x + 75, y + 16, 38, WHITE, 1); text(c[1], x + 75, y + 68, 20, WHITE, 1); if (t > t0 + 0.4) text('▶', x + 162 + Math.round(Math.sin(t * 6) * 3), y + 40, 22, YEL, 1); });
+      if (t > 1.9) { const u = eBack((t - 1.9) / 0.5), z = Math.round(104 * u), cx = 455, cy = 236; if (z > 8) { fx('st', 'slam'); rrect(cx - Math.round(z / 2) - 4, cy - Math.round(z / 2) - 4, z + 8, z + 8, Math.round(z / 2) + 4, [190, 235, 190]); rrect(cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, Math.round(z / 2), [60, 138, 60]); if (z > 80) text('合', cx, cy - 30, 60, WHITE, 1); } }
+      if (t > 2.6) { const n = Math.min(20, Math.floor((t - 2.6) / 0.14) + 1); text('おぼえた  ' + n + ' / 20', 30, 294, 20, WHITE);
+        for (let k = 0; k < 20; k++) { const x = 30 + (k % 10) * 52, y = 322 + Math.floor(k / 10) * 26, on = k < n; rrect(x, y, 46, 20, 5, on ? (k === 19 ? [240, 190, 40] : [60, 138, 60]) : [40, 70, 56]); if (on && k === 19) text('★', x + 23, y + 1, 16, WHITE, 1); } }
+      if (t > 5.6) { fx('cap', 'ok'); text('20ステップ ぜんぶ「合」で 合格ライン!', 290, 374 + Math.round((1 - eOut((t - 5.6) / 0.4)) * 14), 24, YEL, 1); }
+    } else {
+      for (let k = 0; k < 26; k++) { const x = 24 + (k * 97) % 536, sp = 70 + (k * 37) % 60, y = 150 + ((t * sp + k * 41) % 270), w = 6 + Math.round(Math.abs(Math.sin(t * 6 + k)) * 6); if (t > 0.4) fill(x, y, w, 10, [[255, 214, 90], [255, 130, 110], [140, 220, 150], [130, 190, 255], [240, 240, 240]][k % 5]); } // 紙ふぶき
+      const a = eBack((t - 0.3) / 0.5), b = eBack((t - 0.9) / 0.5);
+      if (a > 0.05) { fx('a', 'ok'); text('あなたも', 290, 196, Math.max(12, Math.round(40 * a)), WHITE, 1); }
+      if (b > 0.05) { fx('b', 'ok'); text('簡単に 覚えられます!', 290, 250 - Math.round(Math.sin(t * 5) * 3), Math.max(12, Math.round(46 * b)), YEL, 1); }
+      [[60, 190], [520, 200], [90, 330], [500, 320], [300, 150]].forEach((c, k) => { const w = Math.sin(t * 5 + k * 1.7), sz = w > 0.5 ? 34 : w > -0.2 ? 26 : w > -0.7 ? 20 : 0; if (sz && t > 0.6) text('★', c[0], c[1], sz, [255, 214, 90], 1); });
+      if (t > 1.8) { const p = 1 + 0.04 * Math.sin(t * 5), w = Math.round(380 * p); rrect(290 - Math.round(w / 2), 340, w, 52, 14, YEL); text('決定ボタンで 勉強を はじめる', 290, 351, 25, INK, 1); }
+    }
+  }
+  function drawShowPage(sh, i, t, ox, live) { // ふきだし + 絵(1ページぶん)。ox: 横にずらす量(切りかえのとき 右から すべって入る)
+    const c = showCache(sh, i), bh = c.bh, by = 54 + bh, ay = Math.max(0, by - 178);
+    S.vx = ox; S.vy = 0; gfx.view(ox, 0);
+    panel(24, 54, 548, bh, 16, CREAM, GREEN, 3, 255); gPoly([[470, by - 2], [520, by - 2], [606, 214]], GREEN, 255); gPoly([[476, by - 4], [514, by - 4], [592, 208]], CREAM, 255);
+    let y = 64; c.items.forEach((o, k) => { const t0 = 0.5 + 0.9 * k, u = c01((t - t0) / 0.6); if (t >= t0) { if (live) fx1(sh, 'l' + k, 'select', 0.2); gfx.clip(30, y - 2, Math.max(1, Math.round(530 * eOut(u))), o.h + 8); richDraw(o.ls, 42, y, 24, INK, 0); gfx.clip(); if (u < 1) text('▶', 36 + Math.round(530 * eOut(u)), y + 8, 14, [214, 150, 0]); } y += o.h; }); // 1行ずつ、左から 書かれていく
+    S.vy = ay; gfx.view(ox, ay); drawShowArt(sh, i, t, live);
+    gfx.view(0, 0); S.vx = 0; S.vy = 0;
+  }
+  function drawShow(L) {
+    const sh = L.show, i = sh.i, sl = SHOW[i], N = SHOW.length, now = __now(), el = (now - sh.t0) / 1000;
+    if (sh.prev && now - sh.prev.t1 >= 500) sh.prev = null;
+    const tr = sh.prev ? (now - sh.prev.t1) / 1000 : el, ox = tr < 0.5 ? Math.round((1 - ez(tr / 0.5)) * SW) : 0, t = Math.max(0, el - 0.4); // 新しいページが 右から すべって かさなる
+    showBg(true);
+    if (sh.prev) drawShowPage(sh, sh.prev.i, 99, 0, false);
+    if (ox > 0) { S.vx = ox; gfx.view(ox, 0); showBg(false); gfx.view(0, 0); S.vx = 0; }
+    drawShowPage(sh, i, t, ox, true);
+    if (ox > 0) { gfx.clip(0, 0, SW, 48); showBg(false); gfx.clip(); }
+    text('はじめの おはなし', SW / 2, 8, 28, YEL, 1);
+    for (let k = 0; k < N; k++) { const cx = 596 + k * 26, cur = k === i; if (cur) rrect(cx - 9, 17, 18, 18, 9, YEL); else rrect(cx - 6, 20, 12, 12, 6, k < i ? [100, 170, 100] : [80, 100, 90]); } // 何枚目か(丸の列)
+    const ready = t >= sl.dur, hint = ready ? (i < N - 1 ? '決定ボタンで つぎへ' : '決定ボタンで はじめる') + '    ◀ 前へ    戻る: とばす' : '決定ボタン: 早送り    戻る: とばす';
+    text(hint, SW / 2, SH - 29 - (ready ? Math.max(0, Math.round(Math.sin(t * 6) * 2)) : 0), 20, ready ? YEL : [210, 225, 205], 1);
+    const lastT = 0.5 + 0.9 * (sl.say.length - 1), hopY = sl.say.reduce((a, _, k) => { const u = t - (0.5 + 0.9 * k); return a + (u > 0 && u < 0.4 ? Math.sin(Math.PI * u / 0.4) * 10 : 0); }, 0);
+    const tx = i === 0 ? SW + 40 - Math.round(eBack(el / 0.9) * (SW + 40 - (SW - 260))) : SW - 260, bob = Math.round(Math.sin(el * 2.2) * 4), pop = i > 0 ? Math.round((1 - eBack(el / 0.6)) * 26) : 0; // 先生: 1枚目で 右から とび込む / 行が出るたび ぴょん / 最後の行で 表情が かわる
+    tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob + pop - Math.round(hopY), 250);
+    dirty(); // 動いているあいだは ずっと 描きなおす
+  }
+  function ptTblKey(T, k, close) { // 早見表の画面: ◀ ▶ で ページ、決定/戻る で とじる
+    if (k === 'back' || k === 'ok') close(); else if ((k === 'left' || k === 'right') && T.kind === 'fu') T.page = 1 - T.page;
+  }
   function learnKey(k) {
-    const L = S.learn, STEPS = MJ.Learn.STEPS;
+    const L = S.learn, STEPS = MJ.Learn.STEPS, curSt = () => (L.step < 0 ? MJ.Learn.GUIDE : STEPS[L.step]);
     if (L.confirm) { // 「ホームにもどりますか?」
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') L.confirm.idx = 1 - L.confirm.idx;
       else if (k === 'back') L.confirm = null;
       else if (k === 'ok') { const go = L.confirm.idx === 1; L.confirm = null; if (go) { S.mode = 'menu'; S.learn = null; } }
       dirty(); return;
     }
+    if (L.cele) { if (k === 'ok' || k === 'back') L.cele = null; dirty(); return; } // 「合格ライン クリア!」の お祝い
     if (L.view === 'map') {
       if (k === 'back') { startStudy(0); S.learn = null; return; }
-      const pgi = learnPages(), pi = pgOf(pgi, L.sel), cur = pgi[pi], at = cur.indexOf(L.sel);
-      if (k === 'up') { if (at === 0) S.bbf = true; else L.sel = cur[at - 1]; } else if (k === 'down') L.sel = cur[Math.min(cur.length - 1, at + 1)];
-      else if (k === 'left' || k === 'right') { const o = pgi[wrap(pi + (k === 'left' ? -1 : 1), pgi.length)]; L.sel = o[Math.min(at, o.length - 1)]; }
-      else if (k === 'ok') { if (L.sel === STEPS.length) startDict(); else if (L.sel > STEPS.length) startVideo(); else { L.view = 'sub'; L.sub = 0; } }
+      if (LEARN_OLD) {
+        const pgi = learnPages(), pi = pgOf(pgi, L.sel), cur = pgi[pi], at = cur.indexOf(L.sel);
+        if (k === 'up') { if (at === 0) S.bbf = true; else L.sel = cur[at - 1]; } else if (k === 'down') L.sel = cur[Math.min(cur.length - 1, at + 1)];
+        else if (k === 'left' || k === 'right') { const o = pgi[wrap(pi + (k === 'left' ? -1 : 1), pgi.length)]; L.sel = o[Math.min(at, o.length - 1)]; }
+        else if (k === 'ok') { if (L.sel === STEPS.length) startDict(); else if (L.sel > STEPS.length) startVideo(); else { L.view = 'sub'; L.sub = 0; } }
+      } else {
+        const sr = learnRowsC().filter((r) => r.sel !== undefined), at = Math.max(0, sr.findIndex((r) => r.sel === L.sel));
+        if (k === 'up') { if (at === 0) S.bbf = true; else L.sel = sr[at - 1].sel; } else if (k === 'down') L.sel = sr[Math.min(sr.length - 1, at + 1)].sel;
+        else if (k === 'left') L.sel = sr[Math.max(0, at - 5)].sel; else if (k === 'right') L.sel = sr[Math.min(sr.length - 1, at + 5)].sel; // ◀ ▶ は 5つずつ とぶ
+        else if (k === 'ok') { if (L.sel === -4) startShow(L); else if (L.sel === -1) learnOpen(-1, 0); else if (L.sel < 0) { L.view = 'tbl'; L.tbl = { kind: L.sel === -2 ? 'han' : 'fu', page: 0 }; } else { L.view = 'sub'; L.sub = 0; } }
+      }
+    } else if (L.view === 'show') { showKey(k); return;
+    } else if (L.view === 'tbl') {
+      if (k === 'up') S.bbf = true; else ptTblKey(L.tbl, k, () => { L.view = 'map'; });
     } else if (L.view === 'sub') {
       if (k === 'back') L.view = 'map'; else if (k === 'up') L.sub = wrap(L.sub - 1, 4); else if (k === 'down') L.sub = wrap(L.sub + 1, 4);
       else if (k === 'ok') {
@@ -2073,17 +2207,17 @@
         else L.view = 'map';
       }
     } else if (L.view === 'read') {
-      const st = STEPS[L.step];
+      const st = curSt();
       if (k === 'back') { L.view = 'map'; L.sel = L.step; }
       else if (k === 'left') { if (L.page > 0) learnOpen(L.step, L.page - 1); }
-      else if (k === 'right' || k === 'ok') { if (L.page < st.pages.length - 1) learnOpen(L.step, L.page + 1); else if (k === 'ok') learnQuiz(L.step); }
+      else if (k === 'right' || k === 'ok') { if (L.page < st.pages.length - 1) learnOpen(L.step, L.page + 1); else if (k === 'ok') { if (L.step < 0) { L.view = 'map'; L.sel = L.step; } else learnQuiz(L.step); } }
       else if (k === 'up') { if (L.scroll <= 0) S.bbf = true; else L.scroll = Math.max(0, L.scroll - 40); } else if (k === 'down') L.scroll += 40;
     }
     dirty();
   }
   function learnPage(L) { // 1ページぶんの、絵と文を並べた形(1度だけ作る)
     if (L.cache && L.cache.key === L.step + ':' + L.page) return L.cache;
-    const pg = MJ.Learn.STEPS[L.step].pages[L.page]; let best = null;
+    const pg = (L.step < 0 ? MJ.Learn.GUIDE : MJ.Learn.STEPS[L.step]).pages[L.page]; let best = null;
     for (const sz of [30, 28, 26, 24, 22, 20]) { // 入りきる いちばん大きな字を選ぶ(スクロールさせない)
       const out = []; pg.items.forEach((it) => {
         if (!it) { out.push({ gap: 8 }); return; }
@@ -2094,28 +2228,90 @@
     }
     return (L.cache = best);
   }
-  function drawLearnB(L) { // B案: 左に ステップの一覧、右に えらんだステップの説明と進み具合(MJ_LEARN=old で、前の見た目に戻る)
-    const STEPS = MJ.Learn.STEPS, D = L.d, n = STEPS.length, nDone = STEPS.filter((s) => D.done[s.id]).length;
-    quizFrame('点数計算の勉強', '', 'おぼえた ' + nDone + ' / ' + n, L.view === 'sub' ? '' : '▲ ▼ でえらぶ    決定ボタンで ひらく    戻る: もどる');
-    if (n <= 8) L.top = 0; else { let t = L.top || 0; if (L.sel < t + 1) t = L.sel - 1; else if (L.sel > t + 5) t = L.sel - 5; L.top = Math.max(0, Math.min(t, n - 8)); } // ビデオと同じ: 下へは 6番目まで、上へは 上から2番目までカーソルが動いて、そこで一覧が動く
-    for (let r = 0; r < 8; r++) {
-      const i = L.top + r; if (i >= n) break; const st = STEPS[i], y = 58 + r * 44, on = L.sel === i && L.view === 'map' && !S.bbf, done = !!D.done[st.id];
-      panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
-      rrect(24, y + 5, 36, 30, 6, done ? [60, 138, 60] : GREEN); text(done ? '合' : String(i + 1), 42, y + 11, 18, WHITE, 1);
-      text(st.t, 68, y + 10, fitSz(st.t, 21, 232, 14), INK);
-      rrect(316, y + 8, 52, 24, 11, st.lv === '上級' ? [190, 70, 60] : st.lv === '中級' ? [210, 150, 40] : st.lv === '初級' ? [80, 150, 70] : [90, 130, 190]); text(st.lv, 342, y + 13, 15, WHITE, 1);
+  /* ---- 点数早見表(勉強の地図からも、クイズの中からも ひらく) ---- */
+  function drawPtTable(T, fromQuiz) {
+    const LN = MJ.Learn, X0 = 24, TW = SW - 48, hint = fromQuiz ? '決定ボタン / 戻る: クイズに もどる' : (T.kind === 'fu' ? '◀ ▶ で ページを かえる    決定ボタン / 戻る: もどる' : '決定ボタン / 戻る: もどる');
+    if (T.kind === 'han') {
+      quizFrame('点数早見表(飜)', '', '30符の 点数', hint);
+      const LW = 214, CW = Math.floor((TW - LW) / 4), Y0 = 58, RH = 33, YR = Y0 + 56;
+      rrect(X0, Y0, LW - 4, 52, 8, [60, 110, 80]); text('飜', X0 + (LW - 4) / 2, Y0 + 12, 26, WHITE, 1);
+      rrect(X0 + LW, Y0, 2 * CW - 4, 24, 8, [60, 120, 180]); text('子', X0 + LW + CW - 2, Y0 + 1, 20, WHITE, 1);
+      rrect(X0 + LW + 2 * CW, Y0, 2 * CW - 4, 24, 8, [190, 80, 70]); text('親', X0 + LW + 3 * CW - 2, Y0 + 1, 20, WHITE, 1);
+      ['ロン', 'ツモ(子・親)', 'ロン', 'ツモ(オール)'].forEach((lb, c) => { rrect(X0 + LW + c * CW, Y0 + 27, CW - 4, 25, 8, c < 2 ? [90, 145, 200] : [210, 115, 105]); text(lb, X0 + LW + c * CW + (CW - 4) / 2, Y0 + 29, fitSz(lb, 18, CW - 12, 13), WHITE, 1); });
+      LN.hanTable().forEach((r, i) => {
+        const y = YR + i * RH; fill(X0, y, TW, RH - 2, r.lim ? [255, 232, 160] : i % 2 ? [244, 240, 222] : [230, 236, 212]);
+        text(r.lab, X0 + 12, y + 4, fitSz(r.lab, 21, LW - 24, 14), INK);
+        r.c.forEach((v, c) => text(v, X0 + LW + c * CW + (CW - 4) / 2, y + 4, fitSz(v, 21, CW - 12, 13), INK, 1));
+      });
+      text('※ 符は 30符として 数えた 点数です。満貫(5飜)以上は 符に 関係なく 同じ点数です。', SW / 2, YR + 9 * RH + 2, 16, [210, 225, 205], 1);
+    } else if (T.page === 0) {
+      quizFrame('符の 早見表  足しかた', '', '1 / 2', hint);
+      LN.FU_ROWS.forEach((r, i) => { const y = 58 + i * 36; fill(X0, y, TW, 34, i % 2 ? [244, 240, 222] : [230, 236, 212]); text(r[0], X0 + 14, y + 5, fitSz(r[0], 22, 360, 15), INK); text(r[1], X0 + 420, y + 5, fitSz(r[1], 22, 360, 15), [150, 40, 30]); });
+    } else {
+      quizFrame('符の 早見表  符ごとの 点数', '', '2 / 2', hint);
+      const LW = 150, cols = LN.FU_COLS.length, CW = Math.floor((TW - LW) / cols), Y0 = 58;
+      rrect(X0, Y0, LW - 4, 30, 8, [60, 110, 80]); text('符', X0 + (LW - 4) / 2, Y0 + 3, 22, WHITE, 1);
+      ['1飜', '2飜', '3飜', '4飜', '5飜〜'].forEach((lb, c) => { rrect(X0 + LW + c * CW, Y0, CW - 4, 30, 8, [90, 145, 200]); text(lb, X0 + LW + c * CW + (CW - 4) / 2, Y0 + 3, 22, WHITE, 1); });
+      LN.fuTable().forEach((r, i) => { const y = Y0 + 36 + i * 46; rrect(X0, y, LW - 4, 42, 8, [230, 236, 212]); text(r.lab, X0 + (LW - 4) / 2, y + 7, 26, INK, 1);
+        r.c.forEach((v, c) => { rrect(X0 + LW + c * CW, y, CW - 4, 42, 8, r.lim[c] ? [255, 220, 120] : i % 2 ? [244, 240, 222] : [230, 236, 212]); text(v, X0 + LW + c * CW + (CW - 4) / 2, y + 7, 26, INK, 1); }); });
+      ['※ 子の ロンの 点数です。親は 1.5倍(100点単位に 切り上げ)。', '※ 25符は 七対子(2飜から)。ピンフの ツモは 20符。', '※ 金色は 満貫(8000点)。4飜 40符 以上は 満貫です。'].forEach((ln, i) => text(ln, 36, 330 + i * 30, 19, [210, 225, 205]));
     }
-    if (L.top + 8 < n) { fill(10, 58 + 6 * 44 - 2, 374, 44, [8, 24, 18], 90); fill(10, 58 + 7 * 44 - 2, 374, 46, [8, 24, 18], 150); } // 下の2本を、うすく: まだ つづきが あると分かるように
-    if (L.top > 0) text('▲', 189, 46, 14, YEL, 1); if (L.top + 8 < n) text('▼', 189, 412, 14, YEL, 1);
-    const st = STEPS[L.sel], done = !!D.done[st.id], bm = D.bm.step === L.sel && D.bm.read;
+  }
+  /* ---- 勉強の地図(左に 並び、右に えらんだものの説明と、合格ラインまでの 進み具合) ---- */
+  let LROWS = null;
+  const learnRowsC = () => { // 目標 → [段階の見出し → 早見表 → ステップ… → 合格ライン/目標のしるし] × 2段階
+    if (LROWS) return LROWS; const LN = MJ.Learn, rows = [{ k: 'show', sel: -4, h: 44 }, { k: 'guide', sel: -1, h: 44 }];
+    LN.STAGES.forEach((g, gi) => { rows.push({ k: 'hdr', g, h: 30 }); rows.push({ k: 'tbl', sel: gi ? -3 : -2, h: 44 }); LN.STEPS.forEach((st, i) => { if (st.stage === g.n) rows.push({ k: 'step', sel: i, h: 44 }); }); rows.push({ k: 'line', g, h: 36 }); });
+    return (LROWS = rows);
+  };
+  const LV_COL = { 入門: [90, 130, 190], 初級: [80, 150, 70], 上級: [190, 70, 60] };
+  function drawLearnRow(L, o, y) {
+    const STEPS = MJ.Learn.STEPS, D = L.d, on = o.sel !== undefined && L.sel === o.sel && L.view === 'map' && !S.bbf;
+    if (o.k === 'hdr') { rrect(14, y + 2, 366, 26, 8, o.g.n === 1 ? [46, 110, 70] : [150, 80, 60]); const lb = o.g.head + '  ' + o.g.t; text(lb, 26, y + 5, fitSz(lb, 18, 342, 13), WHITE); return; }
+    if (o.k === 'line') {
+      const si = stageInfo(D, o.g.n), s1 = o.g.n === 1;
+      if (si.clear) { rrect(14, y + 2, 366, 30, 8, [225, 170, 30]); text(s1 ? '★ 合格ライン クリア! ★' : '★ 目標 たっせい! ★', 197, y + 6, 19, [90, 50, 0], 1); }
+      else { panel(14, y + 2, 366, 30, 8, [255, 240, 190], [215, 150, 30], 2, 255); const lb = s1 ? 'ここまでで 合格ライン!(あと ' + si.left + ')' : '目標: ここまで ぜんぶ!(あと ' + si.left + ')'; text(lb, 197, y + 6, fitSz(lb, 19, 346, 14), [120, 70, 0], 1); }
+      return;
+    }
+    panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
+    if (o.k === 'show') { rrect(24, y + 5, 36, 30, 6, [190, 90, 150]); text('紙', 42, y + 9, 20, WHITE, 1); const lb = 'はじめの おはなし(紙芝居)'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
+    if (o.k === 'guide') { rrect(24, y + 5, 36, 30, 6, [210, 130, 40]); text('★', 42, y + 9, 20, WHITE, 1); const lb = '目標と 進めかた(まず ここから)'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
+    if (o.k === 'tbl') { rrect(24, y + 5, 36, 30, 6, [50, 110, 170]); text('表', 42, y + 9, 20, WHITE, 1); const lb = o.sel === -2 ? '点数早見表(飜だけ)' : '符の 早見表'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
+    const st = STEPS[o.sel], done = !!D.done[st.id];
+    rrect(24, y + 5, 36, 30, 6, done ? [60, 138, 60] : GREEN); text(done ? '合' : String(o.sel + 1), 42, y + 11, 18, WHITE, 1);
+    text(st.t, 68, y + 10, fitSz(st.t, 21, 240, 14), INK);
+    rrect(316, y + 8, 52, 24, 11, LV_COL[st.lv] || LV_COL['初級']); text(st.lv, 342, y + 13, 15, WHITE, 1);
+  }
+  function drawLearnB(L) {
+    const LN = MJ.Learn, STEPS = LN.STEPS, D = L.d, n = STEPS.length, nDone = STEPS.filter((s) => D.done[s.id]).length;
+    quizFrame('点数計算の勉強', '', 'おぼえた ' + nDone + ' / ' + n, L.view === 'sub' ? '' : '▲ ▼ でえらぶ    決定ボタンで ひらく    戻る: もどる');
+    const rows = learnRowsC(), ri = rows.findIndex((r) => r.sel === L.sel), AV = 352, hsum = (a, b) => { let h = 0; for (let i = a; i <= b && i < rows.length; i++) h += rows[i].h; return h; };
+    let t = Math.min(L.top || 0, rows.length - 1); if (ri >= 0) { if (ri < t + 1) t = Math.max(0, ri - 1); while (t < ri && hsum(t, ri + 1) > AV) t++; } L.top = t; // えらんだ行と、その次の行が 見えるように 動かす
+    let y = 58, last = t - 1; for (let r = t; r < rows.length; r++) { const o = rows[r]; if (y + o.h > 58 + AV) break; drawLearnRow(L, o, y); y += o.h; last = r; }
+    if (t > 0) text('▲', 189, 46, 14, YEL, 1); if (last < rows.length - 1) text('▼', 189, 412, 14, YEL, 1);
+    const sel = L.sel, isStep = sel >= 0, st = isStep ? STEPS[sel] : null, done = isStep && !!D.done[st.id], bm = isStep && D.bm.step === sel && D.bm.read;
+    const info = isStep ? { lab: 'ステップ' + (sel + 1) + ' ・ ' + st.lv, t: st.t, sum: st.sum } : sel === -4 ? { lab: '麻雀先生の 紙芝居', t: 'はじめの おはなし', sum: '勉強の すすめかたと、どう 覚えられるかを、先生が スライドで 説明します(約1分)。' } : sel === -1 ? { lab: 'まず ここから', t: '勉強の 目標と 進めかた', sum: '2つの 段階と、「合格ライン」の 説明です(3ページ)。' } : sel === -2 ? { lab: '点数早見表', t: '点数早見表(飜だけ)', sum: '飜ごとの 点数の 一覧です。符は 30符。いつでも 開けます。' } : { lab: '符の 早見表', t: '符の 早見表', sum: '符の 足しかたと、符ごとの 点数表です(2ページ)。' };
     rrect(396, 58, 420, 352, 8, [150, 190, 140]); rrect(399, 61, 414, 346, 6, [16, 56, 42]);
-    text('ステップ' + (L.sel + 1) + ' ・ ' + st.lv, 606, 74, 17, [200, 225, 200], 1);
-    const ts = fitSz(st.t, 32, 390, 20); text(st.t, 606, 104, ts, YEL, 1);
-    const ls = richWrap(st.sum, 22, 380); richDraw(ls, 416, 162, 22, WHITE, 0);
-    fill(416, 296, 380, 2, [150, 190, 140]);
-    text(done ? '合格! おぼえました' : 'まだ おぼえていません', 606, 312, 22, done ? [150, 240, 190] : [200, 225, 200], 1);
-    text(bm ? 'しおり: ここまで 読みました' : STEPS[L.sel].pages.length + 'ページの 読み物と、クイズが あります', 606, 350, 17, bm ? [255, 170, 150] : [255, 233, 160], 1);
+    text(info.lab, 606, 70, 17, [200, 225, 200], 1);
+    text(info.t, 606, 96, fitSz(info.t, 30, 390, 20), YEL, 1);
+    richDraw(richWrap(info.sum, 22, 380), 416, 140, 22, WHITE, 0);
+    fill(416, 236, 380, 2, [150, 190, 140]);
+    if (isStep) { text(done ? '合格! おぼえました' : 'まだ おぼえていません', 606, 246, 22, done ? [150, 240, 190] : [200, 225, 200], 1); text(bm ? 'しおり: ここまで 読みました' : st.pages.length + 'ページの 読み物と、クイズが あります', 606, 278, 17, bm ? [255, 170, 150] : [255, 233, 160], 1); }
+    else text('決定ボタンで ひらく', 606, 250, 22, [255, 233, 160], 1);
+    const g = LN.STAGES[(isStep ? st.stage : sel === -3 ? 2 : 1) - 1], si = stageInfo(D, g.n);
+    fill(416, 308, 380, 2, [150, 190, 140]);
+    const gl = g.head + '  ' + g.t; text(gl, 606, 316, fitSz(gl, 20, 390, 14), [255, 233, 160], 1);
+    text(g.line + 'まで  ' + si.done + ' / ' + si.n + ' ステップ' + (si.clear ? '  クリア!' : ''), 606, 342, 19, si.clear ? [150, 240, 190] : WHITE, 1);
+    fill(436, 368, 340, 14, [8, 24, 18]); frame(436, 368, 340, 14, [150, 190, 140], 2); fill(438, 370, Math.round(336 * si.done / Math.max(1, si.n)), 10, si.clear ? [150, 240, 190] : YEL);
+    text(g.note, 606, 388, 16, [200, 225, 200], 1);
     drawLearnSub(L);
+    if (L.cele) { // 合格ライン(第1段階)・目標(第2段階)を 越えたときの お祝い
+      const c1 = L.cele === 1; fill(0, 0, SW, SH, [0, 0, 0], 150); panel(150, 110, 532, 240, 16, [10, 50, 36], [255, 220, 40], 5, 245);
+      text('おめでとう!', SW / 2, 128, 32, YEL, 1); text(c1 ? '合格ライン クリア!' : '目標 たっせい!', SW / 2, 176, 44, WHITE, 1);
+      text(c1 ? '飜だけで 点数が 分かる ように なりました。' : '符も 数えて、正確な 点数が 出せます。', SW / 2, 240, 22, [210, 225, 205], 1);
+      text(c1 ? '符を 覚えるのは、おまけです。実戦で 使ってみましょう。' : '点数計算は マスターです!', SW / 2, 276, 19, [255, 214, 120], 1); text('決定ボタンで すすむ', SW / 2, 316, 18, GREY, 1);
+    }
   }
   function drawLearnSub(L) {
     const STEPS = MJ.Learn.STEPS, D = L.d;
@@ -2126,10 +2322,12 @@
   }
   function drawLearn() {
     const L = S.learn, STEPS = MJ.Learn.STEPS, D = L.d;
+    if (L.view === 'show') { drawShow(L); return; }
+    if (L.view === 'tbl') { drawPtTable(L.tbl); return; }
     if (L.view !== 'read' && !LEARN_OLD) { drawLearnB(L); return; }
     if (L.view === 'read') {
-      const st = STEPS[L.step], pg = st.pages[L.page], c = learnPage(L);
-      quizFrame('ステップ' + (L.step + 1) + '  ' + st.t, '', (L.page + 1) + ' / ' + st.pages.length, L.page < st.pages.length - 1 ? '◀ ▶ でページをめくる    戻る: 地図へ' : '決定ボタンで クイズに進む    ◀ 前のページ    戻る: 地図へ');
+      const st = L.step < 0 ? MJ.Learn.GUIDE : STEPS[L.step], pg = st.pages[L.page], c = learnPage(L);
+      quizFrame(L.step < 0 ? st.t : 'ステップ' + (L.step + 1) + '  ' + st.t, '', (L.page + 1) + ' / ' + st.pages.length, L.page < st.pages.length - 1 ? '◀ ▶ でページをめくる    戻る: 地図へ' : (L.step < 0 ? '決定ボタンで 地図へ' : '決定ボタンで クイズに進む') + '    ◀ 前のページ    戻る: 地図へ');
       tFace('advice', 'lr' + L.step + '_' + L.page, 10, 2, 44);
       text(pg.h, 30, 58, 28, YEL); fill(30, 94, SW - 60, 3, [140, 190, 130]);
       const my = Math.max(0, c.h - 298); L.scroll = Math.min(L.scroll, my); gfx.clip(0, 102, SW, 300);
@@ -2226,6 +2424,7 @@
   window.__openPromo = () => { if (S.game) return false; S.promo = S.promo || { from: 0, to: 1, row: 0 }; S.mode = 'promo'; S.rankScr = null; dirty(); return true; }; // シミュレーターのボタンから、昇段の演出テストを開く
   window.__perfect = (q) => qlPerfect(q); window.__dictOpen = (n) => { startDict(); const L = D_().list; const i = L.findIndex((e) => e.n === n); S.dict.ids = L.map((e, k) => k); S.dict.id = i < 0 ? 0 : i; S.dict.view = 'detail'; dirty(); return i; }; // 試験用
   window.__startDiag = () => startDiag(); // 試験用
+  window.__startLearn = (reset) => { if (reset) { try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } } S.mode = 'menu'; startLearn(); }; // 試験用
   window.__mapView = (d) => startMapView(d); // 試験用
   window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; window.__padMini = (on) => { S.padMini = on !== false; S.padMiniT = __now(); dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
   window.__startMap = (a, b, c, ms) => { if (ms != null) S.mapSet = ms; S.mode = 'menu'; startMap({ from: a || 0, to: b || 3, congrats: !!c }, () => { S.mode = 'menu'; dirty(); }); }; window.__startDiag = () => startDiag(); window.__startVideo = () => startVideo(); window.__startStudy = () => startStudy(); window.__startDict = () => startDict(); window.__startLearn = () => startLearn(); window.__startHow = () => startHow(); window.__startStats = () => { S.statsPg = 0; S.mode = 'stats'; dirty(); }; window.__startQuiz = (k) => startQuiz({ title: '試験', gens: () => [MJ.Drill[k || 'genDef']], n: 3, onEnd: () => { S.mode = 'menu'; dirty(); } }); window.__stopGame = () => stopGame(); window.__resumeLatest = () => { const l = slotRead(); if (l.length) startGame(l[0].v.snap); return l.length ? l[0].v.snap : null; }; window.__startRoster = () => { S.statsPg = 0; S.mode = 'stats'; S.ros = { sel: 0 }; dirty(); }; window.__metMark = (a) => metMark(a); window.__startCert = (d0, d1) => { const rk = { dan: MJ.DAN_NAME(d1), from: d0, to: d1, promoted: true }; startCert(rk, () => { S.mode = 'menu'; dirty(); }); }; window.__learnOpen = (a, b) => { const L = S.learn; if (L) learnOpen(a, b); }; window.__startRank = () => { S.mode = 'menu'; S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; dirty(); }; window.__startSlots = () => { S.slots = []; S.slotIdx = 0; S.mode = 'slots'; dirty(); }; // 試験用
