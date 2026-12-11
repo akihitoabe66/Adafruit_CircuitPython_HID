@@ -2366,7 +2366,7 @@
       return;
     }
     panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
-    if (o.k === 'show') { rrect(24, y + 5, 36, 30, 6, [190, 90, 150]); text('紙', 42, y + 9, 20, WHITE, 1); const lb = 'はじめの おはなし(紙芝居)'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
+    if (o.k === 'show') { rrect(24, y + 5, 36, 30, 6, [190, 90, 150]); text('始', 42, y + 9, 20, WHITE, 1); const lb = 'はじめの おはなし'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
     if (o.k === 'guide') { rrect(24, y + 5, 36, 30, 6, [210, 130, 40]); text('★', 42, y + 9, 20, WHITE, 1); const lb = '目標と 進めかた(まず ここから)'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
     if (o.k === 'tbl') { rrect(24, y + 5, 36, 30, 6, [50, 110, 170]); text('表', 42, y + 9, 20, WHITE, 1); const lb = o.sel === -2 ? '点数早見表(飜だけ)' : '符の 早見表'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
     const st = STEPS[o.sel], done = !!D.done[st.id];
@@ -2382,7 +2382,7 @@
     let y = 58, last = t - 1; for (let r = t; r < rows.length; r++) { const o = rows[r]; if (y + o.h > 58 + AV) break; drawLearnRow(L, o, y); y += o.h; last = r; }
     if (t > 0) text('▲', 189, 46, 14, YEL, 1); if (last < rows.length - 1) text('▼', 189, 412, 14, YEL, 1);
     const sel = L.sel, isStep = sel >= 0, st = isStep ? STEPS[sel] : null, done = isStep && !!D.done[st.id], bm = isStep && D.bm.step === sel && D.bm.read;
-    const info = isStep ? { lab: 'ステップ' + (sel + 1) + ' ・ ' + st.lv, t: st.t, sum: st.sum } : sel === -4 ? { lab: '麻雀先生の 紙芝居', t: 'はじめの おはなし', sum: '勉強の すすめかたと、どう 覚えられるかを、先生が スライドで 説明します(約1分)。' } : sel === -1 ? { lab: 'まず ここから', t: '勉強の 目標と 進めかた', sum: '2つの 段階と、「合格ライン」の 説明です(3ページ)。' } : sel === -2 ? { lab: '点数早見表', t: '点数早見表(飜だけ)', sum: '飜ごとの 点数の 一覧です。符は 30符。いつでも 開けます。' } : { lab: '符の 早見表', t: '符の 早見表', sum: '符の 足しかたと、符ごとの 点数表です(2ページ)。' };
+    const info = isStep ? { lab: 'ステップ' + (sel + 1) + ' ・ ' + st.lv, t: st.t, sum: st.sum } : sel === -4 ? { lab: '麻雀先生の おはなし', t: 'はじめの おはなし', sum: '勉強の すすめかたと、どう 覚えられるかを、先生が スライドで 説明します(約1分)。' } : sel === -1 ? { lab: 'まず ここから', t: '勉強の 目標と 進めかた', sum: '2つの 段階と、「合格ライン」の 説明です(3ページ)。' } : sel === -2 ? { lab: '点数早見表', t: '点数早見表(飜だけ)', sum: '飜ごとの 点数の 一覧です。符は 30符。いつでも 開けます。' } : { lab: '符の 早見表', t: '符の 早見表', sum: '符の 足しかたと、符ごとの 点数表です(2ページ)。' };
     rrect(396, 58, 420, 352, 8, [150, 190, 140]); rrect(399, 61, 414, 346, 6, [16, 56, 42]);
     text(info.lab, 606, 70, 17, [200, 225, 200], 1);
     text(info.t, 606, 96, fitSz(info.t, 30, 390, 20), YEL, 1);
