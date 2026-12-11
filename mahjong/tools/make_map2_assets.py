@@ -163,4 +163,5 @@ with open(os.path.join(ROOT, 'native', 'app', 'map2data.js'), 'w') as f:
 # ---- ずんだもんの 左右反転(左へ歩くとき)
 for gi in range(4):
     Image.open(os.path.join(OUT, 'w%d.webp' % gi)).transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(OUT, 'w%df.webp' % gi), 'WEBP', quality=92, method=6)
+import subprocess, sys; subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'map2_hand.py')], check=True)  # 手で引いてもらった線(大阪まわり)を 上書きする
 print('scroll bbox', bx0, by0, bx1, by1, 'asset', AW, AH, 'legsA', [len(l) for l in legsA], 'legsB', [len(l) for l in legsB])

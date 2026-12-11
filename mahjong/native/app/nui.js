@@ -1271,20 +1271,35 @@
   function startMap(rk, then) { // 昇段のあと、認定証のあとに 出す。 rk.from → rk.to を、1段ずつ 歩く(行き止まりの枝は、分かれ道まで 戻って 次へ)
     const from = Math.max(0, Math.min(11, rk.from || 0)), to = Math.max(from, Math.min(11, rk.to || 0)), steps = [];
     const ms = mapSetNo(), L = MAP2.sets[ms].legs;
-    for (let d = from + 1; d <= to; d++) { const pts = L[d - 1].map(mapPt); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d, pts, seg, len, dur: len < 4 ? 1500 : Math.max(2400, Math.min(9000, len / 38 * 1000)) }); }
+    for (let d = from + 1; d <= to; d++) { const pts = mapRound(L[d - 1].map(mapPt)); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d, pts, seg, len, dur: len < 4 ? 1500 : Math.max(2400, Math.min(9000, len / 38 * 1000)) }); }
     mapFaces(steps, 1);
     const base = MAP_T.slide + MAP_T.hold; // 歩きはじめる時刻。 昇段で歩くときは、いま居る街(熊本など)のセリフは 読まない(もう聞いているので)。 着いた街のセリフだけ
     let tt = base; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; tt += i < steps.length - 1 ? MAP_T.dwell : 0; return { a, b }; });
     try { NSND.mapOn(); } catch (e) { /* ignore */ }
     let intro = null;
     if (rk.intro) { // 旅のはじまり: 熊本から江戸までの道(全部の区間をつなぐ)を、のばしていく
-      const pts = []; for (let d = 1; d <= 10; d++) L[d - 1].map(mapPt).forEach((q, i) => { if (d === 1 || i > 0) pts.push(q); });
+      const pts = []; for (let d = 1; d <= 10; d++) mapRound(L[d - 1].map(mapPt)).forEach((q, i) => { if (d === 1 || i > 0) pts.push(q); });
       let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); }
       const G = Math.max(MAP_T.slide + 1800, Math.round(NSND.klen('m:肥後国') * 1000) + 700), vl = Math.max(3800, Math.round(NSND.klen('v:tenka') * 1000)); // 二つめの一言が はじまる時刻 / 声の長さ
       intro = { path: { pts, seg, len }, G, end: G + vl + 1000, v: false }; tt = intro.end;
     }
     S.map = { here: !!rk.here, intro, ms, L, vd: rk.intro || rk.here ? -1 : from, congrats: !!rk.congrats, tenka: to === 11 && from < 11, rk, from, to, steps, tl, endT: intro ? intro.end : steps.length ? tt : base, base, t0: __now(), then, fin: false, tapT: 0, lastStep: -1 }; dirty();
     if (rk.here) { const mm = S.map; mm.vUntil = Math.max(0, (S.hjU || 0) + 900); /* 「この麻雀をはじめるのだ」が終わって、少し間をあけてから 地名の声 */ const chk = () => { if (S.map !== mm || mm.hdone) return; const nw = __now(); if (nw - mm.t0 >= MAP_T.slide + MAP_T.hold + 5500 && nw >= (mm.vUntil || 0) + 2400) mapClose(mm); else setTimeout(chk, 250); }; setTimeout(chk, 1000); } // 対局の前の「いまここ」: 声が終わって少したってから 自動で進む(決定ボタンなら すぐ)
+  }
+  /* 道の曲がり角を まるくする: 角の前後 CORNER_R(画面ピクセル)から 2次ベジェで なめらかに つなぐ(元の道のりは 数ピクセルしか ずれない)。 はじめと終わりの点(街の位置)は そのまま。 ほぼ まっすぐ(20度未満)の点は さわらない。 ずんだもんの歩き・足あとが 角で カクッと 曲がらない */
+  const CORNER_R = 12;
+  function mapRound(pts) {
+    if (pts.length < 3) return pts;
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], c = pts[i], b = pts[i + 1], l1 = Math.hypot(a[0] - c[0], a[1] - c[1]), l2 = Math.hypot(b[0] - c[0], b[1] - c[1]);
+      if (l1 < 0.5 || l2 < 0.5) { out.push(c); continue; }
+      const u1 = [(a[0] - c[0]) / l1, (a[1] - c[1]) / l1], u2 = [(b[0] - c[0]) / l2, (b[1] - c[1]) / l2];
+      if (u1[0] * u2[0] + u1[1] * u2[1] < -0.94) { out.push(c); continue; }
+      const r = Math.min(CORNER_R, l1 / 2, l2 / 2), P = [c[0] + u1[0] * r, c[1] + u1[1] * r], Q = [c[0] + u2[0] * r, c[1] + u2[1] * r];
+      for (let k = 0; k <= 4; k++) { const t = k / 4, m = 1 - t; out.push([m * m * P[0] + 2 * m * t * c[0] + t * t * Q[0], m * m * P[1] + 2 * m * t * c[1] + t * t * Q[1]]); }
+    }
+    out.push(pts[pts.length - 1]); return out;
   }
   /* 歩く向き(左右): 道の「ほぼ縦」の区間や こまかい ジグザグで、ずんだもんが 左右に ぶれないように、反対向きに FACE_T(画面ピクセル)以上 進んだときだけ 向きを変える。 切りかわる場所(道のり)を st.fl に、歩きはじめの向きを st.f0、歩き終わりの向きを st.f1 に しまう。 歩きはじめてすぐ(FACE_T*3以内)に 変わるなら、はじめから その向きで 歩きだす */
   const FACE_T = 14;
@@ -1398,7 +1413,7 @@
   function mapTick(M) { /* 旅のはじまりは、声が終わっても、自動では次へ進まない(説明を読んだあと、決定ボタンで進む) */ if (M.view && M.go != null && __now() - M.t0 >= M.endT) { M.from = M.go; M.go = null; M.back = false; M.capSay = false; M.steps = []; M.tl = []; M.endT = MAP_T.slide + MAP_T.hold; M.t0 = __now() - M.endT - 1; M.vd = -1; M.ask = { idx: 0 }; } } // 着いたら、「この街で 対戦する?」
   function mapGo(M, dest) { // ▼で えらんだ街へ、ずんだもんが 歩いて行く(戻るときは、道を 逆に歩く)
     const steps = [], fwd = dest > M.from;
-    for (let k = M.from; k !== dest; k += fwd ? 1 : -1) { const d = fwd ? k + 1 : k, pts = M.L[d - 1].map(mapPt); if (!fwd) pts.reverse(); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d: fwd ? d : d - 1, pts, seg, len, dur: len < 4 ? (steps.length < 1 ? 1500 : 300) : (M.view ? Math.max(1300, Math.min(5000, len / 70 * 1000)) : Math.max(fwd ? 2400 : 1200, Math.min(fwd ? 9000 : 4500, len / (fwd ? 38 : 76) * 1000))) }); } // 自分で えらんだ移動(地図を見る画面)は、行きも戻りも同じ速さ(少し速め)。 昇段のあとの自動の移動は、ゆっくり
+    for (let k = M.from; k !== dest; k += fwd ? 1 : -1) { const d = fwd ? k + 1 : k, pts = mapRound(M.L[d - 1].map(mapPt)); if (!fwd) pts.reverse(); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d: fwd ? d : d - 1, pts, seg, len, dur: len < 4 ? (steps.length < 1 ? 1500 : 300) : (M.view ? Math.max(1300, Math.min(5000, len / 70 * 1000)) : Math.max(fwd ? 2400 : 1200, Math.min(fwd ? 9000 : 4500, len / (fwd ? 38 : 76) * 1000))) }); } // 自分で えらんだ移動(地図を見る画面)は、行きも戻りも同じ速さ(少し速め)。 昇段のあとの自動の移動は、ゆっくり
     mapFaces(steps, M.sf || 1);
     let tt = MAP_T.slide + MAP_T.hold; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; return { a, b }; }); // 途中の街では 止まらず通りぬける(着いた街で だけ止まる)
     M.steps = steps; M.tl = tl; M.endT = tt; M.t0 = __now() - (MAP_T.slide + MAP_T.hold); M.go = dest; M.ask = null; M.back = dest < M.from; M.capSay = false; NSND.sfx('select', 0.6);
