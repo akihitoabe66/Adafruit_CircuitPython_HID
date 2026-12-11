@@ -701,15 +701,17 @@
   const homeSlot = () => 20 + (S.homeBot ? 4 + S.homeBotIdx : Math.min(3, S.menuIdx));
   const homeKey = () => 'h' + S.menuIdx + ':' + (S.homeBot ? 1 : 0) + ':' + S.homeBotIdx + ':' + teacherLabel() + ':' + (function () { try { return MJ.Rank.label(); } catch (e) { return ''; } })() + ':' + homeItems().map((i) => (i.off ? 1 : 0)).join('') + ':' + (S.teachQ || S.playQ || S.confirmQ ? 1 : 0);
   /* ホームの3本柱(麻雀をはじめる / 麻雀クイズ / 麻雀の勉強): 色の帯・絵・大きな文字のカード。 設定は ベージュの別デザイン */
-  const PILLAR_COL = [[207, 68, 48], [45, 108, 180], [59, 138, 76]], PX = 372, PW = 433, PH = 93, PY = [21, 141, 260];
-  function pillarIcon(i, x, y) { // x,y = 絵のいちばん左・カードの上
-    const ty = y + Math.round((PH - 58) / 2);
-    if (i === 0) { tile(27, x + 1, ty + 3, 44, 58); tile(32, x + 28, ty - 1, 44, 58); tile(33, x + 55, ty + 3, 44, 58); }
+  const PILLAR_COL = [[207, 68, 48], [45, 108, 180], [59, 138, 76]], PX = 354, PW = 451, PH = 93, PY = [21, 141, 260];
+  function pillarIcon(i, x, y, sel) { // x,y = 絵のいちばん左・カードの上。 えらんでいる時だけ 絵が ひとまわり大きくなる(ふだんは 0.88倍で、枠や色の帯から すきまを あける)
+    const k = sel ? 1 : 0.88, m = (v) => Math.round(v * k), TW = m(50), TH = m(66), ty = y + Math.round((PH - TH) / 2);
+    if (i === 0) { tile(27, x, ty + m(3), TW, TH); tile(32, x + m(26), ty - m(2), TW, TH); tile(33, x + m(52), ty + m(3), TW, TH); }
     else if (i === 1) {
-      tile(31, x + 22, ty, 44, 58);
-      [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]].forEach((d) => text('？', x + 44 + d[0] * 2, ty + 9 + d[1] * 2, 40, WHITE, 1));
-      text('？', x + 44, ty + 9, 40, [217, 50, 31], 1); text('！', x + 70, ty - 6, 24, [229, 138, 0], 1);
-    } else { gfx.image('img/teacher/t12.webp', x + 2, y + Math.round((PH - 72) / 2), 73, 72, 255); tile(33, x + 66, ty + 12, 26, 33); }
+      tile(31, x + m(22), ty, TW, TH);
+      [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]].forEach((d) => text('？', x + m(47) + d[0] * 2, ty + m(10) + d[1] * 2, m(46), WHITE, 1));
+      text('？', x + m(47), ty + m(10), m(46), [217, 50, 31], 1); text('！', x + m(79), ty - m(3), m(28), [229, 138, 0], 1);
+    } else { // 麻雀先生: ふだんは「ふむ…」と考えるポーズ、 えらんだときは 手をふって「こっちへ どうぞ」のポーズ
+      const th = m(71); gfx.image(sel ? 'img/teacher/t21.webp' : 'img/teacher/t12.webp', x, y + Math.round((PH - th) / 2), m(72), th, 255); tile(33, x + m(62), y + Math.round((PH - th) / 2) + m(27), m(30), m(40));
+    }
   }
   function pillarCard(i, label, sel) {
     const y = PY[i], col = PILLAR_COL[i];
@@ -722,12 +724,12 @@
       for (let k = 0; k < 6; k++) { const yy = y + 3 + Math.round((PH - 6) * (0.4 + 0.1 * k)); fill(PX + 12, yy, PW - 24, y + PH - 3 - yy, [226, 208, 160], 14); } // うっすら下がこい(グラデ)
     }
     const sx = sel ? PX - 5 : PX; rrect(sx + 3, y + (sel ? 0 : 3), 15, PH - (sel ? 0 : 6), 6, col); // 左の色の帯
-    pillarIcon(i, PX + 22, y);
-    const ty = y + Math.round((PH - 38) / 2) - 1, tx = PX + 129;
-    if (sel) { text('▶', tx, ty + 6, 28, BLACK); text(label, tx + 34, ty, 38, [58, 42, 16]); } else text(label, tx, ty, 38, [58, 42, 16]);
+    pillarIcon(i, PX + 32, y, sel);
+    const ty = y + Math.round((PH - 38) / 2) - 1, tx = PX + 150; // 文字も えらんでいる時だけ 大きく(ふだん34 → えらぶと38)
+    if (sel) { text('▶', tx, ty + 6, 28, BLACK); text(label, tx + 34, ty, 38, [58, 42, 16]); } else text(label, tx, y + Math.round((PH - 34) / 2) - 1, 34, [58, 42, 16]);
   }
   function settingsBtn(label, sel) { // 設定: ベージュのグラデーションの、シンプルなボタン(3本柱とは見た目を変える)
-    if (sel) { btnR(367, 377, 443, 67, 7, true, false, label, 34, true); return; }
+    if (sel) { btnR(PX - 5, 377, PW + 10, 67, 7, true, false, label, 34, true); return; }
     const x = PX, y = 380, w = PW, h = 61;
     rrect(x, y, w, h, 9, [184, 151, 90]); rrect(x + 2, y + 2, w - 4, h - 4, 8, [248, 238, 214]);
     for (let k = 0; k < 10; k++) { const c = [Math.round(248 - 25 * k / 9), Math.round(238 - 37 * k / 9), Math.round(214 - 65 * k / 9)], yy = y + 2 + Math.round((h - 4) * k / 10); fill(x + 9, yy, w - 18, Math.round((h - 4) * (k + 1) / 10) - Math.round((h - 4) * k / 10), c); }
