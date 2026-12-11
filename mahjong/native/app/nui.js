@@ -1301,20 +1301,20 @@
     }
     out.push(pts[pts.length - 1]); return out;
   }
-  /* 歩く向き(左右): 道の「ほぼ縦」の区間や こまかい ジグザグで、ずんだもんが 左右に ぶれないように、反対向きに FACE_T(画面ピクセル)以上 進んだときだけ 向きを変える。 切りかわる場所(道のり)を st.fl に、歩きはじめの向きを st.f0、歩き終わりの向きを st.f1 に しまう。 歩きはじめてすぐ(FACE_T*3以内)に 変わるなら、はじめから その向きで 歩きだす */
-  const FACE_T = 14;
+  /* 歩く向き(左右): 「すこし先(FACE_LA ピクセル先)が 今いる所より 左(右)に FACE_D ピクセル以上 寄っていくなら 左(右)向き」。 ほぼ縦に進むあいだ・こまかい ジグザグは 向きを かえない(FACE_D 未満は 見ない / 向きが変わってから FACE_HOLD ピクセルは また変えない)。 歩きはじめの向きは、いちばん はじめに はっきり する向き(はじめから その向きで 歩きだす)。 切りかわる場所(道のり)を st.fl に、歩きはじめの向きを st.f0、歩き終わりの向きを st.f1 に しまう */
+  const FACE_LA = 30, FACE_D = 8, FACE_HOLD = 24;
   function mapFaces(steps, f0) {
     let f = f0 || 1;
     steps.forEach((st) => {
-      st.f0 = f; st.fl = []; let acc = 0;
-      for (let i = 1; i < st.pts.length; i++) {
-        const dx = st.pts[i][0] - st.pts[i - 1][0];
-        if (dx === 0 || dx * f > 0) { if (dx !== 0) acc = 0; continue; }
-        const ax = Math.abs(dx), need = FACE_T - acc;
-        if (ax >= need) { f = -f; acc = 0; st.fl.push([st.seg[i - 1] + (st.seg[i] - st.seg[i - 1]) * need / ax, f]); } else acc += ax;
+      const xAt = (dist) => { const g = Math.max(0, Math.min(st.len, dist)); let i = 1; while (i < st.pts.length - 1 && st.seg[i] < g) i++; const sl = st.seg[i] - st.seg[i - 1] || 1, v = Math.max(0, Math.min(1, (g - st.seg[i - 1]) / sl)); return st.pts[i - 1][0] + (st.pts[i][0] - st.pts[i - 1][0]) * v; };
+      st.fl = []; let init = 0, cur = 0, last = -1e9;
+      for (let d = 0; d <= st.len; d += 2) {
+        const dx = xAt(d + FACE_LA) - xAt(d), sg = dx >= FACE_D ? 1 : dx <= -FACE_D ? -1 : 0;
+        if (!sg) continue;
+        if (!init) { init = cur = sg; continue; }
+        if (sg !== cur && d - last >= FACE_HOLD) { cur = sg; last = d; st.fl.push([d, sg]); }
       }
-      if (st.fl.length && st.fl[0][0] <= FACE_T * 3) { st.f0 = st.fl[0][1]; st.fl.shift(); }
-      st.f1 = f;
+      st.f0 = init || f; st.f1 = cur || st.f0; f = st.f1;
     });
   }
   const mapFaceAt = (st, dist) => { let f = st.f0; for (let i = 0; i < st.fl.length && dist >= st.fl[i][0]; i++) f = st.fl[i][1]; return f; };
