@@ -1473,11 +1473,12 @@
     S.cert = { rk, t0: __now(), then: toMap, snd: false }; try { NSND.certOn(); } catch (e) { /* ignore */ } dirty();
   }
   const RK_CERT = { x: 30, y: 16, w: 72 }; // 「あなたの段位」の左上に出す 小さな認定証の 場所
-  function certThumb(x, y, w, dan) { // 完成した認定証(名前・顔写真・ハンコつき)を、幅 w で 出す。 小さいときは 字は 出さない
+  const certFace = (d) => 'img/certface/' + String(Math.max(1, Math.min(11, d || 1))).padStart(2, '0') + '.webp'; // 認定証の顔写真は、段位ごとに ちがう(01=初段 … 11=永世名人)
+  function certThumb(x, y, w, dan, di) { // 完成した認定証(名前・顔写真・ハンコつき)を、幅 w で 出す。 小さいときは 字は 出さない
     const CW = 334, h = Math.round(w * 468 / 334), s = w / CW, px = (u) => x + Math.round(w * u), py = (v) => y + Math.round(h * v), dn = dan || '';
     gfx.image('img/cert.webp', x, y, w, h, 255);
     if (s >= 0.45) { text(dn, px(0.37), py(0.434) - Math.round(14 * s) + (dn.length > 3 ? Math.round(3 * s) : 0), Math.round((dn.length > 3 ? 19 : 25) * s), [17, 17, 17], 1); text('あなた', px(0.445), py(0.48) - Math.round(11 * s), Math.round(21 * s), [17, 17, 17], 1); }
-    const fw = Math.round(w * 0.163), fh = Math.round(h * 0.139); rrect(px(0.721), py(0.395), fw, fh, 2, [122, 163, 179]); if (!gfx.imageTop('img/certface/01.webp', px(0.721), py(0.395), fw, fh)) gfx.image(youSrc(), px(0.721), py(0.395), fw, fh, 255);
+    const fw = Math.round(w * 0.163), fh = Math.round(h * 0.139); rrect(px(0.721), py(0.395), fw, fh, 2, [122, 163, 179]); if (!gfx.imageTop(certFace(di), px(0.721), py(0.395), fw, fh)) gfx.image(youSrc(), px(0.721), py(0.395), fw, fh, 255);
     const z = Math.round(w * 0.15); gfx.image('img/cert_stamp.webp', px(0.645) - Math.round(z / 2), py(0.775) - Math.round(z / 2), z, z, 255);
     return h;
   }
@@ -1491,7 +1492,7 @@
       const C = S.cert, nw = __now(), u = Math.min(1, (nw - C.t0) / 260), e = 1 - Math.pow(1 - u, 3), CW = 334, CH = 468, cx = 40, w = Math.round(RK_CERT.w + (CW - RK_CERT.w) * e), x = Math.round(RK_CERT.x + (cx - RK_CERT.x) * e), y = Math.round(RK_CERT.y * (1 - e));
       if (S.rankScr) drawRankScreen(); else gfx.clear(14, 40, 30);
       gfx.image('img/menu_bg.webp', 0, 0, SW, SH, Math.round(255 * e)); fill(0, 0, SW, SH, [0, 0, 0], Math.round(175 * e)); // 段位の画面から 見なれた暗い背景へ すうっと 切りかわる
-      fill(x + 6, y + 8, w, Math.round(w * 468 / 334) - 8, [0, 0, 0], Math.round(120 * e)); certThumb(x, y, w, C.rk.dan);
+      fill(x + 6, y + 8, w, Math.round(w * 468 / 334) - 8, [0, 0, 0], Math.round(120 * e)); certThumb(x, y, w, C.rk.dan, C.rk.to);
       if (u >= 1) {
         text('あなたの 段位認定証', 590, 112, 34, YEL, 1); text(C.rk.dan + ' の 認定証', 590, 168, 30, WHITE, 1);
         if (C.maxd > 1) { text(C.vd + ' / ' + C.maxd, 590, 232, 24, [205, 224, 212], 1); text(C.vd > 1 ? '◀' : '', 470, 228, 30, YEL, 1); text(C.vd < C.maxd ? '▶' : '', 710, 228, 30, YEL, 1); text('◀ ▶ で 前の 段位の 認定証', 590, 282, 20, [205, 224, 212], 1); }
@@ -1506,7 +1507,7 @@
     fill(cx + 6, 10, CW, CH - 8, [0, 0, 0], 120); gfx.image('img/cert.webp', cx + sh, 0, CW, CH, 255);
     const K = CW / 809, px = (x) => cx + sh + Math.round(CW * x), py = (y) => Math.round(CH * y);
     text(C.rk.dan || '', px(0.37), py(0.434) - 14 + ((C.rk.dan || '').length > 3 ? 3 : 0), (C.rk.dan || '').length > 3 ? 19 : 25, [17, 17, 17], 1); text('あなた', px(0.445), py(0.48) - 11, 21, [17, 17, 17], 1);
-    rrect(px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139), 2, [122, 163, 179]); if (!gfx.imageTop('img/certface/01.webp', px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139))) gfx.image(youSrc(), px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139), 255); // 証明写真: 背景を切りぬいた絵を、画面の本当の解像度で(くっきり)
+    rrect(px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139), 2, [122, 163, 179]); if (!gfx.imageTop(certFace(C.rk.to), px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139))) gfx.image(youSrc(), px(0.721), py(0.395), Math.round(CW * 0.163), Math.round(CH * 0.139), 255); // 証明写真: 段位ごとの顔(背景つき)を、画面の本当の解像度で(くっきり)
     { // ハンコ: はじめは ゆっくり(大きく、ふわっと 近づく) → 一気に加速して バンッ(慣性) → 当たったあと 少しめりこんで、はねかえって おさまる
       const base = Math.round(CW * 0.15), cxs = px(0.645), cys = py(0.775), TS = 700, TF = TI - 150; // TS=見えはじめ TF=加速をはじめる時刻
       if (t > TS && t < TI) {
@@ -1557,11 +1558,11 @@
     const bx = Math.round(531 * K), by = Math.round(506 * K) + 6, bw = Math.round(350 * K), bh = Math.round(46 * K);
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
     if (f.next) { const pt = (f.s.pt - f.base) + ' / ' + (f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
-    { const bl = ['◀ もどる', '対戦成績', '対戦相手を見る', '地図を見る'], bwid = [130, 140, 190, 150]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.idx || 0; bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
+    { const bl = ['◀ もどる', '対戦成績', '対戦相手を見る', '地図を見る'], bwid = [130, 140, 190, 150]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.up ? -1 : (S.rankScr.idx || 0); bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
     if (f.i >= 1 && !S.cert) { // 左上に 小さな認定証。 ▲で えらんで 決定 → 大きく ひらく
       const on = !!S.rankScr.up, W = RK_CERT.w, H = Math.round(W * 468 / 334), X = RK_CERT.x, Y = RK_CERT.y;
       if (on) rrect(X - 5, Y - 5, W + 10, H + 10, 6, YEL); else rrect(X - 2, Y - 2, W + 4, H + 4, 4, [40, 26, 10]);
-      certThumb(X, Y, W, MJ.DAN_NAME(f.i));
+      certThumb(X, Y, W, MJ.DAN_NAME(f.i), f.i);
       if (on) { rrect(X + W + 12, Y + 30, 142, 36, 10, [255, 233, 160]); text('決定で 大きく', X + W + 12 + 71, Y + 37, 20, INK, 1); } else { rrect(X - 2, Y + H + 6, W + 4, 22, 6, [36, 24, 10]); text('▲ 認定証', X + W / 2, Y + H + 8, 15, [246, 220, 148], 1); }
     }
     if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + rk.delta + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
@@ -3134,7 +3135,7 @@
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
     if (S.reveal) { revealKey(k); return; }
-    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 4); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; r.done(); } else if (k === 'ok' && (r.idx || 0) === 3) { startMapView(); } else if (k === 'ok') { S.statsPrev = S.mode; S.mode = 'stats'; S.statsPg = 0; if ((r.idx || 0) === 2) { S.ros = { sel: 0, pick: [] }; S.rosFrom = 'rank'; } } return; }
+    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'left') { if ((r.idx || 0) > 0) { r.idx--; r.up = false; } } else if (k === 'right') { if ((r.idx || 0) < 3) { r.idx = (r.idx || 0) + 1; r.up = false; } } /* ▼: もとの ボタンへ / ◀ ▶: もとの ボタンの 左・右へ(はしの ボタンからは それより 先へ 行かない) */ else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 4); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; r.done(); } else if (k === 'ok' && (r.idx || 0) === 3) { startMapView(); } else if (k === 'ok') { S.statsPrev = S.mode; S.mode = 'stats'; S.statsPg = 0; if ((r.idx || 0) === 2) { S.ros = { sel: 0, pick: [] }; S.rosFrom = 'rank'; } } return; }
     if (k === 'menu' && !S.menuP) { openMenu(); return; } // スタート+セレクト長押し
     if (S.menuP) {
       const items = menuItems();
@@ -3815,7 +3816,7 @@
     video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' },
     credits: { pre: 'img/credits.webp', files: () => ['img/credits.webp'], need: () => S.mode === 'credits', soon: () => S.mode === 'menu' },
     map: { pre: 'img/map/', files: () => gfx.ls('img/map', '.webp'), need: () => !!S.map, soon: () => !!(S.end || S.rankScr || S.cert || S.reveal) },
-    cert: { pre: 'img/cert', files: () => ['img/cert_stamp.webp', 'img/certface/01.webp', 'img/cert.webp'], need: () => !!S.cert, soon: () => !!(S.end || S.rankScr || S.map) },
+    cert: { pre: 'img/cert', files: () => { let cur = 1; try { cur = Math.max(S.cert && S.cert.rk ? (S.cert.rk.to || 1) : 1, MJ.Rank.info().i || 1); } catch (e) { /* ignore */ } const ds = [cur]; for (let d = cur + 1; d >= 1; d--) if (d !== cur) ds.push(d); return ['img/cert_stamp.webp', 'img/cert.webp'].concat(ds.filter((d) => d >= 1 && d <= 11).map(certFace)); }, /* いまの段位の顔を先に、あとは ひとつ上の段位(昇段のとき)と、これまでの段位の顔 */ need: () => !!S.cert, soon: () => !!(S.end || S.rankScr || S.map) },
   };
   setInterval(() => {
     try {
