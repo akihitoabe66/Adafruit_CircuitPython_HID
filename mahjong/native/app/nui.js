@@ -729,7 +729,11 @@
     if (sel) { text('▶', tx, ty + 6, 28, BLACK); text(label, tx + 34, ty, 38, [58, 42, 16]); } else text(label, tx, y + Math.round((PH - 34) / 2) - 1, 34, [58, 42, 16]);
   }
   function settingsBtn(label, sel) { // 設定: ベージュのグラデーションの、シンプルなボタン(3本柱とは見た目を変える)
-    if (sel) { btnR(PX - 5, 377, PW + 10, 67, 7, true, false, label, 34, true); return; }
+    if (sel) { // えらんでいる: 黄色の板。 文字は ふだんと同じ まん中のまま(▶だけ 左に足す)
+      btnR(PX - 5, 377, PW + 10, 67, 7, true, false, '', 34, false);
+      const cx = PX + PW / 2, lw = gfx.measure(label, 34);
+      text('▶', Math.round(cx - lw / 2 - 40), 377 + Math.round((67 - 28) / 2), 28, BLACK); text(label, cx, 377 + Math.round((67 - 34) / 2), 34, BLACK, 1); return;
+    }
     const x = PX, y = 380, w = PW, h = 61;
     rrect(x, y, w, h, 9, [184, 151, 90]); rrect(x + 2, y + 2, w - 4, h - 4, 8, [248, 238, 214]);
     for (let k = 0; k < 10; k++) { const c = [Math.round(248 - 25 * k / 9), Math.round(238 - 37 * k / 9), Math.round(214 - 65 * k / 9)], yy = y + 2 + Math.round((h - 4) * k / 10); fill(x + 9, yy, w - 18, Math.round((h - 4) * (k + 1) / 10) - Math.round((h - 4) * k / 10), c); }
