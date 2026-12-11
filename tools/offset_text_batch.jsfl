@@ -9,6 +9,8 @@
 //    3. 「元の FLA のフォルダ」を選ぶ（サブフォルダも対象）
 //    4. 「出力先のフォルダ」を選ぶ（元のフォルダとは別の、空のフォルダにする）
 //    5. 最初は「テスト実行」で、ログだけを確認する → 問題なければ「本番」で実行
+//    6. 本番では、ずらした FLA の保存に続けて、パブリッシュして SWF も出力する（PUBLISH_SWF）
+//       SWF の出力先は、各 FLA のパブリッシュ設定のとおり（FLA コピーの隣）
 //
 //  安全のしくみ
 //    ・元の FLA は、一切上書きしません（変更は、出力先のコピーにだけ保存）
@@ -29,11 +31,12 @@ var FONT_MATCH   = "MenuFont_01";    // フォント名にこの文字を含む�
 var ASC_DIFF     = 0.2049;           // 1 行目を下げる量（em）  (20580-16384)/20480
 var LEAD_DIFF    = 0.4777;           // 行間に足す量（em）      (29280-19496)/20480
 var FIX_LEADING  = true;             // 複数行のテキストの行間も補正する
+var PUBLISH_SWF  = true;             // 保存したコピーを、そのままパブリッシュして SWF も出力する
 var LOG_NAME     = "_offset_log.txt";
 // ------------------------------------------------------------------
 
 var log = [];
-var stat = { files: 0, texts: 0, shifted: 0, multi: 0, errors: 0 };
+var stat = { files: 0, texts: 0, shifted: 0, multi: 0, errors: 0, published: 0 };
 
 function L(s) { log.push(s); }
 
@@ -100,6 +103,22 @@ function procTimeline(tl, where, dry) {
     }
 }
 
+// パブリッシュ設定から、SWF の出力先を調べる（危険な設定なら、パブリッシュしない）
+function publishInfo(doc, baseName) {
+    var xml = "";
+    try { xml = String(doc.exportPublishProfileString()); } catch (e) { return { ok: false, why: "パブリッシュ設定を読めません" }; }
+    var fl = xml.match(/<flash>([^<]*)<\/flash>/);
+    if (fl && fl[1] === "0") { return { ok: false, why: "パブリッシュ設定で SWF が OFF です" }; }
+    var d = xml.match(/<flashDefaultName>([^<]*)<\/flashDefaultName>/);
+    var n = xml.match(/<flashFileName>([^<]*)<\/flashFileName>/);
+    var target = (d && d[1] === "1") || !n ? baseName.replace(/\.fla$/i, "") + ".swf" : n[1];
+    // 絶対パス、または、上の階層（..）への出力は、元の場所を上書きするおそれがあるため、パブリッシュしない
+    if (/^[A-Za-z]:/.test(target) || /^[\\\/]/.test(target) || /\.\./.test(target)) {
+        return { ok: false, why: "出力先が絶対パスまたは上の階層です: " + target, target: target };
+    }
+    return { ok: true, target: target };
+}
+
 // FLA 1 個を処理する
 function procFile(inURI, outURI, rel, dry) {
     var doc = fl.openDocument(inURI);
@@ -120,11 +139,24 @@ function procFile(inURI, outURI, rel, dry) {
             doc.exitEditMode();
         } catch (e) { stat.errors++; L("ERROR シンボル " + it.name + ": " + e); try { doc.exitEditMode(); } catch (e2) {} }
     }
-    if (!dry) {
+    var baseName = rel.replace(/^.*\//, "");
+    if (dry) {
+        var pi = publishInfo(doc, baseName);
+        L("  パブリッシュ: " + (pi.ok ? "OK → FLA コピーと同じ階層（出力先）に " + pi.target : "しません（" + pi.why + "）"));
+    } else {
         if (typeof doc.saveAsCopy === "function") { doc.saveAsCopy(outURI); }
         else { fl.saveDocument(doc, outURI); }
     }
     fl.closeDocument(doc, false);     // 元のファイルは保存せずに閉じる
+    if (!dry && PUBLISH_SWF) {
+        // 出力先に保存したコピーを開き直して、パブリッシュする（SWF はコピーの隣に出力される）
+        var cp = fl.openDocument(outURI);
+        if (!cp) { stat.errors++; L("  ERROR コピーを開けません: " + rel); return; }
+        var pc = publishInfo(cp, baseName);
+        if (pc.ok) { cp.publish(); stat.published++; L("  パブリッシュ済み: " + pc.target); }
+        else { stat.errors++; L("  パブリッシュしませんでした: " + pc.why); }
+        fl.closeDocument(cp, false);
+    }
 }
 
 // フォルダを、サブフォルダも含めて処理する
@@ -148,15 +180,15 @@ function main() {
     if (!outURI) { return; }
     if (inURI === outURI) { alert("元と出力先が同じです。別のフォルダを選んでください。"); return; }
     var dry = confirm("テスト実行（何も保存せず、ログだけ出す）にしますか？\n\nOK = テスト実行\nキャンセル = 本番（出力先に保存）");
-    log = []; stat = { files: 0, texts: 0, shifted: 0, multi: 0, errors: 0 };
+    log = []; stat = { files: 0, texts: 0, shifted: 0, multi: 0, errors: 0, published: 0 };
     L("モード: " + (dry ? "テスト実行" : "本番") + " / 対象フォント: " + FONT_MATCH + " / 下げる量: size x " + ASC_DIFF + " / 行間: size x " + LEAD_DIFF);
     walk(inURI, outURI, "", dry);
     L("");
-    L("FLA: " + stat.files + " 個 / 対象テキスト: " + stat.shifted + " 個 / うち複数行: " + stat.multi + " 個 / エラー: " + stat.errors + " 件");
+    L("FLA: " + stat.files + " 個 / 対象テキスト: " + stat.shifted + " 個 / うち複数行: " + stat.multi + " 個 / SWF 出力: " + stat.published + " 個 / エラー: " + stat.errors + " 件");
     if (!FLfile.exists(outURI)) { FLfile.createFolder(outURI); }
     FLfile.write(outURI + "/" + LOG_NAME, log.join("\n"));
     alert((dry ? "テスト実行が終わりました。\n" : "処理が終わりました。\n") +
-          "FLA: " + stat.files + " 個\n対象テキスト: " + stat.shifted + " 個\nエラー: " + stat.errors + " 件\n\nログ: 出力先フォルダの " + LOG_NAME);
+          "FLA: " + stat.files + " 個\n対象テキスト: " + stat.shifted + " 個\nSWF 出力: " + stat.published + " 個\nエラー: " + stat.errors + " 件\n\nログ: 出力先フォルダの " + LOG_NAME);
 }
 
 main();
