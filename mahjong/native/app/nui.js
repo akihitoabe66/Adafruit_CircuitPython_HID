@@ -10,6 +10,7 @@
   ['text', 'measure', 'textTop', 'textRot'].forEach((k) => { try { const o = gfx[k]; if (typeof o === 'function') gfx[k] = function (s, ...r) { return o(clean(s), ...r); }; } catch (e) { /* ignore */ } });
   window.__S = S; // 試験用(説明ページ用の画面を撮るのに使う)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sleepG = (g, ms) => new Promise((res) => { const t0 = __now(), poll = () => { const left = ms - (__now() - t0); if (g.stopped || S.game !== g || left <= 0) res(); else setTimeout(poll, Math.min(left, 50)); }; poll(); }); // ホームにもどったら、待つのを やめる(局のはじめの読み上げ・配牌の待ちで、ホームに戻るのが おくれないように)
   const tl = (ev) => { try { const t = __now(); (S.tl || (S.tl = [])).push(Math.round(t % 1000000) + ' ' + ev); if (S.tl.length > 120) S.tl.shift(); S.tlDirty = true; } catch (e) { /* ignore */ } }; // 待ちが長いときの調査用: 出来事の時刻を、最近の120件だけ 覚えておく(save.json の mj_tl に、数秒ごとに書く)
   const dirty = () => { S.dirty = true; S.full = true; }; // full: 画面ぜんたいを描きなおす(カーソルだけのときは、手牌のところだけ描く)
   const menuHold = (on) => { globalThis.__menuHold = on; try { if (on) snd.pauseAll(); else snd.resumeAll(); } catch (e) { /* ignore */ } }; // メニューを開いている間は、声も、吹き出しの時間も、止める
@@ -298,7 +299,7 @@
     } catch (e) { print('coach err ' + (e && e.stack || e)); }
     return [];
   }
-  const shortTitle = (t) => /おすすめ|★/.test(t) ? 'おすすめ' : /どうして/.test(t) ? 'どうして?' : /役/.test(t) ? '目指す役' : /警戒|危/.test(t) ? '警戒' : /手牌/.test(t) ? '手牌' : (t.replace(/^[^\u3040-\u9fff]+/, '').slice(0, 4) || t.slice(0, 4));
+  const shortTitle = (t) => /おすすめ|★/.test(t) ? 'おすすめ' : /どうして/.test(t) ? 'どうして?' : /降り/.test(t) ? '降りる' : /構え/.test(t) ? '構え' : /役/.test(t) ? '目指す役' : /警戒|危/.test(t) ? '警戒' : /手牌/.test(t) ? '手牌' : (t.replace(/^[^\u3040-\u9fff]+/, '').slice(0, 4) || t.slice(0, 4));
   /* 麻雀先生の顔(Edge版と同じ表情の組み合わせ)。key が同じあいだは、同じ顔のまま */
   const TM = { ok: ['21', '22', '31', '32', '35'], pass: ['15', '25', '24', '34', '12'], advice: ['26', '36', '16', '13', '12'], aim: ['16', '13', '26', '36', '12'], warn: ['24', '34', '25', '15'], cheer: ['35', '31', '21', '32', '22'], greet: ['14', '21', '11', '36'] };
   const tPick = (mood, key) => { const c = S._tp || (S._tp = {}), k = mood + ':' + key; if (!c[k]) { const a = TM[mood] || TM.advice, last = S._tpLast || (S._tpLast = {}); let n = a[Math.floor(Math.random() * a.length)]; if (a.length > 1 && n === last[mood]) n = a[(a.indexOf(n) + 1) % a.length]; last[mood] = n; const ks = Object.keys(c); if (ks.length > 60) delete c[ks[0]]; c[k] = n; } return 'img/teacher/t' + c[k] + '.webp'; };
@@ -307,7 +308,7 @@
   function drawCoach() {
     panel(10, 8, 700, 412, 18, [14, 40, 32], [240, 210, 120], 3, 247);
     const c = S.coach, cards = c.cards;
-    { const t0 = cards[c.tab] ? cards[c.tab].title : ''; tFace(/警戒|危/.test(t0) ? 'warn' : /おすすめ|★/.test(t0) ? 'ok' : 'advice', 'c' + c.tab + t0, 14, 9, 38); } text('麻雀先生', 58, 14, 20, YEL);
+    { const t0 = cards[c.tab] ? cards[c.tab].title : ''; tFace(/警戒|危|降り/.test(t0) ? 'warn' : /おすすめ|★/.test(t0) ? 'ok' : 'advice', 'c' + c.tab + t0, 14, 9, 38); } text('麻雀先生', 58, 14, 20, YEL);
     if (!teacherOn()) { text('麻雀先生が「なし」です。右の「麻雀先生」ボタンで「あり」にしてください。', 28, 80, 18, WHITE); text('決定・もどる で とじる', 360, 392, 20, GREY, 1); return; }
     if (!cards.length) { text('あなたの番(または、ポン・チーなどの選択)のときに、開いてください。', 28, 80, 18, WHITE); text('決定・もどる で とじる', 360, 392, 20, GREY, 1); return; }
     const tw = Math.min(110, Math.floor(540 / cards.length));
@@ -579,7 +580,7 @@
   function myTiles(p) { const hs = p.hand.filter((h) => h !== p.drawn); if (p.drawn) hs.push(p.drawn); return hs; }
   function allowed(s, h) { const p = s.p; if (p.riichi) return h === p.drawn; if (s.opts.forbid.includes(h.t)) return false; if (s.rm) return s.opts.riichi.includes(h.t); return true; }
   const b0w = (btns) => (btns.length >= 3 ? 150 : 170);
-  function actBtn(x, y, w, h, label, sub, sel, pass, kind, subCol) { // 操作ボタン: 選んでいるものは黄色、ほかは白。リーチ・ツモは、色つきで目立たせる
+  function actBtn(x, y, w, h, label, sub, sel, pass, kind, subCol, star) { // 操作ボタン: 選んでいるものは黄色、ほかは白。リーチ・ツモは、色つきで目立たせる
     const kc = null; // リーチ・ツモも、ほかのボタンと同じ(選んでいる = 黄色 / ほか = 白)
     if (kc) rrect(x - 6, y - 6, w + 12, h + 12, 10, kc[1], 90);
     if (sel) rrect(x - 4, y - 4, w + 8, h + 8, 10, [30, 30, 30]); if (sel) rrect(x - 2, y - 2, w + 4, h + 4, 8, [255, 255, 255]);
@@ -587,7 +588,9 @@
     rrect(x, y, w, h, 6, sel ? [196, 150, 20] : kc ? kc[0] : [150, 156, 150]); rrect(x, y, w, h - 3, 6, sel ? (pressing() ? [255, 246, 170] : [253, 213, 63]) : kc ? kc[1] : [245, 247, 244]);
     const col = [26, 26, 20], big = !sub;
     if (sub) { text(label, x + w / 2, y + 3, 20, col, 1); text(sub, x + w / 2, y + 26, 15, subCol || [90, 90, 80], 1); } else text(label, x + w / 2, y + (h - 3 - (big ? 26 : 20)) / 2, big ? 26 : 20, col, 1);
+    if (star) starBadge(x + w - 14, y - 2); // 麻雀先生の おすすめ(★)
   }
+  function starBadge(cx, cy) { [[-2, -2], [2, -2], [-2, 2], [2, 2], [-2, 0], [2, 0], [0, -2], [0, 2]].forEach((d) => text('★', cx + d[0], cy - 14 + d[1], 26, [30, 30, 30], 1)); text('★', cx, cy - 14, 26, YEL, 1); } // 手牌の ★ と同じ黄色い星(白い・黄色いボタンの上でも見えるよう、こい色のふちどり)
   function reactHL(r, g) { // 副露に使う牌(手牌の中で、金の枠をつける)
     const b = r.btns[r.idx]; if (!b || !b.d) return null; const ld = g.lastDiscard; const need = {};
     const add = (t) => { need[t] = (need[t] || 0) + 1; };
@@ -645,11 +648,11 @@
       const r = S.react; const ld = g.lastDiscard; const who = ld ? g.players[ld.by].name : '';
       if (ld) { { const tn = MJ.tileName(ld.tile.t); panel(8, 328, 182, 46, 6, [6, 44, 26], [90, 140, 110], 2, 235); tile(ld.tile.t, 14, 335, 26, 33, ld.tile.red); text(who + ' の', 46, 331, fitSz(who + ' の', 16, 138, 11), [200, 225, 205]); text(tn, 46, 350, fitSz(tn, 20, 138, 14), WHITE); } } // ボタン(x=196〜)に かくれないよう、名前と牌を 2行にして、せまい枠に収める
       const nb = r.btns.length, bgap = nb <= 3 ? 14 : 8, bww = nb <= 3 ? 124 : Math.floor((516 - (nb - 1) * bgap) / nb); // 4つ以上(カン・ポン・チー・見送る)でも、右の端(x=712)に はみ出さない
-      let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 332, bww, 40, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
+      let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 332, bww, 40, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn()); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
       if (r.note) text(r.note, 246, 340, 20, YEL);
       if (r.pick) { // チーの組み合わせ
         const n = r.chis.length, gw = 118, pw = 150 + n * (gw + 8) + 6; panel(8, 268, pw, 58, 6, [10, 30, 22], [90, 140, 110], 2, 240); text('チーの組み合わせ', 18, 286, 18, YEL);
-        r.chis.forEach((c, i) => { const gx = 150 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1);
+        r.chis.forEach((c, i) => { const gx = 150 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1); if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx === i) starBadge(gx + gw - 8, 272);
           ts.forEach((t, k) => { const tx = gx + 6 + k * 37; if (t === ld.tile.t) rrect(tx - 2, 276, 36, 43, 3, [255, 100, 150]); tile(t, tx, 278, 32, 40, t === ld.tile.t ? ld.tile.red : false); }); });
       }
     }
@@ -1427,13 +1430,16 @@
   function mapGo(M, dest) { // ▼で えらんだ街へ、ずんだもんが 歩いて行く(戻るときは、道を 逆に歩く)
     const steps = [], fwd = dest > M.from;
     for (let k = M.from; k !== dest; k += fwd ? 1 : -1) { const d = fwd ? k + 1 : k, pts = mapRound(M.L[d - 1].map(mapPt)); if (!fwd) pts.reverse(); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d: fwd ? d : d - 1, pts, seg, len, dur: len < 4 ? (steps.length < 1 ? 1500 : 300) : (M.view ? Math.max(1300, Math.min(5000, len / 70 * 1000)) : Math.max(fwd ? 2400 : 1200, Math.min(fwd ? 9000 : 4500, len / (fwd ? 38 : 76) * 1000))) }); } // 自分で えらんだ移動(地図を見る画面)は、行きも戻りも同じ速さ(少し速め)。 昇段のあとの自動の移動は、ゆっくり
+    M.vUntil = 0; try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } // 歩きはじめたら、前の街の声(まだ鳴っているとき)を止める。 かさなって聞こえないように
+    let bv = null; // 下の街(修行)へ戻るときの声。 先に決めて、歩く時間を 声の長さに合わせる(距離が短いと、声の途中で着いて、着いた街の声と かさなるので)
+    if (!fwd) { try { bv = NSND.has('v:modoru') ? { k: 'v:modoru' } : null; const r = MJ.Rank.get(), nx = MJ.Rank.DAN[r.dan + 1]; let pl = []; try { pl = JSON.parse(localStorage.getItem('mj_capvoice') || '[]'); } catch (e) { pl = []; } if (!!nx && r.pt >= nx[1] - 1 && !pl.includes(r.dan) && NSND.has('v:shugyo')) bv = { k: 'v:shugyo', dk: r.dan, pl }; } catch (e) { /* ignore */ }
+      if (bv) { const need = Math.round(NSND.klen(bv.k) * 1000) + 400, tot = steps.reduce((q, st) => q + st.dur, 0); if (tot > 0 && tot < need) { const f = Math.min(5, need / tot); steps.forEach((st) => { st.dur = Math.round(st.dur * f); }); } } } // 短い道は ゆっくり歩く(声が終わるころに 着く)
     mapFaces(steps, M.sf || 1);
     let tt = MAP_T.slide + MAP_T.hold; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; return { a, b }; }); // 途中の街では 止まらず通りぬける(着いた街で だけ止まる)
     M.steps = steps; M.tl = tl; M.endT = tt; M.t0 = __now() - (MAP_T.slide + MAP_T.hold); M.go = dest; M.ask = null; M.back = dest < M.from; M.capSay = false; NSND.sfx('select', 0.6);
-    if (M.back) { // 下の街(修行)へ歩き出すとき、声を出す。 歩きは そのまま続く。 修行のポイントが上限のときは、段位ごとに はじめての1回だけ「これ以上は成長しない」を話す
-      let capped = false, dk = 0; try { const r = MJ.Rank.get(), nx = MJ.Rank.DAN[r.dan + 1]; dk = r.dan; capped = !!nx && r.pt >= nx[1] - 1; } catch (e) { /* ignore */ }
-      let pl = []; try { pl = JSON.parse(localStorage.getItem('mj_capvoice') || '[]'); } catch (e) { pl = []; }
-      if (capped && !pl.includes(dk) && NSND.has('v:shugyo')) { pl.push(dk); try { localStorage.setItem('mj_capvoice', JSON.stringify(pl)); } catch (e) { /* ignore */ } M.capSay = true; M.vUntil = __now() + (NSND.speak(['v:shugyo']) || 3) * 1000; } else if (NSND.has('v:modoru')) M.vUntil = __now() + (NSND.speak(['v:modoru']) || 3) * 1000; // 話している途中で つぎの街に着いても、声が かさならない(終わるのを待つ)
+    if (M.back && bv) { // 下の街(修行)へ歩き出すとき、声を出す。 歩きは そのまま続く。 修行のポイントが上限のときは、段位ごとに はじめての1回だけ「これ以上は成長しない」を話す
+      if (bv.k === 'v:shugyo') { bv.pl.push(bv.dk); try { localStorage.setItem('mj_capvoice', JSON.stringify(bv.pl)); } catch (e) { /* ignore */ } M.capSay = true; }
+      M.vUntil = __now() + (NSND.speak([bv.k]) || 3) * 1000; // 話している途中で つぎの街に着いても、声が かさならない(終わるのを待つ)
     } dirty();
   }
   function mapPlay(M) { const d = M.from; S.map = null; try { NSND.mapOff(); } catch (e) { /* ignore */ } S.rankScr = null; S.mode = 'menu'; let l = []; try { l = slotRead(); } catch (e) { l = []; } if (l.length) { S.playQ = { idx: 0, snap: l[0].v.snap, town: d }; dirty(); return; } /* セーブが あるときは 「つづきから / はじめから」を きく(きかずに はじめると、あとで セーブが 消えてしまう) */ startGame(null, { town: d }); } // 地図から、その街で 対局(いまの段位の街=ふつう / 下の街=修行)
@@ -2217,8 +2223,9 @@
     setTimeout(() => { try { if (S.mode === 'learn' && S.learn && S.learn.view === 'show' && S.learn.show === sh && sh.i === i && NSND.has('v:sh_' + i)) NSND.speakSoft(['v:sh_' + i]); } catch (e) { /* ignore */ } }, 600);
   }
   function startShow(L) { L.view = 'show'; L.show = { i: 0, t0: __now(), prev: null, fx: {}, cc: {}, wait: true }; dirty(); } // wait: 1ページめの文字を 作りおわるまで(ふだんは 一瞬。 先に 作ってあれば すぐ はじまる)
-  function endShow(L) { // 見おわった(とばした)ら、地図へ。はじめての人は ステップ1に カーソルを合わせる
-    try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } L.view = 'map'; L.show = null; if (!L.d.intro) { L.d.intro = 1; learnSave(); if (!Object.keys(L.d.done).length && !L.d.bm.read) L.sel = 0; } dirty();
+  function endShow(L, fin) { // 見おわった(とばした)ら、地図へ。 とばしたとき、はじめての人は ステップ1に カーソルを合わせる。 さいごまで 見たときは、次の「目標と進めかた」に カーソルを合わせる
+    try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } L.view = 'map'; L.show = null; if (!L.d.intro) { L.d.intro = 1; learnSave(); if (!Object.keys(L.d.done).length && !L.d.bm.read) L.sel = 0; }
+    if (fin) L.sel = learnNext(-4); dirty();
   }
   function showGo(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now }; sh.i = n; sh.t0 = now; sh.fx = {}; showVoice(sh, n); }
   function showGoto(sh, n) { if (!storyReady(n)) { sh.pend = n; dirty(); return; } showGo(sh, n); } // つぎのページの文字が まだ できていなければ、いまのページのまま 作りおわるまで 待つ(一度に作ると 画面も音も止まる)
@@ -2230,7 +2237,7 @@
     else if (k === 'left') { if (sh.i > 0) showGoto(sh, sh.i - 1); }
     else if (sh.prev && now - sh.prev.t1 < 500) sh.prev = null; // 切りかえの最中は、すぐ 切りかえおわり
     else if (k === 'right') { if (sh.i < N - 1) showGoto(sh, sh.i + 1); }
-    else if (k === 'ok') { if (el - 0.4 < sl.dur) sh.t0 = now - (sl.dur + 1.5) * 1000; else if (sh.i < N - 1) showGoto(sh, sh.i + 1); else endShow(L); } // 絵が動いている途中は 早送り(もう一度で つぎへ)
+    else if (k === 'ok') { if (el - 0.4 < sl.dur) sh.t0 = now - (sl.dur + 1.5) * 1000; else if (sh.i < N - 1) showGoto(sh, sh.i + 1); else endShow(L, true); } // 絵が動いている途中は 早送り(もう一度で つぎへ)
     dirty();
   }
   function showBg(clear) { if (clear) gfx.clear(14, 40, 30); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 165); fill(0, 48, SW, 2, [150, 190, 140], 160); }
@@ -2326,7 +2333,7 @@
     dirty(); // 動いているあいだは ずっと 描きなおす
   }
   function ptTblKey(T, k, close) { // 早見表の画面: ◀ ▶ で ページ、決定/戻る で とじる
-    if (k === 'back' || k === 'ok') close(); else if ((k === 'left' || k === 'right') && T.kind === 'fu') T.page = 1 - T.page;
+    if (k === 'back' || k === 'ok') close(k === 'ok' && (T.kind !== 'fu' || T.page === 1)); else if ((k === 'left' || k === 'right') && T.kind === 'fu') T.page = 1 - T.page; // close(true): さいごのページまで 見て 決定ボタンで とじた
   }
   function learnKey(k) {
     const L = S.learn, STEPS = MJ.Learn.STEPS, curSt = () => (L.step < 0 ? MJ.Learn.GUIDE : STEPS[L.step]);
@@ -2352,21 +2359,21 @@
       }
     } else if (L.view === 'show') { showKey(k); return;
     } else if (L.view === 'tbl') {
-      if (k === 'up') S.bbf = true; else ptTblKey(L.tbl, k, () => { L.view = 'map'; });
+      if (k === 'up') S.bbf = true; else ptTblKey(L.tbl, k, (fin) => { L.view = 'map'; if (fin) L.sel = learnNext(L.sel); });
     } else if (L.view === 'sub') {
       if (k === 'back') L.view = 'map'; else if (k === 'up') L.sub = wrap(L.sub - 1, 4); else if (k === 'down') L.sub = wrap(L.sub + 1, 4);
       else if (k === 'ok') {
         const st = STEPS[L.sel];
         if (L.sub === 0) learnOpen(L.sel, L.d.bm.step === L.sel && L.d.bm.read ? L.d.bm.page : 0);
         else if (L.sub === 1) learnQuiz(L.sel);
-        else if (L.sub === 2) { if (L.d.done[st.id]) delete L.d.done[st.id]; else L.d.done[st.id] = true; learnSave(); L.view = 'map'; }
+        else if (L.sub === 2) { if (L.d.done[st.id]) delete L.d.done[st.id]; else { L.d.done[st.id] = true; const nx = learnNext(L.sel); if (nx !== L.sel) { L.sel = nx; if (nx >= 0) L.d.bm = { step: nx, page: 0, read: false, next: true, id: STEPS[nx].id }; } /* 「おぼえた」にしたら 次の項目へ */ } learnSave(); L.view = 'map'; }
         else L.view = 'map';
       }
     } else if (L.view === 'read') {
       const st = curSt();
       if (k === 'back') { L.view = 'map'; L.sel = L.step; }
       else if (k === 'left') { if (L.page > 0) learnOpen(L.step, L.page - 1); }
-      else if (k === 'right' || k === 'ok') { if (L.page < st.pages.length - 1) learnOpen(L.step, L.page + 1); else if (k === 'ok') { if (L.step < 0) { L.view = 'map'; L.sel = L.step; } else learnQuiz(L.step); } }
+      else if (k === 'right' || k === 'ok') { if (L.page < st.pages.length - 1) learnOpen(L.step, L.page + 1); else if (k === 'ok') { if (L.step < 0) { L.view = 'map'; L.sel = learnNext(L.step); } else learnQuiz(L.step); } }
       else if (k === 'up') { if (L.scroll <= 0) S.bbf = true; else L.scroll = Math.max(0, L.scroll - 40); } else if (k === 'down') L.scroll += 40;
     }
     dirty();
@@ -2420,6 +2427,20 @@
     LN.STAGES.forEach((g, gi) => { rows.push({ k: 'hdr', g, h: 30 }); rows.push({ k: 'tbl', sel: gi ? -3 : -2, h: 44 }); LN.STEPS.forEach((st, i) => { if (st.stage === g.n) rows.push({ k: 'step', sel: i, h: 44 }); }); rows.push({ k: 'line', g, h: 36 }); });
     return (LROWS = rows);
   };
+  const learnNext = (sel) => { if (LEARN_OLD) return sel; const sr = learnRowsC().filter((r) => r.sel !== undefined), at = sr.findIndex((r) => r.sel === sel); return at < 0 ? sel : sr[Math.min(sr.length - 1, at + 1)].sel; }; // 一覧で、いまの項目の「次」の項目(いちばん下なら そのまま)
+  /* 勉強の一覧: 手が止まっているとき、ぜんぶの項目に カーソルを合わせた絵を 画面に出さずに 通して、右の説明や 行の文字を 先に作る(はじめて カーソルが来たとき 一瞬 止まるのを防ぐ。 いま居る項目の近くから) */
+  const learnWarmer = (L) => {
+    const sr = learnRowsC().filter((r) => r.sel !== undefined).map((r) => r.sel), cur = Math.max(0, sr.indexOf(L.sel));
+    const ord = sr.map((q, i) => [Math.abs(i - cur) - (q < 0 ? 0.5 : 0), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => sr[q[1]]); // 近い順(「おはなし」「目標」「早見表」は 文字が特別なので 同じ近さなら 先に)
+    return { L, wi: 0, n: ord.length, run: (i) => { L.sel = ord[i]; drawLearnB(L); }, save: () => [L.sel, L.top, S.vx, S.vy], restore: (st) => { try { gfx.view(0, 0); gfx.clip(); } catch (e) { /* ignore */ } L.sel = st[0]; L.top = st[1]; S.vx = st[2]; S.vy = st[3]; } };
+  };
+  function learnPre() { // 一覧で 手が止まっているとき(1回に 40ms まで)。 ぜんぶ おわったら true
+    const L = S.learn; if (!L || S.mode !== 'learn' || L.view !== 'map' || LEARN_OLD || L.confirm || L.cele || typeof gfx.dry !== 'function' || S.lwOff) return true;
+    if (!S.lw || S.lw.L !== L) S.lw = learnWarmer(L);
+    const W = S.lw; if (W.wi >= W.n) return true;
+    try { warmSlice(W, 40); } catch (e) { S.lwOff = true; return true; }
+    return W.wi >= W.n;
+  }
   const LV_COL = { 入門: [90, 130, 190], 初級: [80, 150, 70], 上級: [190, 70, 60] };
   function drawLearnRow(L, o, y) {
     const STEPS = MJ.Learn.STEPS, D = L.d, on = o.sel !== undefined && L.sel === o.sel && L.view === 'map' && !S.bbf;
@@ -3480,7 +3501,7 @@
       else if (k === 'right' && r.idx === r.btns.length - 1) { S.side = { idx: 1 }; S.dirty = true; S.full = true; } // いちばん右のボタン(見送る)から、さらに右: 「解説」へ(このポンをどうしたらいいか、先生に聞ける)
       else if (k === 'left' || k === 'right') r.idx = Math.max(0, Math.min(r.btns.length - 1, r.idx + (k === 'left' ? -1 : 1)));
       else if (k === 'down') { if (r.btns[r.idx].pick) r.pick = { idx: 0 }; } // ▼ で、チーの牌えらびへ
-      else if (k === 'ok') { const b = r.btns[r.idx]; if (b.pick) r.pick = { idx: 0 }; else { S.react = null; r.res(b.d); } }
+      else if (k === 'ok') { const b = r.btns[r.idx]; if (b.pick) r.pick = { idx: r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx != null && r.chis[r.rec.idx] ? r.rec.idx : 0 }; else { S.react = null; r.res(b.d); } }
     }
   };
 
@@ -3521,7 +3542,7 @@
       const bms = sb ? 300 : vlen ? Math.max(2200, Math.round(vlen * 1000) + 700) : 900; // 読み上げが終わって、少し画面を見せてから、配牌
       S.winRvHold = null; S.deal = { t0: __now() + bms, step: 0, perm: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].sort(() => Math.random() - 0.5), flip: (() => { const f = {}; for (let n = 0; n < 4; n++) f[Math.floor(Math.random() * 13)] = 1; return f; })() };
       setTimeout(() => { S.banner = null; dirty(); }, bms); dirty();
-      return sleep(bms + DEAL_END + 80);
+      return sleepG(g, bms + DEAL_END + 80);
     },
     padHand() {},
     dice(g, first) { if (g.fast) return Promise.resolve(null); tl('dice-start'); return new Promise((done) => { const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6), hold = !!(g.tenka && first);
@@ -3559,8 +3580,10 @@
         if (o.chi.length === 1) btns.push({ label: 'チー', d: { act: 'chi', use: o.chi[0].use } });
         else if (o.chi.length > 1) btns.push({ label: 'チー', sub: '▼ 牌をえらぶ', pick: true, d: { act: 'chi' } });
         btns.push({ label: '見送る', pass: true, d: { act: 'pass' } });
+        let rec = null; if (teacherOn() && !g.fast && !g.watching) { const ta = __now(); try { rec = MJ.Coach.reactBrief(g, q, o); } catch (e) { print('react brief err ' + e); } tl('react-brief ' + Math.round(__now() - ta) + 'ms'); } // 麻雀先生のおすすめ(鳴く/見送る)を、ボタンに ★ で出す
+        const sk = rec ? (rec.rec === 'ron' ? 'ロン' : rec.rec === 'pass' ? '見送る' : rec.rec === 'call' ? rec.kind : '') : ''; btns.forEach((b) => { b.star = !!sk && b.label === sk; });
         S.side = null;
-        S.react = { t0: __now(), res, btns, chis: o.chi, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock ? 'フリテンです(ロンできません)' : '' };
+        S.react = { t0: __now(), res, btns, chis: o.chi, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
         dirty();
       });
     },
@@ -3679,6 +3702,7 @@
     const g = S.game; if (!g) { S.mode = 'menu'; dirty(); return; }
     if (g.cp && !g.practice && !S.result && !S.end && !S.rankP && !S.rankScr) { try { slotWrite(Object.assign({}, g.cp.snap, { mid: g.cp })); } catch (e) { /* ignore */ } } // 局の途中でホームへ戻るときは、いまの局の途中をセーブ(つづきから、同じ牌・同じ番で再開できる)
     S.ura = null; if (S.winRv) { const W = S.winRv; S.winRv = null; try { W.res(); } catch (e) { /* ignore */ } } g.stopped = true; S.winRvHold = null; if (S.cutin) { const C = S.cutin; S.cutin = null; try { C.res(); } catch (e) { /* ignore */ } } MJ.paused = false; if (globalThis.__menuHold) menuHold(false); S.tmsgShown = 0; S.side = S.coach = null;
+    S.deal = null; S.banner = null; try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } // 配牌・「東四局」の文字と、局の読み上げの声を、すぐ止める(ホームへ戻ったあとまで、配牌の画面や声が つづかないように)
     const s = S.self, r = S.react, rs = S.result, en = S.end, sp = S.saveP; if (S.rankP) { const q = S.rankP; S.rankP = null; q.done(); } if (S.map) { const q = S.map; S.map = null; try { NSND.mapOff(); } catch (e) { /* ignore */ } q.then(); } if (S.cert) { const q = S.cert; S.cert = null; q.then(); } if (S.reveal) { const q = S.reveal; S.reveal = null; q.then(); } if (S.rankScr) { const q = S.rankScr; S.rankScr = null; q.done(); }
     S.self = S.react = S.result = S.end = S.saveP = null;
     if (s) s.res({ act: 'discard', tile: s.p.hand[0] }); if (r) r.res({ act: 'pass' }); if (rs) rs.done(); if (en) en.done(); if (sp) sp.res();
@@ -3896,7 +3920,7 @@
       const idle = now - (S.lastKeyT || 0) > 700 && !(S.mode === 'game' && (S.self || S.react || S.menuP)) && S.mode !== 'boot';
       let av = 999; try { av = gfx.mem()[1]; } catch (e) { /* ignore */ }
       if (S.mode === 'menu') { if (now - (S.lastKeyT || 0) > (S.homeBot && S.homeBotIdx === 2 ? 250 : 1500) && av >= 55 && !loadedOne && !S.heatStop && !(S.rankScr || S.map || S.cert || S.reveal || S.confirmQ || S.end || S.rankP || S.menuP)) diagPre(); /* ホームで手が止まっているとき(「あなたの診断」に合わせているときは、すぐ)、診断の文字を先に作る */ } else if (S.dpre || S.dpTried) { S.dpre = null; S.dpTried = false; }
-      if ((S.mode === 'study' || (S.mode === 'learn' && S.learn && S.learn.view === 'map')) && now - (S.lastKeyT || 0) > 500 && av >= 55 && !loadedOne && !S.heatStop) storyPre(); // 麻雀の勉強の 一覧で 手が止まっているとき、「はじめの おはなし」の文字を 先に作る
+      if ((S.mode === 'study' || (S.mode === 'learn' && S.learn && S.learn.view === 'map')) && now - (S.lastKeyT || 0) > 500 && av >= 55 && !loadedOne && !S.heatStop) { if (S.mode !== 'learn' || learnPre()) storyPre(); } // 麻雀の勉強の 一覧で 手が止まっているとき、「はじめの おはなし」の文字を 先に作る
       Object.keys(PF).forEach((k) => {
         const g = PF[k], want = g.need() || g.soon();
         if (g.need()) g.used = now;

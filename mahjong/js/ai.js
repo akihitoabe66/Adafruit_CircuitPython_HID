@@ -570,6 +570,7 @@
     if (R.rank === 4 && R.gap3 <= 12000 && an.minSh <= 2) { k += 1; notes.push(`いまは4位です。3位まで${R.gap3.toLocaleString()}点。降りるだけでは3位に上がれません。`); }
     if (R.rank === 4 && R.gap3 > 12000 && an.minSh <= 1) { k += 1; notes.push('4位で点差が大きいので、降りても順位は変わりません。勝負になるところは、前に出ます。'); }
     if (R.rank === 1 && R.leadOver2 >= 8000 && type !== 'attack') { k -= 1; notes.push(`トップで${R.leadOver2.toLocaleString()}点リードしています。守りを重くします。`); }
+    if (A.BIGLEAD !== false && (p.isHuman || p.coachType) && R.rank === 1 && R.leadOver2 >= 12000 && an.minSh >= 1 && type !== 'attack' && k > 0) { k = 0; notes.push(`リードが大きいので、ここで ロンされないことが いちばん大切です。テンパイしていないので、降ります。`); } // (麻雀先生の助言だけ)大きく勝っていて、まだテンパイでないなら、リーチには向かわない
     if (R.live <= 16 && an.minSh >= 2) { k -= 1; notes.push('山が残り少なく、手が遠いので、降り寄りです。'); }
     if (an.minSh >= 3 && R.live >= 20 && k > 1) k = 1;
     k = Math.max(0, Math.min(2, k));

@@ -40,6 +40,10 @@
     return n;
   };
 
+  /* いまの手で いちばん近い形が「国士無双」か(1・9・字牌が何種類そろっているか)。 ふつうの形・七対子より近いときだけ */
+  const yaoKinds = (c) => { let k = 0; for (let t = 0; t < 34; t++) if (MJ.isYaochu(t) && c[t] > 0) k++; return k; };
+  const kokushiPath = (an) => { if (an.f) return null; const sd = MJ.shantenDetail(an.c, an.f); return sd.kokushi === an.minSh && sd.kokushi < sd.std && sd.kokushi <= sd.chiitoi ? { kinds: yaoKinds(an.c) } : null; };
+
   /* ---------- 「なぜ★の牌で、こちらではないのか」の比較 ---------- */
   function tileNotes(game, p, c, t) {
     const n = [];
@@ -100,9 +104,11 @@
     const c = an.c, t = e.t, li = [];
     const left = (x) => Math.max(0, 4 - (an.vis[x] || 0));
     const pairs = c.reduce((n, v, i) => n + (v === 2 ? 1 : 0), 0);
-    const sh = an.minSh;
-    li.push(`<b>ゴール</b>: 上がりは「<b>面子</b>(3枚1組)を4つ+<b>雀頭</b>(同じ牌2枚)を1つ」。いまは<b>${sh === 0 ? 'テンパイ' : sh + 'シャンテン'}</b>。${sh > 0 ? `完成に近づく牌を引ける形ほど良い形です。` : ''}`);
-    if (t >= 27) {
+    const sh = an.minSh, kp = kokushiPath(an);
+    if (kp) li.push(`<b>ゴール</b>: いまの手は<b>国士無双</b>(役満)の形がいちばん近いです(1・9・字牌が<b>${kp.kinds}種類</b>そろい、あと<b>${sh}歩</b>)。13種類を1枚ずつ+どれか1つを2枚そろえる役で、ふつうの形(面子4つ+雀頭)では もっと遠くなります。`);
+    else li.push(`<b>ゴール</b>: 上がりは「<b>面子</b>(3枚1組)を4つ+<b>雀頭</b>(同じ牌2枚)を1つ」。いまは<b>${sh === 0 ? 'テンパイ' : sh + 'シャンテン'}</b>。${sh > 0 ? `完成に近づく牌を引ける形ほど良い形です。` : ''}`);
+    if (kp && !MJ.isYaochu(t)) li.push(`<b>なぜ${tn(t)}?</b> 2〜8の数牌は、国士無双には使えない牌だからです。これを切ると、1・9・字牌を引くたびに手が進みます。<br><span class="cc-s">13種類そろえるのは むずかしいので、リーチ者がいるときは 無理に狙わず、安全な牌を切って かまいません。</span>`);
+    else if (t >= 27) {
       if (c[t] === 1) li.push(`<b>なぜ${tn(t)}?</b> 字牌は<b>順子(連続する3枚)が作れず</b>、使うには同じ牌をあと2枚そろえて刻子にするしかありません(まだ見えていない残りは${left(t)}枚)。他の牌とつながらない孤立牌なので、手を進める力が小さいのです。`);
       else li.push(`<b>なぜ${tn(t)}?</b> 対子を崩しますが、他に切れる牌より有効牌が多く残るためです。`);
     } else if (c[t] === 2) {
@@ -163,6 +169,7 @@
     else if (yao <= 3 && !p.melds.some((m) => (m.kind === 'chi' ? m.t % 9 === 0 || m.t % 9 === 6 : MJ.isYaochu(m.t))))
       out.push({ pri: 6, n: 'タンヤオ', t: `1・9・字牌が<b>あと${yao}枚</b>。これを切っていけば<b>タンヤオ(1飜)</b>。鳴いても成立するので初心者向けの狙い目です。` });
     const pairs = c.filter((n) => n >= 2).length;
+    { const ky = yaoKinds(all); if (menzen && !p.melds.length && ky >= 9) out.push({ pri: 9, n: '国士無双', t: `1・9・字牌が<b>${ky}種類</b>。<b>国士無双(役満)</b>の形が近いです。13種類そろえるのは むずかしいので、手が遠いうち・リーチ者がいるときは 無理をしないのがコツです。` }); }
     if (menzen && pairs >= 4) out.push({ pri: 6, n: '七対子', t: `対子が<b>${pairs}組</b>。あと${Math.max(0, 7 - pairs)}組で七対子(2飜・25符)のテンパイ。同じ牌4枚は2組に数えられません。` });
     for (let s = 0; s < 3; s++) {
       let cnt = 0;
@@ -285,6 +292,7 @@
       const sd = MJ.shantenDetail(an.c, an.f);
       let t = an.minSh === 0 ? '<b>テンパイ</b>(あと1枚で上がり)の形です。' : `<b>${an.minSh}シャンテン</b>。テンパイまであと${an.minSh}歩です。`;
       if (an.f === 0 && sd.chiitoi < sd.std && sd.chiitoi <= an.minSh + 1) t += `<br>(七対子なら${sd.chiitoi}シャンテン)`;
+      const kp = kokushiPath(an); if (kp) t += `<br>(いまは<b>国士無双</b>の形で数えています。1・9・字牌が${kp.kinds}種類)`;
       return t + '<div class="cc-s">シャンテン数=テンパイまでに必要な「あと何歩」。0がテンパイ、小さいほど上がりに近い。</div>';
     };
 
@@ -301,8 +309,28 @@
       let body = `<b>${names}</b>がリーチ中です。放銃(ロンされること)に注意。<br>`;
       if (best.danger && best.danger.score >= 8) body += `おすすめの${ic(best.t)}は<b>${best.danger.tag}</b>で危険度が高め(約${Math.round(best.danger.score)}%)。<br>`;
       body += `いちばん安全なのは<b>${ic(safe.t)} ${tn(safe.t)}</b>(${safe.danger.tag})。<br><span class="cc-s">${safe.danger.why}</span>`;
-      if (stance) body = `<b>⚔ 今回の構え: ${stance.label}</b><br>${stance.why}<br>` + body;
+      if (stance && !stanceOnTop) body = `<b>⚔ 今回の構え: ${stance.label}</b><br>${stance.why}<br>` + body;
       return card('🛡 リーチへの警戒', body, best.danger && best.danger.score >= 8 ? 'warn' : '');
+    };
+
+    /* ---- 構え(押す/半押し/降りる)の説明: 先頭のカードにする。 降りるときは、手づくりの話をやめて、安全の話だけにする ---- */
+    const stanceOnTop = !!(stance && best && best.danger && (mode === 'free' || mode === 'beginner'));
+    const foldNow = stanceOnTop && stance.kind === 'fold';
+    const oppNames = () => an.opps.map((q) => q.name).join('・');
+    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「半押し」=危ない牌を避けながら手を進める / 「降り」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
+    const foldCard = () => card('🛡 今は降ります(回し打ち)', `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">降りているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
+    const foldWhyCard = () => {
+      const li = [], R = A.rankInfo(game, p), sd = MJ.shantenDetail(an.c, an.f);
+      li.push(`<b>なぜ降りる?</b> 手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
+      li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
+      const yo = an.evals.filter((e) => e !== best && MJ.isYaochu(e.t) && e.danger).sort((a, b) => a.danger.score - b.danger.score);
+      const risky = yo.filter((e) => e.danger.score >= best.danger.score + 3).slice(0, 2), same = yo.filter((e) => e.danger.score < best.danger.score + 3).slice(0, 2);
+      const lst = (a) => a.map((e) => `${ic(e.t)}${tn(e.t)}は${e.danger.tag}(約${Math.round(e.danger.score)}%)`).join('、');
+      if (risky.length) li.push(`<b>1・9・字牌は?</b> ${lst(risky)}。まだ安全と言えないので、いま切るのは避けます。`);
+      else if (same.length) li.push(`<b>${same.map((e) => tn(e.t)).join('・')}は?</b> ${lst(same)}。${tn(best.t)}と同じくらい安全です。`);
+      const kp = kokushiPath(an);
+      li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、降りているあいだは 狙いません。` : `<b>役や形は?</b> 降りているあいだは、目指す役(七対子など)は 考えません。テンパイに近づいたら、また 判断します。`);
+      return card('🧠 どうして降りる?', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
     };
 
     const riichiCard = () => {
@@ -327,18 +355,26 @@
     };
 
     if (mode === 'beginner' || mode === 'free') {
-      cards.push(card('いまの手牌', shText()));
-      cards.push(bestCard());
-      const rc = riichiCard();
-      if (rc) cards.push(rc);
-      {
-        const hints = C.yakuHints(game, p).filter((h) => h.n !== 'ドラ').slice(0, 2);
-        const body = hints.length ? ul(hints.map((h) => `<b>${h.n}</b>: ${h.t.split('。')[0]}。`)) : '<b>まだ決まっていません。</b>迷ったら<b>タンヤオ</b>(2〜8だけで作る)か<b>役牌</b>(白・發・中)のポンが作りやすい役です。';
-        cards.push(card('🎯 目指す役', `${body}`));
+      if (foldNow) { // 降りるとき: 「降りる」を先頭に。 手づくり(有効牌・目指す役)の話は しない(★の牌と 説明が くいちがわないように)
+        cards.push(foldCard(), foldWhyCard());
+        cards.push(card('いまの手牌', shText()));
+        const rc = riichiCard();
+        if (rc) cards.push(rc);
+      } else {
+        if (stanceOnTop) cards.push(stanceCard());
+        cards.push(card('いまの手牌', shText()));
+        cards.push(bestCard());
+        const rc = riichiCard();
+        if (rc) cards.push(rc);
+        {
+          const hints = C.yakuHints(game, p).filter((h) => h.n !== 'ドラ').slice(0, 2);
+          const body = hints.length ? ul(hints.map((h) => `<b>${h.n}</b>: ${h.t.split('。')[0]}。`)) : '<b>まだ決まっていません。</b>迷ったら<b>タンヤオ</b>(2〜8だけで作る)か<b>役牌</b>(白・發・中)のポンが作りやすい役です。';
+          cards.push(card('🎯 目指す役', `${body}`));
+        }
+        const dw = defenseWarn();
+        if (dw) cards.push(dw);
+        else if (mode === 'beginner') cards.push(card('ロンされないために', '今はリーチ者がいません。ただし<b>捨てる牌が他の人の待ちかも</b>と意識する習慣を。数牌の真ん中(4・5・6)や、ドラ・役牌のダブりは特に狙われやすい牌です。'));
       }
-      const dw = defenseWarn();
-      if (dw) cards.push(dw);
-      else if (mode === 'beginner') cards.push(card('ロンされないために', '今はリーチ者がいません。ただし<b>捨てる牌が他の人の待ちかも</b>と意識する習慣を。数牌の真ん中(4・5・6)や、ドラ・役牌のダブりは特に狙われやすい牌です。'));
     } else if (mode === 'defense') {
       cards.push(...defenseCards(game, p, an, opts, marks, best, eff));
       const rc = riichiCard();
@@ -381,6 +417,11 @@
     const info = {}, infoLong = {};
     for (const e of an.evals) {
       const isRec = recId && (p.hand.find((h) => h.id === recId) || {}).t === e.t;
+      if (foldNow && e.danger) { // 降りるとき: 牌ごとの説明も「安全かどうか」だけ
+        const tf = `${isRec ? '<b class="recnote">★ 麻雀先生のおすすめ(降りる)</b><br>' : ''}<b>${ic(e.t)} ${tn(e.t)}</b> を切ると: 危険度 <b>${e.danger.tag}</b>(約${Math.round(e.danger.score)}%) ${e.danger.why}`;
+        for (const h of p.hand) if (h.t === e.t) { info[h.id] = tf; infoLong[h.id] = tf; }
+        continue;
+      }
       const txt = `${isRec ? '<b class="recnote">★ 麻雀先生のおすすめ</b><br>' : ''}<b>${ic(e.t)} ${tn(e.t)}</b> を切ると: ${e.sh === an.minSh ? '<span class="good">シャンテン維持</span>' : '<span class="bad">シャンテンが戻る</span>'}(${e.sh === 0 ? 'テンパイ' : e.sh + 'シャンテン'}) / 有効牌 ${e.ukeire.n}枚${e.danger ? `<br>危険度: <b>${e.danger.tag}</b>(約${Math.round(e.danger.score)}%) ${e.danger.why}` : e.genCount ? `<br>${e.genCount}人の現物` : ''}`;
       const cmp = best && e !== best && recId === best.tile.id && !an.opps.length ? diffWhy(game, p, an, best, e) : [];
       const txt2 = cmp.length ? `${txt}<br><span class="cmp">★${tn(best.t)}ではなくこちらを切らない理由: ${cmp.slice(0, 2).join('。')}</span>` : txt;
@@ -391,7 +432,7 @@
     const rec = recId ? p.hand.find((h) => h.id === recId) : null;
     if (rec) {
       const re = an.evals.find((x) => x.t === rec.t);
-      summary = `${an.minSh === 0 ? 'テンパイ' : an.minSh + 'シャンテン'} ★${tn(rec.t)}を切る`;
+      summary = foldNow ? `🛡降りる ★${tn(rec.t)}を切る` : `${an.minSh === 0 ? 'テンパイ' : an.minSh + 'シャンテン'} ★${tn(rec.t)}を切る`;
       if (an.opps.length && re && re.danger) summary += `(${re.danger.tag})`;
       const sf = an.opps.length ? A.bySafety(an.evals)[0] : null;
       if (sf && sf.t !== rec.t) summary += ` / 🛡安全:${tn(sf.t)}(${sf.danger.tag})`;
