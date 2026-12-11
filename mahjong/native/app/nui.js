@@ -700,6 +700,51 @@
   }
   const homeSlot = () => 20 + (S.homeBot ? 4 + S.homeBotIdx : Math.min(3, S.menuIdx));
   const homeKey = () => 'h' + S.menuIdx + ':' + (S.homeBot ? 1 : 0) + ':' + S.homeBotIdx + ':' + teacherLabel() + ':' + (function () { try { return MJ.Rank.label(); } catch (e) { return ''; } })() + ':' + homeItems().map((i) => (i.off ? 1 : 0)).join('') + ':' + (S.teachQ || S.playQ || S.confirmQ ? 1 : 0);
+  /* ホームの3本柱(麻雀をはじめる / 麻雀クイズ / 麻雀の勉強): 色の帯・絵・大きな文字のカード。 設定は ベージュの別デザイン */
+  const PILLAR_COL = [[207, 68, 48], [45, 108, 180], [59, 138, 76]], PX = 372, PW = 433, PH = 93, PY = [21, 141, 260];
+  function pillarIcon(i, x, y) { // x,y = 絵のいちばん左・カードの上
+    const ty = y + Math.round((PH - 58) / 2);
+    if (i === 0) { tile(27, x + 1, ty + 3, 44, 58); tile(32, x + 28, ty - 1, 44, 58); tile(33, x + 55, ty + 3, 44, 58); }
+    else if (i === 1) {
+      tile(31, x + 22, ty, 44, 58);
+      [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]].forEach((d) => text('？', x + 44 + d[0] * 2, ty + 9 + d[1] * 2, 40, WHITE, 1));
+      text('？', x + 44, ty + 9, 40, [217, 50, 31], 1); text('！', x + 70, ty - 6, 24, [229, 138, 0], 1);
+    } else { gfx.image('img/teacher/t12.webp', x + 2, y + Math.round((PH - 72) / 2), 73, 72, 255); tile(33, x + 66, ty + 12, 26, 33); }
+  }
+  function pillarCard(i, label, sel) {
+    const y = PY[i], col = PILLAR_COL[i];
+    if (sel) { // えらんでいる: 黄色の板に 白い縁(ほかのボタンと同じ)
+      rrect(PX - 10, y - 8, PW + 20, PH + 16, 17, [30, 30, 30]); rrect(PX - 8, y - 6, PW + 16, PH + 12, 15, [255, 255, 255]);
+      if (pressing()) rrect(PX - 14, y - 12, PW + 28, PH + 24, 21, [255, 255, 255], 90);
+      rrect(PX - 5, y - 3, PW + 10, PH + 6, 12, pressing() ? [255, 246, 170] : [253, 213, 63]);
+    } else {
+      rrect(PX, y, PW, PH, 12, [201, 154, 61]); rrect(PX + 3, y + 3, PW - 6, PH - 6, 10, [255, 250, 234]);
+      for (let k = 0; k < 6; k++) { const yy = y + 3 + Math.round((PH - 6) * (0.4 + 0.1 * k)); fill(PX + 12, yy, PW - 24, y + PH - 3 - yy, [226, 208, 160], 14); } // うっすら下がこい(グラデ)
+    }
+    const sx = sel ? PX - 5 : PX; rrect(sx + 3, y + (sel ? 0 : 3), 15, PH - (sel ? 0 : 6), 6, col); // 左の色の帯
+    pillarIcon(i, PX + 22, y);
+    const ty = y + Math.round((PH - 38) / 2) - 1, tx = PX + 129;
+    if (sel) { text('▶', tx, ty + 6, 28, BLACK); text(label, tx + 34, ty, 38, [58, 42, 16]); } else text(label, tx, ty, 38, [58, 42, 16]);
+  }
+  function settingsBtn(label, sel) { // 設定: ベージュのグラデーションの、シンプルなボタン(3本柱とは見た目を変える)
+    if (sel) { btnR(367, 377, 443, 67, 7, true, false, label, 34, true); return; }
+    const x = PX, y = 380, w = PW, h = 61;
+    rrect(x, y, w, h, 9, [184, 151, 90]); rrect(x + 2, y + 2, w - 4, h - 4, 8, [248, 238, 214]);
+    for (let k = 0; k < 10; k++) { const c = [Math.round(248 - 25 * k / 9), Math.round(238 - 37 * k / 9), Math.round(214 - 65 * k / 9)], yy = y + 2 + Math.round((h - 4) * k / 10); fill(x + 9, yy, w - 18, Math.round((h - 4) * (k + 1) / 10) - Math.round((h - 4) * k / 10), c); }
+    text(label, x + w / 2, y + (h - 32) / 2 - 1, 32, [58, 42, 16], 1);
+  }
+  function rankBtn(x, y, w, h, sel) { // 「現在: 初段(白文字・赤ふち)  成績・記録」
+    brownBtn(x, y, w, h, '', sel, 19);
+    let nm = ''; try { nm = MJ.Rank.label(); } catch (e) { nm = ''; }
+    const c1 = sel ? [255, 245, 200] : [243, 227, 176], lab2 = '成績・記録'; let s1 = 19, s2 = 25;
+    if (gfx.measure('現在：', s1) + gfx.measure(nm, s2) + gfx.measure(lab2, s1) + 50 > w) { s1 = 17; s2 = 22; }
+    const w1 = gfx.measure('現在：', s1), ty1 = y + Math.round((h - s1) / 2), ty2 = y + Math.round((h - s2) / 2), nx = x + 21 + w1;
+    text('現在：', x + 18, ty1, s1, c1);
+    for (let a = 0; a < 16; a++) text(nm, nx + Math.round(3 * Math.cos(a * Math.PI / 8)), ty2 + Math.round(3 * Math.sin(a * Math.PI / 8)), s2, [217, 43, 26]); // 赤いふち(まるく)
+    for (let a = 0; a < 8; a++) text(nm, nx + Math.round(1.6 * Math.cos(a * Math.PI / 4)), ty2 + Math.round(1.6 * Math.sin(a * Math.PI / 4)), s2, [217, 43, 26]);
+    text(nm, nx, ty2, s2, WHITE);
+    text(lab2, x + w - 16 - gfx.measure(lab2, s1), ty1, s1, c1);
+  }
   function drawHome() { // 動かない画面: 選んでいる項目ごとの絵を、いちど描いたら 使い回す(押している間の動きだけ、そのつど描く)
     if (pressing() || typeof gfx.layerBegin !== 'function') { drawHomeBody(); return; }
     cached(homeSlot(), homeKey(), drawHomeBody);
@@ -715,15 +760,17 @@
     if (UKIYO) gfx.image('img/uk/logo.webp', 36, 6, 272, 149, 255); else gfx.image('img/logo.webp', 52, 22, 244, 139, 255); // 浮世絵版: タイトルの絵から切り抜いた、ぼかし楕円のロゴ
     rrect(21, 165, 292, 170, 16, [10, 18, 32], 150); // 左の説明: 半透明の黒い囲い(Edge版と同じ)
     const ot = (s, x, y, sz, c) => { [[-1, 1], [1, 1], [0, 2]].forEach((d) => text(s, x + d[0], y + d[1], sz, [0, 0, 0], 0)); text(s, x, y, sz, c, 0); };
-    const HELP = { play: ['麻雀をはじめる', '3人の相手と、麻雀を', 'うちます。つづきから', '始めることもできます。'], quiz: ['麻雀クイズ', '問題に答えて、腕を', 'みがきます。苦手な問題', 'は、多めに出ます。'], study: ['麻雀の勉強', '点数計算・用語じてん', '・ビデオで、順番に', '学べます。'], diag: ['あなたの診断', '遊び方やクイズの結果', 'から、いいところと、', '伸ばせるところを見ます。'], settings: ['設定', '音の大きさや、CPUの', '速さ、ボタンの入れ替', 'えを変えます。'], exit: ['ゲーム終了', '遊ぶのをやめます。', '電源を切る前の画面へ', ''], rank: ['成績', 'いまの段位と、これま', 'での成績を見ます。', '対戦成績もここから。'] };
+    const HELP = { play: ['麻雀をはじめる', '3人の相手と、麻雀を', 'うちます。つづきから', '始めることもできます。'], quiz: ['麻雀クイズ', '問題に答えて、腕を', 'みがきます。苦手な問題', 'は、多めに出ます。'], study: ['麻雀の勉強', '点数計算・用語じてん', '・ビデオで、順番に', '学べます。'], diag: ['あなたの診断', '遊び方やクイズの結果', 'から、いいところと、', '伸ばせるところを見ます。'], settings: ['設定', '音の大きさや、CPUの', '速さ、ボタンの入れ替', 'えを変えます。'], exit: ['ゲーム終了', '遊ぶのをやめます。', '電源を切る前の画面へ', ''], rank: ['成績・記録', 'いまの段位と、成績や', '対戦相手、旅の地図を', '見ます。'] };
     { const its = homeItems(), key = S.homeBot ? HOME_BOTTOM[S.homeBotIdx].k : (its[S.menuIdx] || its[0]).act, hp = HELP[key] || HELP.play;
       ot(hp[0], 38, 177, 32, [255, 225, 74]); hp.slice(1).forEach((l, i) => ot(l, 38, 232 + i * 32, 23, WHITE)); }
-    const items = homeItems(); const IY = [58, 145, 227, 309];
-    items.forEach((it, i) => { const sel = !it.off && !S.homeBot && S.menuIdx === i && !S.teachQ && !S.playQ && !S.confirmQ; if (sel) btnR(370, IY[i] - (i ? 4 : 0), 433, 67, 7, true, false, it.label, 34, true); else btnR(383, IY[i], 408, 58, 7, false, it.off, it.label, 32, false); });
-    const BW = [[150, 230]];
-    HOME_BOTTOM.forEach((b, i) => {
-      const row = i >> 1, col = i & 1, lab = b.k === 'rank' ? '成績・' + MJ.Rank.label() : b.k === 'teacher' ? teacherLabel() : b.label, sel = S.homeBot && S.homeBotIdx === i && !S.teachQ && !S.playQ && !S.confirmQ;
-      const bxs = [21, 170, 21], bws = [143, 143, 292], bys = [345, 345, 397]; brownBtn(bxs[i], bys[i], bws[i], 44, lab, sel, 19); // 左の説明の枠に、左右をそろえた2段(上: 終了・成績 / 下: 診断)
+    const items = homeItems(), okSel = !S.teachQ && !S.playQ && !S.confirmQ;
+    items.forEach((it, i) => {
+      const sel = !it.off && !S.homeBot && S.menuIdx === i && okSel;
+      if (i < 3) pillarCard(i, it.label, sel); else settingsBtn(it.label, sel);
+    });
+    HOME_BOTTOM.forEach((b, i) => { // 左の説明の枠に、左右をそろえた2段(上: 成績・記録(横長) / 下: ゲーム終了・あなたの診断)
+      const sel = S.homeBot && S.homeBotIdx === i && okSel;
+      if (b.k === 'rank') rankBtn(21, 345, 292, 44, sel); else brownBtn(b.k === 'exit' ? 21 : 170, 397, 143, 44, b.label, sel, 19);
     });
   }
     const BZ_JP = ['なし', '小', '中', '大']; const buzzLv = () => { try { const v = parseInt(localStorage.getItem('mj_buzz'), 10); return v >= 0 && v <= 3 ? v : 3; } catch (e) { return 3; } }; // ブザー(本体のスピーカー)の音の大きさ
@@ -3116,10 +3163,10 @@
       }
       if (S.menuIdx >= items.length) S.menuIdx = 0;
       if (S.homeBot) { // 下の段: ゲーム終了 / 成績 / 対戦成績 / 麻雀先生
-        const bi = S.homeBotIdx; // 0: 終了 1: 成績(上の段) 2: 診断(下の段)
-        if (k === 'left') S.homeBotIdx = bi === 1 ? 0 : bi; else if (k === 'right') { if (bi === 0) S.homeBotIdx = 1; else S.homeBot = false; } // 右はし: もとの項目へ(menuIdx は覚えている)
-        else if (k === 'down') { if (bi < 2) S.homeBotIdx = 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } } // 下: 診断へ。いちばん下から下: 「麻雀をはじめる」へ
-        else if (k === 'up') { if (bi === 2) S.homeBotIdx = 0; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } }
+        const bi = S.homeBotIdx; // 0: 終了(下の段・左) 1: 現在の段位・成績記録(上の段・横長) 2: 診断(下の段・右)
+        if (k === 'left') { if (bi === 2) S.homeBotIdx = 0; } else if (k === 'right') { if (bi === 0) S.homeBotIdx = 2; else S.homeBot = false; } // 右はし: もとの項目へ(menuIdx は覚えている)
+        else if (k === 'down') { if (bi === 1) S.homeBotIdx = 0; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } } // 下: 上の段から 下の段へ。いちばん下から下: 「麻雀をはじめる」へ
+        else if (k === 'up') { if (bi === 1) { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } else S.homeBotIdx = 1; }
         else if (k === 'back') { /* ホームでBボタンは、何もしない(まちがって 終了しないように) */ }
         else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakSoft(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.mode = 'stats'; S.statsPg = 0; } else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakSoft(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
         return;
