@@ -2246,7 +2246,7 @@
     if (i === 0) {
       const u = eBack((t - 0.2) / 0.6), w = Math.round(440 * u), h = Math.round(120 * u);
       if (u > 0.05) { fx('a', 'select'); panel(290 - Math.round(w / 2), 250 - Math.round(h / 2), w, h, 20, CREAM, GREEN, 4, 255); if (u > 0.85) text('点数計算', 290, 222 + Math.round(Math.sin(t * 2) * 2), 56, INK, 1); }
-      [[80, 196], [500, 200], [480, 340], [100, 340]].forEach((q, k) => { const a = c01((t - 0.9 - k * 0.25) / 0.3); if (a > 0.05) { fx('q' + k, 'click'); text('？', q[0], q[1] + Math.round(Math.sin(t * 3 + k * 1.7) * 7), Math.max(12, Math.round(56 * qk(eBack(a)))), [255, 190, 150], 1); } });
+      [[480, 340], [100, 340]].forEach((q, k) => { const a = c01((t - 1.4 - k * 0.25) / 0.3); if (a > 0.05) { fx('q' + k, 'click'); text('？', q[0], q[1] + Math.round(Math.sin(t * 3 + k * 1.7) * 7), (gfx.bold ? -1 : 1) * Math.max(12, Math.round(56 * qk(eBack(a)))), [226, 30, 30], 1); } });
       if (t > 2.0) { const d = ((t - 2.0) * 80) % 76; rrect(514, 212 + Math.round(d), 12, 18, 6, [120, 190, 240]); } // 冷や汗が 流れる
       if (t > 2.2) { fx('s', 'select'); text('むずかしそう…', 290, 330 + Math.round(eOut((t - 2.2) / 0.4) * 30), 28, [210, 225, 205], 1); }
     } else if (i === 1) {
@@ -2302,7 +2302,7 @@
     const c = showCache(sh, i), bh = c.bh, by = 54 + bh, ay = Math.max(0, by - 178);
     S.vx = ox; S.vy = 0; gfx.view(ox, 0);
     panel(24, 54, 548, bh, 16, CREAM, GREEN, 3, 255); gPoly([[470, by - 2], [520, by - 2], [606, 214]], GREEN, 255); gPoly([[476, by - 4], [514, by - 4], [592, 208]], CREAM, 255);
-    let y = 64; c.items.forEach((o, k) => { const t0 = 0.5 + 0.9 * k, u = c01((t - t0) / 0.6); if (t >= t0) { if (live) fx1(sh, 'l' + k, 'select', 0.2); gfx.clip(30, y - 2, Math.max(1, Math.round(530 * eOut(u))), o.h + 8); richDraw(o.ls, 42, y, 24, INK, 0); gfx.clip(); if (u < 1) text('▶', 36 + Math.round(530 * eOut(u)), y + 8, 14, [214, 150, 0]); } y += o.h; }); // 1行ずつ、左から 書かれていく
+    let y = 64; c.items.forEach((o, k) => { const t0 = 0.5 + 0.9 * k, u = c01((t - t0) / 0.6); if (t >= t0) { if (live) fx1(sh, 'l' + k, 'select', 0.2); gfx.clip(30, y - 2, Math.max(1, Math.round(530 * eOut(u))), o.h + 8); richDraw(o.ls, 42, y, 24, INK, 0); gfx.clip(); if (u < 1) text('▶', 36 + Math.round(504 * eOut(u)), y + 8, 14, [214, 150, 0]); } y += o.h; }); // 1行ずつ、左から 書かれていく
     S.vy = ay; gfx.view(ox, ay); drawShowArt(sh, i, t, live);
     gfx.view(0, 0); S.vx = 0; S.vy = 0;
   }
