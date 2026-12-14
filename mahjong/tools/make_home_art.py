@@ -45,8 +45,49 @@ def make_bg():
     m = cv2.GaussianBlur(mask.astype(np.float32) / 255.0, (0, 0), 5)[..., None]
     out = (arr * (1 - m) + up * m).astype(np.uint8)
     im = Image.fromarray(out).resize((1408, 792), Image.LANCZOS)
+    im = shift_logo(im)   # ロゴを 左へ(説明の枠と 左はしを そろえる)
     im.save(os.path.join(ROOT, 'img', 'home_bg.webp'), quality=86, method=6)
     return im
+
+# ---------- ロゴ(金の龍と「AI本格麻雀」)を 左へ ずらす ----------
+LOGO_DX = 40   # 左へ ずらす 大きさ(1408x792 の画素。 画面(832基準)では 約24)。 左下の説明の枠と 左はしを そろえて、 バランスを よくする
+def shift_logo(im, dx=LOGO_DX, box=(10, 0, 800, 360)):
+    """ロゴは 背景の絵に 埋めこまれているので、 ロゴ(まわりの紺の雲ごと)の部分だけを 切りとって 左へ ずらす。
+       もとの場所は、 ロゴの 金・白・赤の部分だけを 消して(まわりの 紺の雲で うめる)、 雲は そのまま のこす → 雲が すこし 横に のびるだけで 目だたない。"""
+    a = np.array(im.convert('RGB')); H, W, _ = a.shape
+    x0, y0, x1, y1 = box
+    roi = a[y0:y1, x0:x1].copy()
+    hsv = cv2.cvtColor(roi, cv2.COLOR_RGB2HSV)
+    r, g, b = [roi[..., i].astype(int) for i in range(3)]
+    h, s, v = [hsv[..., i].astype(int) for i in range(3)]
+    K = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
+    navy = (v < 120) & (b > r + 8)                          # 紺の雲
+    gold = (s > 90) & (h >= 8) & (h <= 36) & (v > 100)      # 金
+    white = (v > 195) & (s < 70); white[:, :max(0, 125 - x0)] = False   # 白(左の 窓の 明るい所は 入れない)
+    red = (s > 110) & ((h < 10) | (h > 165)) & (v > 80)     # 牌の「中」
+    cand = ((navy | gold | white | red).astype(np.uint8)) * 255
+    c = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, K(25))
+    o = cv2.morphologyEx(c, cv2.MORPH_OPEN, K(41))          # 細い線(梁・窓の枠)を とりのぞく
+    n, lab, st, _ = cv2.connectedComponentsWithStats(o)
+    big = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+    hull = (lab == big).astype(np.uint8) * 255
+    hull[:, max(0, 692 - x0):] = 0                          # 右(ピンクの ぼやけた所)は 入れない
+    hull[max(0, 322 - y0):, :] = 0                          # 下(庭の木の かげ)は 入れない
+    ff = hull.copy(); m2 = np.zeros((hull.shape[0] + 2, hull.shape[1] + 2), np.uint8)
+    cv2.floodFill(ff, m2, (0, 0), 255); hull = cv2.bitwise_or(hull, cv2.bitwise_not(ff))   # 文字・龍の 穴を うめる
+    hull = cv2.dilate(hull, K(9))
+    fg = ((gold | white | red).astype(np.uint8)) * 255
+    fg = cv2.bitwise_and(fg, hull); fg = cv2.dilate(fg, K(5))                                # ロゴの 金・白・赤の部分
+    base_roi = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(roi, cv2.COLOR_RGB2BGR), fg, 7, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
+    soft_fg = cv2.GaussianBlur(fg.astype(np.float32) / 255, (0, 0), 2.0)[..., None]
+    base = a.copy(); base[y0:y1, x0:x1] = (roi * (1 - soft_fg) + base_roi * soft_fg).astype(np.uint8)   # 土台: 雲だけ のこる
+    Ms = cv2.GaussianBlur(hull.astype(np.float32) / 255, (0, 0), 5.0)
+    Mf = np.zeros((H, W), np.float32); Mf[y0:y1, x0:x1] = Ms
+    L = np.zeros((H, W, 3), np.float32); L[y0:y1, x0:x1] = roi.astype(np.float32) * Ms[..., None]
+    Msh = np.zeros_like(Mf); Lsh = np.zeros_like(L)
+    Msh[:, :W - dx] = Mf[:, dx:]; Lsh[:, :W - dx] = L[:, dx:]
+    out = base.astype(np.float32) * (1 - Msh[..., None]) + Lsh
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 # ---------- ボタンの絵(スーパーサンプリングで 角を なめらかに) ----------
 K = 8          # 内部の細かさ(画面1あたり 8画素)

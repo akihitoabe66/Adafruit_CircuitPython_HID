@@ -1636,14 +1636,14 @@
     P.forEach((p, i) => {
       if (i >= rd.shown) return;
       if (!r.tenpai[i] && !(rd.open && rd.open[i])) { // ノーテンの人: 伏せた牌を 読み上げの順に 並べる。 読み上げが おわったら 「めくる」ボタン(決定で 手牌が ひらく)
-        rrect(52, y - 2, 740, 36, 6, [22, 50, 44], 150); text(p.name, 62, y + 5, fitSz(p.name, 18, 108, 12), GREY);
+        rrect(52, y - 2, 740, 36, 6, [22, 50, 44], 150); face(p, 57, y + 1, 30, 30, true); text(p.name, 92, y + 5, fitSz(p.name, 18, 84, 12), GREY); // 手牌の行の左に、その人の顔
         let x = 180; const v = r.hands[i];
         v.concealed.forEach(() => { back(x, y, 24, 32); x += 25; });
         (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); }); // 鳴いた牌は もともと 見えている
         if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 5, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 6, 15, WHITE, 1); } } }
         y += 36; return;
       }
-      rrect(52, y - 2, 740, 36, 6, [30, 70, 56], 150); text(p.name, 62, y + 5, fitSz(p.name, 18, 108, 12), WHITE);
+      rrect(52, y - 2, 740, 36, 6, [30, 70, 56], 150); face(p, 57, y + 1, 30, 30, true); text(p.name, 92, y + 5, fitSz(p.name, 18, 84, 12), WHITE);
       let x = 180; const v = r.hands[i];
       v.concealed.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; });
       (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); });
