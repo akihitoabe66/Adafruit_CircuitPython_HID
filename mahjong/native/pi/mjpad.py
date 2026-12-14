@@ -54,7 +54,7 @@ HOLD = float(os.environ.get('MJPAD_HOLD', '100')) / 1000.0   # 押したのを �
 
 class Holder:
     """一瞬だけ読めた押しを、ゲームが 受けとれる長さ(HOLD)まで のばす。 のばすのは 押した瞬間(立ち上がり)の 1回だけ: 指を はなしたあとに 次の押しが 来ても、はなした すきまは そのまま 残る(連打が 押しっぱなしに ならない)。 反対の方向(左↔右、上↔下)が 押されたら、すぐに そちらへ ゆずる"""
-    def __init__(self, hold=HOLD): self.hold = hold; self.until = {}; self.on = {}; self.rel = {}; self.hlast = 0.0; self.raw = {}; self.vs = {}
+    def __init__(self, hold=HOLD): self.hold = hold; self.until = {}; self.on = {}; self.rel = {}; self.hlast = 0.0; self.raw = {}; self.vs = {}; self.quick = False   # quick=True: ゲームが「十字キーを 早く 続けて 押す画面」(対戦相手の一覧)を 出しているあいだ。 横の直後の 短い上下を 捨てる 誤作動よけを 切る
     def apply(self, b, now):
         if self.hold <= 0:   # 有線: のばさない。 これまでと まったく同じ動き(実機で 確認ずみ)
             eff = dict(b)
@@ -66,7 +66,7 @@ class Holder:
         for k in ('up', 'down'):   # 横を連打しているとき、一瞬だけ 上・下が 混ざることがある(カーソルが 左はしに とんでしまう)。 横を押した直後(0.25秒)に出た 上下は、80ms 以上つづいたときだけ 本物と みなす
             if b[k] and not self.raw.get(k): self.vs[k] = now
             self.raw[k] = b[k]
-            if b[k] and now - self.hlast < VGUARD_WIN and now - self.vs.get(k, 0) < VGUARD_MS: b[k] = False
+            if b[k] and not self.quick and now - self.hlast < VGUARD_WIN and now - self.vs.get(k, 0) < VGUARD_MS: b[k] = False
         for k, v in b.items():
             if k not in ('left', 'right', 'up', 'down'):   # 決定(A)・戻る(B)・スタート・セレクト: 押しが とぎれても すぐ 押しなおしたら ひとつづきの 1回 として あつかう(受信機が 1回の押しを 「押す・はなれる・押す」と 読んでも、2回 押した事にならない)
                 if v: self.until[k] = now + self.hold
@@ -114,6 +114,13 @@ def to_state(btn, prev=None, wait_diag=False):
     ks[6] = 1 if btn['select'] else 0
     ks[7] = 1 if btn['start'] else 0
     return x, y, ks
+
+
+def game_quick():
+    """ゲームが /dev/shm/mj_oled.txt に書く状態に quickpad=1 があるか(対戦相手の一覧を出しているとき)"""
+    try:
+        with open('/dev/shm/mj_oled.txt') as f: return 'quickpad=1' in f.read(4000)
+    except OSError: return False
 
 
 SLEEP_S = float(os.environ.get('MJPAD_SLEEP_S', '300'))   # 無線コントローラーが 自動で ねむるまで(5分)
@@ -407,7 +414,7 @@ def main():
     try: os.nice(-5)   # ゲームより 少し 優先(ゲームが CPU を使っていても、読む間隔が くずれないように)
     except OSError: pass
     bus = None; bad = 0; bad_t0 = 0.0; ok_once = False; was_down = False; pad_seq = 0; dseq = 0; cur_id = ''; cur_kind = 'wired'; deb = Debounce(1); diag_n = 0; hold = Holder(); t_loop = time.time(); hz = HZ
-    last_in = time.time(); sleeping = False; set_sleep(False)
+    last_in = time.time(); sleeping = False; set_sleep(False); qchk = 0.0
     while True:
         try:
             if bus is None:
@@ -430,7 +437,9 @@ def main():
                 bad += 1
                 if time.time() - bad_t0 > 0.6: raise OSError('読みまちがいが 0.6秒つづいた')   # 回数でなく 時間で 決める(読む回数が ちがっても 同じ)
             else:
-                bad = 0; b = hold.apply(b, time.time()); dg = b['left'] != b['right'] and b['up'] != b['down']   # 斜め
+                bad = 0; nq = time.time()
+                if nq - qchk >= 0.1: qchk = nq; hold.quick = game_quick()   # 0.1秒おきに 見る(軽い)
+                b = hold.apply(b, nq); dg = b['left'] != b['right'] and b['up'] != b['down']   # 斜め
                 diag_n = diag_n + 1 if dg else 0
                 st = to_state(b, pad.last, wait_diag=diag_n <= DIAG_MS * hz / 1000.0)   # 斜めが 約0.12秒つづいたら、横を優先して 決める(時間で 数える)
                 nw = time.time()

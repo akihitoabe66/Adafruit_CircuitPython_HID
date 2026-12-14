@@ -843,7 +843,7 @@
         if (ch) { rrect(290, y + 7, 72, 22, 4, [232, 115, 28]); text('変更あり', 326, y + 12, 15, WHITE, 1); }
         else if (common) { rrect(290, y + 7, 72, 22, 4, [60, 140, 90]); text('おすすめ', 326, y + 11, 16, WHITE, 1); }
       } else if (i === RULE_ROWS.length) text('おすすめの設定に もどす', SW / 2, y + 6, 20, BLACK, 1);
-      else { rrect(300, y + 6, 24, 24, 12, [255, 255, 255]); rrect(302, y + 8, 20, 20, 10, [230, 184, 48]); text('A', 312, y + 10, -13, [42, 26, 0], 1); text('決定する', SW / 2 + 12, y + 6, -21, [42, 26, 0], 1); }
+      else { rrect(300, y + 6, 24, 24, 12, [255, 255, 255]); rrect(302, y + 8, 20, 20, 10, [230, 184, 48]); text('A', 312, y + 12, -13, [42, 26, 0], 1); text('決定する', SW / 2 + 12, y + 6, -21, [42, 26, 0], 1); }
     }
     if (!dlg && top + VIS < n) { fill(70, 44 + (VIS - 2) * 38, 692, 36, [0, 0, 0], 85); fill(70, 44 + (VIS - 1) * 38, 692, 36, [0, 0, 0], 150); } // まだ下に つづきがあるとき: 下の2行を 少し暗くして、「下にもある」と 分かるように
     const note = i0 < RULE_ROWS.length ? RULE_ROWS[i0].note : (i0 === RULE_ROWS.length ? 'すべてのルールを、おすすめ(全国的な設定・赤ドラなし)にもどします。' : (any ? '変えた値は、「決定する」(または A)で決めるまで 使われません。' : '変えた所は ありません。 Aで もどります'));
@@ -1360,16 +1360,16 @@
     for (let i = 0; i < 14; i++) { const y = Math.round(i * 33.4), x = -64 + Math.round(Math.sin(t / 1000 + i * 0.55) * 20 + Math.sin(t / 1700 + i * 1.3) * 10); gfx.image('img/map/wa' + i + '.webp', x, y, 960, 36, A); }
     for (let i = 0; i < 14; i++) { const y = Math.round(i * 33.4) + 5, x = -64 + Math.round(Math.sin(t / 820 + i * 0.9 + 2) * 18 + Math.sin(t / 1300 + i * 0.4) * 12); gfx.image('img/map/wa' + ((i + 5) % 14) + '.webp', x, y, 960, 36, Math.round(70 * A / 255)); }
   }
-  function mapGuide(M) { // 「◀ ▶ えらぶ  (A) そこへ あるく  (B) もどる」(あるいている間は「(A) スキップ」)。 ◀ ▶ は、動かせない側を うすくする
+  function mapGuide(M) { // 「◀ ▶ 選ぶ  (A) そこへ 移動する  (B) 戻る」(あるいている間は「(A) スキップ」)。 ◀ ▶ は、動かせない側を うすくする
     const Y = 382, Hh = 26, F = -16, gap = 8, W1 = (str) => gfx.measure(str, F);
-    const items = M.go != null ? [{ t: 'c', k: 'A', c: [230, 184, 48] }, { t: 'l', s: 'スキップ' }, { t: 'c', k: 'B', c: [201, 206, 210] }, { t: 'l', s: 'ここで 止める' }] : [{ t: 'k' }, { t: 'l', s: 'えらぶ' }, { t: 'c', k: 'A', c: [230, 184, 48] }, { t: 'l', s: 'そこへ あるく' }, { t: 'c', k: 'B', c: [201, 206, 210] }, { t: 'l', s: 'もどる' }];
+    const items = M.go != null ? [{ t: 'c', k: 'A', c: [230, 184, 48] }, { t: 'l', s: 'スキップ' }, { t: 'c', k: 'B', c: [201, 206, 210] }, { t: 'l', s: 'ここで 止める' }] : [{ t: 'k' }, { t: 'l', s: '選ぶ' }, { t: 'c', k: 'A', c: [230, 184, 48] }, { t: 'l', s: 'そこへ 移動する' }, { t: 'c', k: 'B', c: [201, 206, 210] }, { t: 'l', s: '戻る' }];
     const kw = W1('◀') + W1('▶') + 22, wd = (it) => it.t === 'k' ? kw : it.t === 'c' ? 24 : W1(it.s);
     let tot = 0; items.forEach((it, i) => { tot += wd(it) + (i < items.length - 1 ? (it.t === 'l' && items[i + 1] && items[i + 1].t === 'c' ? gap + 10 : gap) : 0); });
     const bw = tot + 40, bx = Math.round(SW / 2 - bw / 2); rrect(bx, Y, bw, Hh, 6, [10, 30, 22], 205);
     let x = bx + 20;
     items.forEach((it, i) => { const w = wd(it);
       if (it.t === 'k') { rrect(x, Y + 3, w, 20, 4, [255, 236, 154]); const l = M.sel > 0, r = M.sel < M.maxd; text('◀', x + 8 + W1('◀') / 2, Y + 4, F, l ? [23, 48, 31] : [200, 190, 150], 1); text('▶', x + 14 + W1('◀') + W1('▶') / 2, Y + 4, F, r ? [23, 48, 31] : [200, 190, 150], 1); }
-      else if (it.t === 'c') { rrect(x, Y + 1, 24, 24, 12, [255, 255, 255]); rrect(x + 2, Y + 3, 20, 20, 10, it.c); text(it.k, x + 12, Y + 5, -14, [42, 26, 0], 1); }
+      else if (it.t === 'c') { rrect(x, Y + 1, 24, 24, 12, [255, 255, 255]); rrect(x + 2, Y + 3, 20, 20, 10, it.c); text(it.k, x + 12, Y + 7, -14, [42, 26, 0], 1); }
       else text(it.s, x + w / 2, Y + 4, F, [255, 236, 170], 1);
       x += w + (i < items.length - 1 ? (it.t === 'l' && items[i + 1] && items[i + 1].t === 'c' ? gap + 10 : gap) : 0); });
   }
@@ -1443,7 +1443,7 @@
   function contPill(cx, y, lab0) { // 「Aボタン(決定)で つづける」: 金色の札に、赤い丸の「A」(目立つように)
     const w = 336, h = 36, x = Math.round(cx - w / 2), d = h - 8, lab = lab0 || '決定ボタンで つづける', lw = gfx.measure(lab, -22), lx = x + d + 8 + Math.round((w - d - 8 - lw) / 2);
     rrect(x - 3, y - 3, w + 6, h + 6, h / 2 + 3, [255, 255, 255]); rrect(x, y, w, h, h / 2, [230, 184, 48]);
-    rrect(x + 4, y + 4, d, d, d / 2, [255, 255, 255]); rrect(x + 6, y + 6, d - 4, d - 4, (d - 4) / 2, [214, 70, 56]); text('A', x + 4 + d / 2, y + 7, -20, WHITE, 1);
+    rrect(x + 4, y + 4, d, d, d / 2, [255, 255, 255]); rrect(x + 6, y + 6, d - 4, d - 4, (d - 4) / 2, [214, 70, 56]); text('A', x + 4 + d / 2, y + 9, -20, WHITE, 1);
     text(lab, lx, y + 7, -22, [42, 26, 0], 0);
   }
   function mapTick(M) { /* 旅のはじまりは、声が終わっても、自動では次へ進まない(説明を読んだあと、決定ボタンで進む) */ if (M.view && M.go != null && __now() - M.t0 >= M.endT) { M.from = M.go; M.go = null; M.back = false; M.capSay = false; M.steps = []; M.tl = []; M.endT = MAP_T.slide + MAP_T.hold; M.t0 = __now() - M.endT - 1; M.vd = -1; M.ask = { idx: 0 }; } } // 着いたら、「この街で 対戦する?」
@@ -1579,7 +1579,7 @@
   function nextBtn(extra, lab0) { // 「Aボタン(決定)ですすむ」: 画面の下に、うすい黒の帯(上に金のふち)をしき、赤い丸の「A」と金色の文字を出す(ほかの画面の下の案内と同じ形。下すれすれにしない)
     const by = 412, bh = 44; fill(0, by, SW, bh, [10, 20, 16], 184); fill(0, by, SW, 2, [230, 184, 48]);
     const lab = lab0 || '決定ボタンで すすむ', lw = gfx.measure(lab, -25), xw = extra ? gfx.measure(extra, -20) + 24 : 0, d = 36, tot = d + 12 + lw + xw, x0 = Math.round((SW - tot) / 2);
-    rrect(x0, by + 4, d, d, d / 2, [255, 255, 255]); rrect(x0 + 2, by + 6, d - 4, d - 4, (d - 4) / 2, [214, 70, 56]); text('A', x0 + d / 2, by + 9, -24, WHITE, 1);
+    rrect(x0, by + 4, d, d, d / 2, [255, 255, 255]); rrect(x0 + 2, by + 6, d - 4, d - 4, (d - 4) / 2, [214, 70, 56]); text('A', x0 + d / 2, by + 12, -24, WHITE, 1);
     text(lab, x0 + d + 12, by + 9, -25, [255, 215, 90], 0); if (extra) text(extra, x0 + d + 12 + lw + 24, by + 12, -20, [210, 225, 205], 0);
   }
   function revealKey(k) { const V = S.reveal; if (!V || __now() - V.t0 < 1300) return; if (k === 'ok' || k === 'back') { if (V.i + 1 < V.ids.length) { V.i++; V.t0 = __now(); V.snd = false; NSND.sfx('slam'); } else { S.reveal = null; V.then(); } } dirty(); }
@@ -4033,7 +4033,7 @@
     let pet = ''; try { const rs = MJ.Rank.get(), rk = rs.ranks || [0, 0, 0, 0]; pet = 'plays=' + (rs.games || 0) + '\nwins=' + (rk[0] || 0) + '\nboots=' + bootN + '\nqc=' + (rs.qc || 0) + '\npt=' + (rs.pt || 0) + '\ndan=' + (rs.dan || 0) + '\nteacher=' + (teacherOn() ? 1 : 0) + '\nbuzz=' + buzzLv() + '\ncos=' + oledCos() + '\n' + petStr + 'idle=' + Math.floor((__now() - Math.max(S.lastKeyT || 0, S.readyT || 0)) / 1000) + '\n'; } catch (e) { /* ignore */ } // ペット用: 遊んだ回数・1位の数・電源を入れた回数・クイズの数・経験値・段位
     const o = perf.o || {}, jp = (k) => (k ? (OLED_JP[k] || k) : '');
     let vp = ''; try { if (m === 'video' && S.vid && S.vid.view === 'play' && S.vid.p) { const q = S.vid.p, st = q.st || [], mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2); }; vp = 'vpos=' + mmss(st[0]) + '\nvdur=' + mmss(st[1] || q.dur) + '\n'; } } catch (e) { vp = ''; } // ビデオ再生中: 何分何秒めを 見ているか(OLEDに出す)
-    return (S.padGuide ? 'padguide=1\n' : '') + 'scene=' + jp(scene) + '\npose=' + pose + '\nmsg=' + jp(msg) + '\nspd=' + (o.spd == null ? '' : o.spd) + '\ndraw=' + (o.draw == null ? '' : o.draw) + '\nmax=' + (o.max == null ? '' : o.max) + '\nkey=' + (o.key == null ? '' : o.key) + '\naudio=' + audio + '\nrss=' + mm[0] + '\navail=' + mm[1] + '\nminav=' + mm[2] + '\nswap=' + mm[3] + '\nup=' + Math.floor(__now() / 1000) + '\n' + vp + pet;
+    return (S.padGuide ? 'padguide=1\n' : '') + (S.mode === 'stats' && S.ros ? 'quickpad=1\n' : '') + 'scene=' + jp(scene) + '\npose=' + pose + '\nmsg=' + jp(msg) + '\nspd=' + (o.spd == null ? '' : o.spd) + '\ndraw=' + (o.draw == null ? '' : o.draw) + '\nmax=' + (o.max == null ? '' : o.max) + '\nkey=' + (o.key == null ? '' : o.key) + '\naudio=' + audio + '\nrss=' + mm[0] + '\navail=' + mm[1] + '\nminav=' + mm[2] + '\nswap=' + mm[3] + '\nup=' + Math.floor(__now() / 1000) + '\n' + vp + pet;
   }
   let oledT = 0; setInterval(() => { try { padGuideTick(); } catch (e) { /* ignore */ } try { sceneTick(); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') { gfx.status(oledState()); } } catch (e) { /* ignore */ } }, 400); /* 案内の判定は 画面を描かないときも 動かす(描きなおしは 案内が出る瞬間に dirty で) */
   const perfCtx = () => { // いま どの画面で なにをしていたか(遅れの記録に添える)
