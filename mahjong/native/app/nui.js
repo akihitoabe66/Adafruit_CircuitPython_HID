@@ -1767,10 +1767,9 @@
     text(comma(cv ? cv.num : fin) + '点', x, cty(360, m.st), m.st, cv ? (cv.roll === 'hb' ? HON_RED : cv.roll === 'kt' ? [140, 190, 255] : cv.gold && !cv.fin ? YEL : WHITE) : WHITE);
   }
   function resButtons(r) { // 結果画面の右がわに、たての2つのボタン: 上が「早見表」、下が「次へ」。 ふだんは「次へ」が えらばれている(決定ボタンだけで、今までどおり すすむ)。 ▲で「早見表」、▼で「次へ」
-    const bx = 642, bw = 132, on1 = r.sel === 1;
+    const bx = 618, bw = 156, bh = 46, on1 = r.sel === 1; // 2つのボタンは 横長(右はしは 「満貫」の字と そろえる)
     const mk = (y, h, lab, sz, on) => { if (on) rrect(bx - 5, y - 5, bw + 10, h + 10, BTN_R + 5, [255, 255, 255]); bpanel(bx, y, bw, h, on ? YEL : [236, 240, 226], on ? [160, 110, 0] : [120, 140, 120], on ? 4 : 2); text(lab, bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, BLACK, 1); };
-    mk(172, 52, '点数早見表', 22, on1); mk(240, 64, '次へ', 30, !on1);
-    if (!on1) text('▲で 点数早見表', bx + bw / 2, 314, 16, [205, 224, 212], 1); else text('決定で ひらきます', bx + bw / 2, 314, 16, [205, 224, 212], 1);
+    mk(190, bh, '点数早見表', 24, on1); mk(250, bh, '次へ', 24, !on1); // 2つは 同じ大きさ・同じ見た目。 ふだんは「次へ」が選ばれている
   }
   function drawResTable(r) { // 結果画面の「早見表」: 点数の早見表を 窓で出して、 いまの点数に 赤い枠
     const w = r.wins[0], res = w.res, g = S.game, LN = MJ.Learn, dealer = g.seatWindOf(w.winner) === 0, col = (dealer ? 2 : 0) + (w.tsumo ? 1 : 0), han = res.han | 0, fu = res.fu || 30, ex = payExtras(w), xt = !!(ex.hb || ex.kt); // xt: 本場・リーチ棒の内訳を 下に出すので、表を 少しつめる
