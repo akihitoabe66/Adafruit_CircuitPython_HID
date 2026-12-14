@@ -1821,7 +1821,7 @@
       const x = 62 + i * 178, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dtF = (d > 0 ? '+' : '') + comma(d), mid = cv && !cv.fin, dt = mid && cv.cardP <= 0 ? '' : dtF; /* 積み上げの途中: さいしょは 前の点を出し、そのあと 今の点まで ころがる */
       rrect(x, y0, 168, 56, 10, [24, 56, 46]); face(p, x + 5, y0 + 6, 44, 44, true);
       const nx = x + 54; text(p.name, nx, y0 + 6, fitSz(p.name, 18, 168 - 54 - 6, 12), WHITE); // 名前は、顔の右(2行ぶんの高さを、カードの上下の まんなかに)
-      { const dtw = gfx.measure(dtF, 15), sv = mid && r.before ? Math.round((r.before[i] + (r.after[i] - r.before[i]) * eOut(cv.cardP)) / 100) * 100 : r.after[i], at = comma(sv), asz = fitSz(comma(r.after[i]), 22, 168 - 54 - 6 - dtw - 5, 14); text(at, nx, y0 + 31 + Math.round((22 - asz) / 2), asz, WHITE); text(dt, x + 162, y0 + 37, 15, dcol, 2); } // いまの点(増減の数字に かさならない大きさ)と、増減
+      { const dtw = gfx.measure(dtF, 15), sv = mid && r.before ? Math.round((r.before[i] + (r.after[i] - r.before[i]) * eOut(cv.cardP)) / 100) * 100 : r.after[i], at = comma(sv), asz = fitSz(comma(r.after[i]), 22, 168 - 54 - 6 - dtw - 5, 14); const ay = y0 + 31 + Math.round((22 - asz) / 2); text(at, nx, ay, asz, WHITE); text(dt, x + 162, Math.round(ay + Math.floor(asz * 0.86) - asz * 0.36 - Math.floor(15 * 0.86) + 15 * 0.36), 15, dcol, 2); /* 増減の数字(小さい)の 上下の まんなかを、左の点数の 数字の 上下の まんなかに そろえる(点数が 縮んだときも) */ } // いまの点(増減の数字に かさならない大きさ)と、増減
     });
   }
   const tkName = (id) => { const c = MJ.CHARS.find((x) => x.id === id); return c ? c.short : ''; };
