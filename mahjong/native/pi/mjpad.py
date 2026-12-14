@@ -117,7 +117,7 @@ def to_state(btn, prev=None, wait_diag=False):
 
 
 def game_quick():
-    """ゲームが /dev/shm/mj_oled.txt に書く状態に quickpad=1 があるか(対戦相手の一覧を出しているとき)"""
+    """ゲームが /dev/shm/mj_oled.txt に書く状態に quickpad=1 があるか(対戦相手の一覧・ホームを出しているとき)"""
     try:
         with open('/dev/shm/mj_oled.txt') as f: return 'quickpad=1' in f.read(4000)
     except OSError: return False
