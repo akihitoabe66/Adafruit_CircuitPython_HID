@@ -114,6 +114,7 @@
      実機は (int)(sz*0.86) で基準線を決める(切り捨て)ので、それも入れて計算する(PCの画面も同じ切り捨てにしてある)。 余白の差は 0.5px 以内。 */
   const cty = (cy, sz) => { sz = Math.abs(sz); return Math.round(cy - Math.floor(sz * 0.86) + sz * 0.378); };
   const ctext = (s, cx, ry, rh, sz, col, al) => text(s, cx, cty(ry + rh / 2, sz), sz, col, al);
+  const comma = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); /* 点数は 3けたごとに カンマ(8900 → 8,900)。 実機のJS(QuickJS)は toLocaleString でカンマが入らないので、自分で入れる */
   function button(x, y, w, h, label, sel) {
     bpanel(x, y, w, h, sel ? YEL : WHITE, sel ? [160, 110, 0] : [120, 120, 120], sel ? 3 : 1);
     ctext(label, x + w / 2, y, h, 18, BLACK, 1);
@@ -975,8 +976,8 @@
     text('デバッグ(あとで消します)', SW / 2, 8, 28, YEL, 1);
     const R = MJ.Rank, st = R.get(), DANS = R.DAN, nx = DANS[st.dan + 1];
     DBG_ROWS.forEach((l, i) => { const y = 36 + i * 31, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 28, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 1, i === 7 ? 19 : 21, BLACK); if (i === 9) { const L = DBG_LIM[S.dbgLim || 0]; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(L[0], 610, y + 2, 21, [190, 60, 40], 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); } if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(d < 0 ? '初回(旅のはじまり)' : MJ.DAN_NAME(d) + '・' + townName(d), 610, y + 2, 19, BLACK, 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); }
-      if (i === 0) { text('◀', 470, y + 2, 22, [90, 90, 80], 1); text(st.pt + '点', 560, y + 1, 23, BLACK, 1); text('▶', 664, y + 2, 22, [90, 90, 80], 1); } });
-    text('いまの段位: ' + MJ.DAN_NAME(st.dan) + (nx && nx[1] >= 99999 ? '    永世名人へは 天下分け目で 1位' : nx ? '    つぎの段(' + nx[0] + ')まで あと ' + Math.max(0, nx[1] - st.pt) + '点' : ''), SW / 2, 382, 20, [255, 236, 170], 1);
+      if (i === 0) { text('◀', 470, y + 2, 22, [90, 90, 80], 1); text(comma(st.pt) + '点', 560, y + 1, 23, BLACK, 1); text('▶', 664, y + 2, 22, [90, 90, 80], 1); } });
+    text('いまの段位: ' + MJ.DAN_NAME(st.dan) + (nx && nx[1] >= 99999 ? '    永世名人へは 天下分け目で 1位' : nx ? '    つぎの段(' + nx[0] + ')まで あと ' + comma(Math.max(0, nx[1] - st.pt)) + '点' : ''), SW / 2, 382, 20, [255, 236, 170], 1);
     { const di = S.dbgIdx || 0, hint = di === 8 ? '東四局・あなた 50000点 / ほか 20000・15000・15000点(30000点差)。 1位で終われば 圧勝ボーナス' : di === 9 ? '◀ ▶ で 種類。 決定 → 東一局・あなたが親。 最初のツモで 上がれます(ツモを えらぶ)' : '経験値: ◀ ▶ で 10点ずつ(長押しで はやく)。 対局は、そのまま はじまります'; text(hint, SW / 2, 407, 17, [205, 224, 212], 1); }
     if (S.dbgMsg && __now() < S.dbgMsg.until) { rrect(116, 430, 600, 32, 10, [44, 138, 77]); text(S.dbgMsg.t, 416, 437, 20, WHITE, 1); dirty(); }
   }
@@ -1420,7 +1421,7 @@
     let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
     if (M.here) { try { const f = mapInfo(M), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
       if (uiOn && (f.next || f.tenka)) { const w0 = 300, h0 = 78, x0 = SW - w0 - 16 + ox, y0 = 326; /* 右下の枠も、巻物と いっしょに 右から 流れてくる(ox) */ panel(x0, y0, w0, h0, 12, [14, 44, 30], [255, 214, 70], 3, 242); // 下の ひとこと枠(y=418〜)には かぶせない
-        if (f.next) { text('つぎの 街まで', x0 + 14, y0 + 6, 15, [255, 236, 170]); text(townName(M.from + 1) + '(' + f.next + ')', x0 + w0 - 14, y0 + 6, 15, WHITE, 2); text('あと', x0 + 14, y0 + 32, 20, WHITE); text(String(f.left), x0 + 136, y0 + 18, 42, [255, 214, 70], 1); text('点', x0 + 196, y0 + 32, 22, WHITE); rrect(x0 + 14, y0 + 66, w0 - 28, 6, 3, [10, 28, 20]); rrect(x0 + 14, y0 + 66, Math.max(6, Math.round((w0 - 28) * f.prog)), 6, 3, [255, 214, 70]); }
+        if (f.next) { text('つぎの 街まで', x0 + 14, y0 + 6, 15, [255, 236, 170]); text(townName(M.from + 1) + '(' + f.next + ')', x0 + w0 - 14, y0 + 6, 15, WHITE, 2); text('あと', x0 + 14, y0 + 32, 20, WHITE); text(comma(f.left), x0 + 136, y0 + 18, 42, [255, 214, 70], 1); text('点', x0 + 196, y0 + 32, 22, WHITE); rrect(x0 + 14, y0 + 66, w0 - 28, 6, 3, [10, 28, 20]); rrect(x0 + 14, y0 + 66, Math.max(6, Math.round((w0 - 28) * f.prog)), 6, 3, [255, 214, 70]); }
         else tkPanel(x0, y0, w0, f.tk || {}); } } catch (e) { /* ignore */ } } // 対局の前の「いまここ」: 場所と、つぎの街までの点(大きく)
     if (M.intro && t >= M.intro.G) { msg = '江戸で 名人を倒し、天下統一するのだ!'; if (!M.intro.v) { M.intro.v = true; try { NSND.speak(['v:tenka']); } catch (e) { /* ignore */ } } } // 旅のはじまり: 二つめの一言(声つき)
     if (uiOn) text(msg, 100, 430, fitSz(msg, 24, 690, 15), [60, 40, 20]);
@@ -1595,7 +1596,7 @@
     }
     const bx = Math.round(531 * K), by = Math.round(506 * K) + 6, bw = Math.round(350 * K), bh = Math.round(46 * K);
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
-    if (f.next) { const pt = (f.s.pt - f.base) + ' / ' + (f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
+    if (f.next) { const pt = comma(f.s.pt - f.base) + ' / ' + comma(f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
     { const bl = ['◀ もどる', '地図を見る'], bwid = [150, 170]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.up ? -1 : (S.rankScr.idx || 0); bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
     if (f.i >= 1 && !S.cert) { // 左上に 小さな認定証。 ▲で えらんで 決定 → 大きく ひらく
       const on = !!S.rankScr.up, W = RK_CERT.w, H = Math.round(W * 468 / 334), X = RK_CERT.x, Y = RK_CERT.y;
@@ -1603,7 +1604,7 @@
       certThumb(X, Y, W, MJ.DAN_NAME(f.i), f.i);
       if (on) { rrect(X + W + 12, Y + 30, 142, 36, 10, [255, 233, 160]); text('決定で 大きく', X + W + 12 + 71, Y + 39, 20, INK, 1); } else { rrect(X - 2, Y + H + 6, W + 4, 22, 6, [36, 24, 10]); text('▲ 認定証', X + W / 2, Y + H + 11, 15, [246, 220, 148], 1); }
     }
-    if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + rk.delta + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
+    if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + comma(rk.delta) + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
     if (__auto && globalThis.__shotDir && !S._rkShot) { S._rkShot = 1; gfx.shot(__shotDir + '/rank.bmp'); }
   }
   function overlay(a) { gfx.view(0, 0); fill(0, 0, SW, SH, [0, 0, 0], a == null ? 200 : a); gfx.view(S.vx, S.vy); }
@@ -1617,7 +1618,7 @@
       face(p, x + 118, y + 7, 64, 64);
       const wn = win.has(i); text(p.name, x + 202, wn ? y + 10 : cty(y + h / 2, 28), 28, WHITE); // 「上がり」の札が下につくときは 2段の かたまりを、 つかないときは 名前だけを、 行の上下の まんなかに
       if (wn) { rrect(x + 202, y + 44, 64, 24, 4, [214, 48, 40]); text('上がり', x + 234, cty(y + 56, 19), 19, WHITE, 1); }
-      text(String(r.after[i]), x + w - 150, cty(y + h / 2, 36), 36, YEL, 2); text((d > 0 ? '+' : '') + d, x + w - 18, cty(y + h / 2, 26), 26, d > 0 ? [120, 230, 140] : d < 0 ? [255, 120, 100] : GREY, 2);
+      text(comma(r.after[i]), x + w - 150, cty(y + h / 2, 36), 36, YEL, 2); text((d > 0 ? '+' : '') + comma(d), x + w - 18, cty(y + h / 2, 26), 26, d > 0 ? [120, 230, 140] : d < 0 ? [255, 120, 100] : GREY, 2);
     });
     text('◀ 戻るボタン: 結果を 見なおす', 96, 421, 18, [255, 226, 150]); text('決定ボタンで 次へ', 736, 420, 20, [205, 224, 212], 2);
   }
@@ -1634,11 +1635,14 @@
       text(p.name, x + CW / 2, CY + 74, fitSz(p.name, 20, CW - 12, 14), sh ? WHITE : GREY, 1);
       if (sh) {
         text(ten ? 'テンパイ' : 'ノーテン', x + CW / 2, CY + 96, 26, ten ? YEL : GREY, 1);
-        text((d > 0 ? '+' : d < 0 ? '' : '±') + d, x + CW / 2, CY + 120, 20, d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, 1);
-        text(r.after[i] + '点', x + CW / 2, CY + 143, 16, WHITE, 1);
+        text((d > 0 ? '+' : d < 0 ? '' : '±') + comma(d), x + CW / 2, CY + 120, 20, d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, 1);
+        text(comma(r.after[i]) + '点', x + CW / 2, CY + 143, 16, WHITE, 1);
       }
     });
     let y = CY + CH + 8; // テンパイの人: 手牌と待ち(読み上げのあとで出る)
+    /* 「めくる」ボタンと「待ち」は、どの行も 同じ位置に そろえる(鳴いた牌・カンで 手牌が長い人がいても、いちばん長い手牌の すぐ右に 全員ぶん そろえる) */
+    const endX = (i) => { const v = r.hands[i]; let e = 180 + v.concealed.length * 25; (v.melds || []).forEach((m) => { e += 8 + m.tiles.length * 25; }); return e; };
+    const colB = Math.max(540, ...P.map((p, i) => (r.tenpai[i] ? 0 : endX(i) + 14))), colW = Math.max(560, ...P.map((p, i) => (r.tenpai[i] && (rd.waits[i] || []).length ? endX(i) + 14 : 0)));
     P.forEach((p, i) => {
       if (i >= rd.shown) return;
       if (!r.tenpai[i] && !(rd.open && rd.open[i])) { // ノーテンの人: 伏せた牌を 読み上げの順に 並べる。 読み上げが おわったら 「めくる」ボタン(決定で 手牌が ひらく)
@@ -1646,17 +1650,17 @@
         let x = 180; const v = r.hands[i];
         v.concealed.forEach(() => { back(x, y, 24, 32); x += 25; });
         (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); }); // 鳴いた牌は もともと 見えている
-        if (!rd.reading) { const bx = Math.max(540, x + 14), bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 5, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 6, 15, WHITE, 1); } } }
+        if (!rd.reading) { const bx = colB, bw = Math.min(204, 786 - bx), on = rd.sel === i && !!rd.rowMode, by = y + 1; /* 「めくる」ボタンに カーソルが あるときだけ 光って「A」が出る */ if (bw >= 90) { if (on) rrect(bx - 4, by - 3, bw + 8, 32, 16, [255, 214, 70], 160); rrect(bx + 1, by + 3, bw, 26, 13, [0, 0, 0], 100); rrect(bx, by + 2, bw, 26, 13, [24, 70, 150]); rrect(bx, by, bw, 26, 13, [60, 132, 228]); rrect(bx + 6, by + 1, bw - 12, 9, 5, [255, 255, 255], 70); text(bw >= 170 ? 'ふせた 牌を めくる' : 'めくる', bx + bw / 2 - (on ? 10 : 0), by + 6, 16, WHITE, 1); if (on) { rrect(bx + bw - 24, by + 1, 24, 24, 12, [255, 255, 255]); rrect(bx + bw - 22, by + 3, 20, 20, 10, [200, 40, 30]); text('A', bx + bw - 12, by + 7, 15, WHITE, 1); } } }
         y += 36; return;
       }
       rrect(52, y - 2, 740, 36, 6, [30, 70, 56], 150); face(p, 57, y + 1, 30, 30, true); text(p.name, 92, y + 8, fitSz(p.name, 18, 84, 12), WHITE);
       let x = 180; const v = r.hands[i];
       v.concealed.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; });
       (v.melds || []).forEach((m) => { x += 8; m.tiles.forEach((h) => { tile(h.t, x, y, 24, 32, h.red); x += 25; }); });
-      const ws = rd.waits[i] || []; if (ws.length) { const wx = Math.max(560, x + 14), nmax = Math.max(1, Math.min(8, Math.floor((790 - (wx + 40)) / 24))); text('待ち', wx, y + 6, 18, YEL); ws.slice(0, nmax).forEach((t, k) => tile(t, wx + 40 + k * 24, y, 22, 30)); } // 手牌が長い(カンなど)ときも、「待ち」が牌に かさならないよう、手牌の終わりの すぐ右から
+      const ws = rd.waits[i] || []; if (ws.length) { const wx = colW, nmax = Math.max(1, Math.min(8, Math.floor((790 - (wx + 40)) / 24))); text('待ち', wx, y + 6, 18, YEL); ws.slice(0, nmax).forEach((t, k) => tile(t, wx + 40 + k * 24, y, 22, 30)); } // 手牌が長い(カンなど)ときも、「待ち」が牌に かさならないよう、手牌の終わりの すぐ右から
       y += 36;
     });
-    text('テンパイの人が、ノーテンの人から合計3000点を受け取ります', 60, 422, 15, GREY); if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
+    text('テンパイの人が、ノーテンの人から合計3,000点を受け取ります', 60, 422, 15, GREY); if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
     if (!rd.reading) button(600, 414, 192, 38, '次へ', rd.sel === 4);
   }
   function drawResSay() { // 結果画面の上(見出しの右)に、上がった人・放銃した人のひとこと(小さな吹き出し)。 交代で出る
@@ -1691,7 +1695,7 @@
       // 役
       const ys = res.yaku; const col = ys.length > 6 ? 2 : 1, cw = col === 2 ? 270 : 470, x0 = col === 2 ? 60 : 110; // 右の縦に「早見表」「次へ」のボタンを おくので、役の欄は 左に よせる
       ys.slice(0, 12).forEach((yk, i) => { const cx = x0 + Math.floor(i / 6) * (cw + 16), cy = 148 + (i % 6) * 32; fill(cx, cy + 28, cw, 1, [60, 90, 80]); text(yk.n, cx + 6, cy, 22, WHITE); text((yk.h || yk.han || '') + (res.yakuman ? '' : '飜'), cx + cw - 6, cy, 22, YEL, 2); });
-      const pay = w.pay; const pts = pay.ron != null ? pay.ron + '点' : (pay.each != null ? pay.each + '点オール' : pay.fromOther + ' / ' + pay.fromDealer + '点');
+      const pay = w.pay; const pts = pay.ron != null ? comma(pay.ron) + '点' : (pay.each != null ? comma(pay.each) + '点オール' : comma(pay.fromOther) + ' / ' + comma(pay.fromDealer) + '点');
       rrect(70, 336, 692, 48, 12, [30, 70, 56]); const hf = res.yakuman ? '役満' : res.han + '飜 ' + res.fu + '符'; text(hf, 90, cty(360, 28), 28, YEL); text(pts, 742, cty(360, 32), 32, WHITE, 2); /* 帯(336〜384)の上下の まんなかに */ let tx = 90 + Math.ceil(gfx.measure(hf, 28)) + 16; payExtras(w).tags.forEach((tg) => { const tw = Math.ceil(gfx.measure(tg.t, 18)) + 22; rrect(tx, 346, tw, 28, 14, tg.c); rrect(tx + 2, 348, tw - 4, 24, 12, [255, 244, 205]); text(tg.t, tx + tw / 2, cty(360, 18), 18, tg.c, 1); tx += tw + 8; }); if (r.total > 1) text((r.idx + 1) + ' / ' + r.total + ' 人目の上がり', Math.max(304, tx + 6), 351, 19, [210, 232, 218]); // ダブロンなど: 何人目かは、点数の帯の中に(牌と重ならないように)
       scoreCards(r, 396); resButtons(r);
       if (r.tbl) drawResTable(r);
@@ -1706,13 +1710,13 @@
   const HON_RED = [255, 104, 86], HON_RED2 = [200, 25, 15], KYO_BLUE2 = [20, 70, 150]; // 本場の点数(あとから たされる ぶん)は 赤い字。 リーチ棒(供託)は 青い字
   function payExtras(w) { // 点数のうち、表(基本の点数)に 入っていない分: 本場(ロン: 1本場ごとに +300 / ツモ: 1本場ごとに 1人 +100)と、リーチ棒(供託 1本 1000点)
     const hb = w.honba | 0, kt = w.kyotaku | 0, pay = w.pay, per = w.tsumo ? 100 : 300, add = per * hb, tags = [];
-    const cmb = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const cmb = comma;
     let base, total;
     if (pay.ron != null) { base = cmb(pay.ron - add) + '点'; total = cmb(pay.ron) + '点'; }
     else if (pay.each != null) { base = cmb(pay.each - add) + '点オール'; total = cmb(pay.each) + '点オール'; }
     else { base = cmb(pay.fromOther - add) + '・' + cmb(pay.fromDealer - add) + '点'; total = cmb(pay.fromOther) + '・' + cmb(pay.fromDealer) + '点'; }
-    if (hb) tags.push({ t: hb + '本場 ' + (w.tsumo ? '1人 +' : '+') + add, c: HON_RED2 });
-    if (kt) tags.push({ t: '供託 +' + kt * 1000, c: KYO_BLUE2 });
+    if (hb) tags.push({ t: hb + '本場 ' + (w.tsumo ? '1人 +' : '+') + cmb(add), c: HON_RED2 });
+    if (kt) tags.push({ t: '供託 +' + cmb(kt * 1000), c: KYO_BLUE2 });
     return { hb, kt, per, add, tags, base, total, cmb };
   }
   function resButtons(r) { // 結果画面の右がわに、たての2つのボタン: 上が「早見表」、下が「次へ」。 ふだんは「次へ」が えらばれている(決定ボタンだけで、今までどおり すすむ)。 ▲で「早見表」、▼で「次へ」
@@ -1743,7 +1747,7 @@
     if (ex.hb || ex.kt) { // 本場・リーチ棒があるとき: 表の点数 + 本場(赤い字) = 実際の点数
       const y2 = YR + 9 * RH + 20;
       if (ex.hb) { // 表の点数(黄) + 本場(赤い字) = 合計(大きな金色の札)
-        const addT = '  +  ' + ex.hb + '本場' + (w.tsumo ? '(1人 +' + ex.add + '点)' : ' ' + ex.cmb(ex.add) + '点'), eqT = '  =  ';
+        const addT = '  +  ' + ex.hb + '本場' + (w.tsumo ? '(1人 +' + ex.cmb(ex.add) + '点)' : ' ' + ex.cmb(ex.add) + '点'), eqT = '  =  ';
         let sz = 21, tz = 26, tot = 0; for (; sz >= 14; sz--, tz--) { tot = gfx.measure(ex.base, sz) + gfx.measure(addT, sz) + gfx.measure(eqT, sz) + gfx.measure(ex.total, tz) + 28; if (tot <= SW - 100) break; }
         let x = Math.round(SW / 2 - tot / 2); const cy = y2 + 17; // 行の まん中の高さ
         text(ex.base, x, cty(cy, sz), sz, [255, 235, 160]); x += gfx.measure(ex.base, sz);
@@ -1761,10 +1765,10 @@
   function scoreCards(r, y0) { // 4人の点数(いまの点と、増減)を、4枚のカードで。 左に その人の顔(カードの高さ 56。 場所が たりないので「前の点」は はぶく)
     const g = S.game;
     g.players.forEach((p, i) => {
-      const x = 62 + i * 178, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dt = (d > 0 ? '+' : '') + d;
+      const x = 62 + i * 178, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dt = (d > 0 ? '+' : '') + comma(d);
       rrect(x, y0, 168, 56, 10, [24, 56, 46]); face(p, x + 5, y0 + 6, 44, 44, true);
       const nx = x + 54; text(p.name, nx, y0 + 6, fitSz(p.name, 18, 168 - 54 - 6, 12), WHITE); // 名前は、顔の右(2行ぶんの高さを、カードの上下の まんなかに)
-      { const dtw = gfx.measure(dt, 15), at = String(r.after[i]), asz = fitSz(at, 22, 168 - 54 - 6 - dtw - 5, 14); text(at, nx, y0 + 31 + Math.round((22 - asz) / 2), asz, WHITE); text(dt, x + 162, y0 + 37, 15, dcol, 2); } // いまの点(増減の数字に かさならない大きさ)と、増減
+      { const dtw = gfx.measure(dt, 15), at = comma(r.after[i]), asz = fitSz(at, 22, 168 - 54 - 6 - dtw - 5, 14); text(at, nx, y0 + 31 + Math.round((22 - asz) / 2), asz, WHITE); text(dt, x + 162, y0 + 37, 15, dcol, 2); } // いまの点(増減の数字に かさならない大きさ)と、増減
     });
   }
   const tkName = (id) => { const c = MJ.CHARS.find((x) => x.id === id); return c ? c.short : ''; };
@@ -1804,14 +1808,14 @@
         if (isY) { gfx.image('img/yakitori.webp', x0 + 9, y + 16, 17, 24, 255); if (YT) text('やきとり', x0 + 33, y + 21, 15, [120, 60, 0]); text(sg, PR - 10, y + 19, 17, col, 2); } else text(sg, x0 + PW / 2, y + 19, 18, col, 1); }
       face(o.p, 170, y + 1, RH - 6, RH - 6);
       { const yk0 = f.yaki ? f.yaki.delta[o.p.seat] : 0, isY0 = !!(f.yaki && f.yaki.seats.includes(o.p.seat)), pw0 = isY0 ? 150 : yk0 ? 86 : 0, mw = pw0 ? 526 - pw0 - 12 - 246 : 250, nz = fitSz(o.p.name, 34, mw, 18); text(o.p.name, 246, y + 10 + Math.round((34 - nz) / 2), nz, BLACK); }
-      text(String(o.p.score), 640, y + 8, 42, BLACK, 2);
+      text(comma(o.p.score), 640, y + 8, 42, BLACK, 2);
     });
     const rk = f.rk, yb = Y0 + 4 * (RH + GAP) + 2;
     if (rk) {
       const mineR = (f.results.find((x) => x.p.isHuman) || {}).rank, tkLose = !!f.tenka && rk.tenka && mineR !== 1; // 天下分け目で 1位に なれなかった(名人のまま)
       rrect(60, yb, 600, 92, 8, tkLose ? [64, 34, 30] : [10, 58, 38]);
       const d = rk.delta, col = tkLose ? [170, 180, 170] : d > 0 ? [140, 240, 150] : d < 0 ? [255, 130, 120] : WHITE;
-      text('段位ポイント', 80, yb + 8, tkLose ? 20 : 24, tkLose ? [190, 200, 190] : WHITE); text((d > 0 ? '+' : '') + d + ' 点', 290, yb + (tkLose ? 7 : 5), tkLose ? 26 : 32, col);
+      text('段位ポイント', 80, yb + 8, tkLose ? 20 : 24, tkLose ? [190, 200, 190] : WHITE); text((d > 0 ? '+' : '') + comma(d) + ' 点', 290, yb + (tkLose ? 7 : 5), tkLose ? 26 : 32, col);
       if (rk.crush && rk.delta > rk.crushBase) text('圧勝ボーナス +' + (rk.delta - rk.crushBase), 440, yb + 14, 20, YEL); // 1位で 2位と2万点以上の差: ポイントが 1.2倍
       { const rt = rk.tkBeat && rk.tkBeat.length && !f.tenka ? tkBeatMsg(rk) : rk.msg ? rk.msg.replace('🎉 ', '') : tkLose ? '天下分け目の決戦で、1位だけが 永世名人に なれます。' : rk.next ? rk.name + '   あと ' + rk.left + ' 点で ' + rk.next : rk.tenka ? 'いま 名人。 永世名人へは 天下分け目で 1位' : rk.name; text(rt, 80, yb + 38, fitSz(rt, 21, 570, 13), tkLose ? [255, 200, 150] : YEL); }
       if (rk.capped) { text('修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。', 80, yb + 64, 16, YEL); } else
@@ -3253,7 +3257,7 @@
     gfx.clear(32, 74, 60); text('セーブデータをえらぶ', 360, 18, 28, YEL, 1);
     if (!S.slots.length) text('セーブデータがありません', 360, 180, 20, WHITE, 1);
     S.slots.forEach((q, i) => { const sn = q.v.snap, y = 62 + i * 56; panel(80, y, 560, 48, 10, S.slotIdx === i ? YEL : WHITE, [120, 120, 120], 1, 235);
-      text((i === 0 ? '最新  ' : (i + 1) + '番目  ') + kyokuText(sn), 94, y + 3, 22, BLACK); text('持ち点 ' + sn.scores.join(' / '), 94, y + 29, 17, [60, 60, 60]); });
+      text((i === 0 ? '最新  ' : (i + 1) + '番目  ') + kyokuText(sn), 94, y + 3, 22, BLACK); text('持ち点 ' + sn.scores.map(comma).join(' / '), 94, y + 29, 17, [60, 60, 60]); });
     text('↑↓ えらぶ   決定 ロード   もどる でタイトルへ', 360, 398, 20, WHITE, 1);
   }
 

@@ -129,7 +129,7 @@
       const d = load(), P = d.play, H = P.hands || 0, W = P.win || 0, N = P.deal || 0, CH = P.callHands || 0, yk = P.yk || {};
       const cats = [{ name: '役と点数', items: [] }, { name: '鳴き', items: [] }, { name: '振り込み', items: [] }, { name: '押し引き', items: [] }];
       const add = (c, lv, title, l1, l2) => cats[c].items.push({ lv, title, l1, l2: l2 || '' });
-      const avg = (a, n) => (n ? Math.round(a / n / 100) * 100 : 0), yen = (v) => v.toLocaleString ? v.toLocaleString() : String(v);
+      const avg = (a, n) => (n ? Math.round(a / n / 100) * 100 : 0), yen = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
       if (H >= 10) {
         // 役と点数
         if (W >= 4) {
