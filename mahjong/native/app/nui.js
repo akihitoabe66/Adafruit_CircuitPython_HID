@@ -753,8 +753,8 @@
       hmHIcon('bars', x + 14, y + Math.round((HM_HPH2 - HM_HIC.bars[1]) / 2));
       let nm = ''; try { nm = MJ.Rank.label(); } catch (e) { nm = ''; }
       const tx = x + 44, room = w - 44 - 8; let a = 17, b = 19;
-      for (const sz of [[17, 19], [15, 16], [14, 15]]) { a = sz[0]; b = sz[1]; if (gfx.measure('現在：', a) + gfx.measure(nm, b) <= room) break; } // 「永世名人」のように 長いときは すこし 小さく
-      text('現在：', tx, ty(a), a, c1); text(nm, tx + gfx.measure('現在：', a), ty(b), HM_HB * b, [255, 214, 64]);
+      for (const sz of [[17, 19], [15, 16], [14, 15]]) { a = sz[0]; b = sz[1]; if (gfx.measure('段位：', a) + gfx.measure(nm, b) <= room) break; } // 「永世名人」のように 長いときは すこし 小さく
+      text('段位：', tx, ty(a), a, c1); text(nm, tx + gfx.measure('段位：', a), ty(b), HM_HB * b, [255, 214, 64]);
     } else if (n === 1) { hmHIcon('trophy', x + 12, y + Math.round((HM_HPH2 - HM_HIC.trophy[1]) / 2)); text('成績・記録', x + 42, ty(18), 18, c1); }
     else if (n === 2) { hmHIcon('pad', x + 12, y + Math.round((HM_HPH2 - HM_HIC.pad[1]) / 2)); text('ゲーム終了', x + 48, ty(18), 18, c1); }
     else { hmHIcon('info', x + 14, y + Math.round((HM_HPH2 - HM_HIC.info[1]) / 2)); text('あなたの診断', x + 44, ty(18), 18, c1); }
@@ -1965,14 +1965,17 @@
     const rows = Math.max(1, ...cols.map((c) => Math.ceil(c.ds.length / 12)));
     return { cols, rows: Math.min(cp ? 2 : 3, rows), cp };
   }
-  function drawQRiver(q) {
-    const R = q.rv, TW = R.cp ? 16 : 20, TH = R.cp ? 21 : 27, h = 24 + R.rows * (TH + 2), y0 = (R.cp ? 200 : 322) - h, cw = 262;
+  function drawQRiver(q) { // 相手3人の河。それぞれの枠の左上に、相手の顔を出す(守備: 顔40px・名前と「上家」などを2段 / 押し引き(縦がせまい): 顔30px・1行)
+    const R = q.rv, cp = R.cp, TW = cp ? 16 : 20, TH = cp ? 21 : 27, HD = cp ? 34 : 44, FS = HD - 4, h = HD + R.rows * (TH + 2), y0 = (cp ? 200 : 322) - h, cw = 262;
     if (y0 < 54 + (q.hh || 0)) return;
     R.cols.forEach((c, i) => {
-      const x = 28 + i * cw, pl = c.pl; panel(x - 4, y0, cw - 6, h, 8, [6, 28, 18], [90, 140, 110], 2, 215);
-      text((pl.name || '') + '(' + QSEAT[c.s] + ')', x + 4, y0 + 2, 18, WHITE);
-      if (pl.riichi) { rrect(x + cw - 76, y0 + 3, 62, 18, 8, QRED); text('リーチ', x + cw - 45, y0 + 5, 14, WHITE, 1); }
-      c.ds.slice(0, R.cp ? 24 : 36).forEach((d, k) => { const tx = x + (k % 12) * (TW + 1), ty = y0 + 24 + Math.floor(k / 12) * (TH + 2); tile(d.tile.t, tx, ty, TW, TH, d.tile.red); if (d.riichi) frame(tx - 1, ty - 1, TW + 2, TH + 2, RED, 2); });
+      const x = 28 + i * cw, pl = c.pl, nx = x + FS + 6, nm = pl.name || '', seat = QSEAT[c.s], room = cw - 6 - (nx - x) - 8 - (pl.riichi ? 70 : 0); // 名前の字は、リーチの印と かさならない幅に入れる
+      panel(x - 4, y0, cw - 6, h, 8, [6, 28, 18], [90, 140, 110], 2, 215);
+      face(pl, x, y0 + 4, FS, FS, true);
+      if (cp) { const ns = fitSz(nm + '(' + seat + ')', 18, room, 13); text(nm + '(' + seat + ')', nx, y0 + 4 + Math.round((FS - ns) / 2), ns, WHITE); }
+      else { const ns = fitSz(nm, 20, room, 14); text(nm, nx, y0 + 3, ns, WHITE); text(seat, nx, y0 + 5 + ns, 15, [190, 215, 195]); }
+      if (pl.riichi) { rrect(x + cw - 78, y0 + 5, 62, cp ? 20 : 22, 8, QRED); text('リーチ', x + cw - 47, y0 + (cp ? 7 : 8), 15, WHITE, 1); }
+      c.ds.slice(0, cp ? 24 : 36).forEach((d, k) => { const tx = x + (k % 12) * (TW + 1), ty = y0 + HD + Math.floor(k / 12) * (TH + 2); tile(d.tile.t, tx, ty, TW, TH, d.tile.red); if (d.riichi) frame(tx - 1, ty - 1, TW + 2, TH + 2, RED, 2); });
     });
   }
   function quizAnswer(ans) {
