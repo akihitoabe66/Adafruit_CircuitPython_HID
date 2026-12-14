@@ -12,7 +12,7 @@ LEVELS = (32, 48, 72, 96, 128)
 def shrink(im, w, h):
     im = im.convert('RGB')
     out = im.resize((w, h), Image.LANCZOS)
-    return out.filter(ImageFilter.UnsharpMask(radius=0.8, percent=90, threshold=2)) # 縮めて ぼやけた分を、ほんの少しだけ くっきり
+    return out.filter(ImageFilter.UnsharpMask(radius=0.8, percent=140, threshold=2)) # 縮めて ぼやけた分を、ほんの少しだけ くっきり
 
 def main():
     n = 0

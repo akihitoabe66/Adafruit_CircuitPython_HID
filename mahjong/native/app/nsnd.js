@@ -7,6 +7,7 @@
   const D = { bgm: 0.22 * 6 / 5 * 6 / 5 * 6 / 5, sfx: 0.7 * 8 / 5, voice: 0.85, read: 0.6 }; // 初期値(音量の目盛り5のとき)。 目盛り5 = 前の版の「BGM6・効果音8・読み上げ5」のバランス。 さらに BGMは、ほかの音とのバランスで、もう1段(×1.2)大きく
   try { const vv = localStorage.getItem('mj_vol_v'); if (vv === '3') { try { const b = localStorage.getItem('mj_vol_bgm'); if (b !== null) localStorage.setItem('mj_vol_bgm', String(Math.max(0, parseInt(b, 10) - 1))); } catch (e) { /* ignore */ } localStorage.setItem('mj_vol_v', '4'); } else if (vv !== '4') { (vv === '2' ? ['bgm'] : ['bgm', 'sfx', 'voice']).forEach((k) => localStorage.removeItem('mj_vol_' + k)); localStorage.setItem('mj_vol_v', '4'); } } catch (e) { /* ignore */ } // 前の版の目盛りで保存された音量は、1回だけ 5 にもどす
   const V = { bgm: D.bgm, sfx: D.sfx, voice: D.voice, read: D.read };
+  const GAIN = { count0: 0.6, count1: 0.6, count2: 0.6, count3: 0.6 }; // 点数が足されていく「ピ・ロ・ピ・ロ」は、ほかの効果音より 大きく聞こえるので、目盛りで 2段ぶん(5分の2)小さく
   const lvlOf = (k) => { let v = 5; try { const s = localStorage.getItem('mj_vol_' + k); if (s !== null) v = Math.max(0, Math.min(10, parseInt(s, 10))); } catch (e) { /* ignore */ } return isNaN(v) ? 5 : v; };
   const applyLvl = (k) => { const l = lvlOf(k); V[k] = Math.min(1, D[k] * l / 5); if (k === 'voice') V.read = Math.min(1, D.read * l / 5); };
   ['bgm', 'sfx', 'voice'].forEach(applyLvl);
@@ -52,7 +53,7 @@
     },
     certOn() { A.scale = 0.65; const p = 'audio/the_balcony_at_first_light.mp3'; if (cur !== p) { cur = ''; A.music(p); } }, // 認定証(昇段): ハンコを押すページの曲
     toggle() { A.on = !A.on; if (!A.on) { snd.music(''); cur = ''; } return A.on; },
-    sfx(name, v) { if (SFX.indexOf(name) >= 0) snd.play('audio/sfx/' + name + '.wav', (v == null ? V.sfx : v)); },
+    sfx(name, v) { if (SFX.indexOf(name) >= 0) snd.play('audio/sfx/' + name + '.wav', (v == null ? V.sfx * (GAIN[name] || 1) : v)); },
     call(p, text) {
       const K = { 'リーチ': 'riichi', 'ポン': 'pon', 'チー': 'chi', 'カン': 'kan', 'ロン': 'ron', 'ツモ': 'tsumo' }[text]; if (!K) return;
       const id = p && p.char && p.char.voice != null ? p.char.voice : 0; const path = 'audio/voice/' + id + '_' + K + '.mp3'; const nw = __now(); if (A._lc && A._lc.path === path && nw - A._lc.t < 5000) return; A._lc = { path, t: nw }; /* 同じ掛け声は、5秒以内に2回言わない */ snd.play(path, V.voice); A.callEnd = __now() + Math.round((snd.len(path) || 0.8) * 1000); /* 掛け声が終わる時刻(結果の読み上げを、これが終わってから始めるため) */

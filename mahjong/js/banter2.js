@@ -282,22 +282,29 @@
     baseRiichi.call(B, game, p);
   };
   /* 切った牌のあと: リーチ者がいる間の「次は誰が動くか…」、終盤・ラストのひとこと */
-  const pend = new Set(); let genbSaid = false; // pend=あなたが切ったとき一発中だったリーチ者
+  const pend = new Set(), gen = new Set(); let genbSaid = false; // pend=あなたが切ったとき一発中だったリーチ者 / gen=そのうち、あなたの切った牌が 現物(河にある牌)だった人
   /* 一発の巡が、ロンされずに過ぎたとき(リーチ者が、一発のまま次の牌を引いた): あなたの打牌が一発をかわした */
   B.ippatsuAvoided = function (game, p) {
     if (game.fast || !B.on || !p || p.isHuman || !p.riichi || !p.ippatsu) return;
     if (!pend.has(p)) return;
     pend.delete(p);
-    if (genbSaid) return;
+    if (genbSaid || !gen.has(p)) return; // 「一発回避」と言うのは、現物を切ったとき(と、下の ポン・チー)だけ。 スジや 危険牌を 切って 通っただけなら 言わない
     if (Math.random() < 0.6) B.say(game, p, 'avoid', { force: true });
+  };
+  B.ippatsuCalled = function (game, q) { // あなたが ポン・チーして、リーチ者の一発を 消したとき
+    if (game.fast || !B.on || !q || !q.isHuman) return;
+    const cand = game.players.filter((x) => !x.isHuman && x.riichi && x.ippatsu);
+    pend.clear(); if (!cand.length) return;
+    if (Math.random() < 0.6) B.say(game, cand[Math.floor(Math.random() * cand.length)], 'avoid', { force: true });
   };
   const baseDiscard = B.discard;
   B.discard = function (game, p, tile) {
     // リーチした直後の一発の巡だけ: あなたがリーチ者の現物(河にある牌)を切ったら、勝負から降りた、と言われる
     if (p.isHuman && !game.fast && B.on) {
-      pend.clear(); genbSaid = false;
+      pend.clear(); gen.clear(); genbSaid = false;
       game.players.forEach((q) => { if (!q.isHuman && q.riichi && q.ippatsu) pend.add(q); });
       const ro = game.players.filter((q) => !q.isHuman && q.riichi && q.ippatsu && q.discards.some((d) => d.tile && d.tile.t === tile.t));
+      ro.forEach((q) => gen.add(q));
       if (ro.length && Math.random() < 0.7 && B.say(game, pick(ro), 'genbutsu', { force: true })) { genbSaid = true; return; }
     }
     baseDiscard.call(B, game, p, tile);

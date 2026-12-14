@@ -597,6 +597,7 @@
       this.lastDiscard.d.called = true;
       meld.live = this.live.length; // 鳴いたときの、山の残り(成績の「鳴き」で、後半のテンパイ狙いの鳴きを見分ける)
       q.melds.push(meld);
+      if (this.ui && MJ.Banter && MJ.Banter.ippatsuCalled) MJ.Banter.ippatsuCalled(this, q); // あなたの ポン・チーで、リーチ者の一発が 消えたとき(消す前に呼ぶ)
       for (const x of this.players) x.ippatsu = false;
       q.drawn = null;
       this.sortHand(q);

@@ -1032,6 +1032,7 @@
     if (!cs.every((c) => MINCHO[kind].indexOf(c) >= 0)) { // 絵に ない字: これまでの 字で
       const col = kind === 'y' ? YEL : [225, 40, 30]; if (kind === 'r') [[-3, 0], [3, 0], [0, -3], [0, 3]].forEach((dd) => text(str, cx + dd[0], cy - E / 2 + dd[1], E, [255, 255, 255], 1)); text(str, cx, cy - E / 2, E, col, 1); return;
     }
+    if (kind === 'y') cy -= Math.round(0.097 * E); // 「東一局」の絵も、字が 1コマの 下に 寄っている(上 12% / 下 1%)ので、 その分 上げて 黒い帯の 上下の すきまを そろえる
     if (kind === 'r') cy -= Math.round(0.054 * E); // 「勝負!」の絵は、字が 1コマの 下に 寄っている(上 10% / 下 1%)ので、その分 上げて 黒い帯の 上下の すきまを そろえる
     const ws = cs.map((c) => (c === '!' ? 0.5 : 0.95) * E), tot = ws.reduce((a, b) => a + b, 0), cell = E * 1.2; let x = cx - tot / 2; // 絵の1コマは 字の大きさの 1.2倍(ふちどりの ぶん)
     cs.forEach((c, k) => { gfx.image(mchFile(kind, c), Math.round(x + ws[k] / 2 - cell / 2), Math.round(cy - cell / 2), Math.round(cell), Math.round(cell), 255); x += ws[k]; });
@@ -1235,7 +1236,7 @@
     };
     if (useLay) cached(30, 'ro' + pg + ':' + mx, drawStatic); else drawStatic();
     if (!R.mode) {
-      const pill = (x, w, lab, on) => { if (on) { rrect(x - 3, 14, w + 6, 36, 18, [255, 255, 255]); rrect(x, 17, w, 30, 15, [160, 110, 0]); rrect(x + 3, 20, w - 6, 24, 12, YEL); } else { rrect(x, 17, w, 30, 15, GREEN); rrect(x + 3, 20, w - 6, 24, 12, CREAM); } text(lab, x + w / 2, 23, -16, INK, 1); }; // 丸い小さなボタン。 下の線は「もどる」にそろえる
+      const pill = (x, w, lab, on) => { if (on) { rrect(x - 3, 14, w + 6, 36, 18, [255, 255, 255]); rrect(x, 17, w, 30, 15, [160, 110, 0]); rrect(x + 3, 20, w - 6, 24, 12, YEL); } else { rrect(x, 17, w, 30, 15, GREEN); rrect(x + 3, 20, w - 6, 24, 12, CREAM); } text(lab, x + w / 2, cty(32, 16), -16, INK, 1); }; // 丸い小さなボタン(文字は 枠の上下の まんなかへ)。 下の線は「もどる」にそろえる
       pill(140, 118, 'フリー対局', R.tb === 1); pill(268, 128, 'CPUの観戦', R.tb === 2);
       text('対戦相手を 見る', 498, 11, 24, YEL, 1);
       text('いまの段位', 664, 18, 16, [216, 230, 218], 1); text(MJ.DAN_NAME(dan), 770, 10, 28, YEL, 1); // ただの表示(ボタンではない)

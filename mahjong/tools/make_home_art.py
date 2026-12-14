@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ホーム画面の新しい見た目(tools/home_src/mock.webp の絵を手本に)の 絵を作る。
+  ※ 背景(img/home_bg.webp)は 新しい絵に 変えたので、 tools/make_home_bg.py で 作る(下の make_bg は 使わない)。
   出力: img/home_bg.webp(手本の背景。 ボタンなどの文字・枠は ぬりつぶして 消したもの。 ロゴは そのまま ふくむ)
         img/home/card_{play,quiz,study,set}_{n,s}.webp(右のボタン: n=ふだん / s=えらんでいる)
         img/home/pill{168,152,160}_{n,s}.webp(左下の 丸いボタン・幅ごと) / img/home/panel.webp(左の説明の枠)
@@ -121,7 +122,7 @@ def finish(canvas, name):
     return im.size
 
 KINDS = {  # 外の枠(上, 下) / 中(上, 下) / 模様の色
-    'play': dict(b0='#F2CF73', b1='#C28A22', f0='#FBEFD2', f1='#F2DDAE', pat=None),
+    'play': dict(b0='#FFC22E', b1='#E8820A', f0='#FFE27A', f1='#FFB225', pat=None, sb0='#FFD23F', sb1='#F07A00', sf0='#FFEB84', sf1='#FFA214'),   # 「麻雀をはじめる」は 鮮やかな 黄色っぽい オレンジ
     'quiz': dict(b0='#8FB1CC', b1='#4C6C86', f0='#EEF4FA', f1='#CCDDEC', pat='#7FA3C4'),
     'study': dict(b0='#9CCB72', b1='#5E9140', f0='#F2F7E4', f1='#D2E6B6', pat='#8DBB66'),
     'set': dict(b0='#CDBBA0', b1='#A28E72', f0='#FAF4EA', f1='#E4D8C6', pat=None),
@@ -142,12 +143,12 @@ def make_card(kind, sel, w, h, r, name, M=18):
     over(c, solid(W, H, hexc('#000000')), sh * (0.30 if not sel else 0.18) * (1 - (ring if sel else 0)))
     # 外の枠(上から下へ 色がかわる)
     bw = (4.2 if sel else 3.0)
-    if sel: b0, b1 = hexc('#FFE27A'), hexc('#DC9A12')
+    if sel: b0, b1 = hexc(k.get('sb0', '#FFE27A')), hexc(k.get('sb1', '#DC9A12'))
     else: b0, b1 = hexc(k['b0']), hexc(k['b1'])
     over(c, vgrad(W, H, y, y + hh, b0, b1), outer)
     # 中
     inner = rrmask(W, H, x + bw * K, y + bw * K, ww - 2 * bw * K, hh - 2 * bw * K, rr - bw * K)
-    if sel: f0, f1 = hexc('#FFF5BE'), hexc('#FFD94F')
+    if sel: f0, f1 = hexc(k.get('sf0', '#FFF5BE')), hexc(k.get('sf1', '#FFD94F'))
     else: f0, f1 = hexc(k['f0']), hexc(k['f1'])
     over(c, vgrad(W, H, y, y + hh, f0, f1), inner)
     # 左(絵の所)を すこし 明るく(右へ すっと きえる)
