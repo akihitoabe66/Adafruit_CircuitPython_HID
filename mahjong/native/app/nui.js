@@ -92,6 +92,8 @@
     if (!gfx.image(src, x, y, w, h, dim ? 100 : 255) && !(sz && gfx.image(MJ.tileSrc(t, red), x, y, w, h, dim ? 100 : 255))) { fill(x, y, w, h, [240, 240, 230]); text(MJ.tileName(t), x + w / 2, y + 2, 10, BLACK, 1); }
   }
   function panel(x, y, w, h, r, c, bc, bw, a) { r = Math.max(3, Math.min(7, Math.round(r * 0.55))); rrect(x, y, w, h, r, bc, a); rrect(x + bw, y + bw, w - 2 * bw, h - 2 * bw, Math.max(1, r - bw), c, a); } // 角の丸い板(縁つき)
+  const BTN_R = 8; // ボタンの角の丸み(R): どの画面の「次へ」「決定」「とじる」「はい/いいえ」も、これに そろえる
+  function bpanel(x, y, w, h, c, bc, bw, a) { rrect(x, y, w, h, BTN_R, bc, a); rrect(x + bw, y + bw, w - 2 * bw, h - 2 * bw, Math.max(1, BTN_R - bw), c, a); } // ボタンの板(縁つき)。panel()は 丸みが 最大でも 7 に切られるので、ボタンは こちら
   function rrect(x, y, w, h, r, c, a) { // 角の丸い四角(縁をなめらかに。左右・上下で同じ形)。C側に 1回で頼む(実機では、細かい塗りを何十回も呼ぶと 遅い)
     if (typeof gfx.rrect === 'function') { if (a === undefined) a = 255; gfx.rrect(Math.round(x), Math.round(y), Math.round(w), Math.round(h), Math.round(r), c[0], c[1], c[2], a); return; }
     r = Math.min(r, Math.floor(h / 2), Math.floor(w / 2)); if (a === undefined) a = 255;
@@ -109,7 +111,7 @@
     frame(x, y, w, h, [138, 150, 168], 1);
   }
   function button(x, y, w, h, label, sel) {
-    panel(x, y, w, h, 7, sel ? YEL : WHITE, sel ? [160, 110, 0] : [120, 120, 120], sel ? 3 : 1);
+    bpanel(x, y, w, h, sel ? YEL : WHITE, sel ? [160, 110, 0] : [120, 120, 120], sel ? 3 : 1);
     text(label, x + w / 2, y + (h - 18) / 2 + 1, 18, BLACK, 1);
   }
   /* あなた(ずんだもん)の表情: 場面ごとに切りかわる。16枚(img/zunda/01〜16)。 */
@@ -128,7 +130,7 @@
   /* 顔の向き: 右向きの人は下家(右の席)で、左向きの人は上家(左の席)で、左右反転する(正面向きと対面は、そのまま)。番号はキャラクターの番号 */
   const FACE_R = new Set([1, 2, 3, 10, 11, 23, 25, 26, 27, 29, 30]), FACE_L = new Set([4, 5, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 24, 28, 31, 32]); // 6・19は正面向き
   const faceFlip = (ch, seat) => !!ch && ((seat === 1 && FACE_R.has(ch.id)) || (seat === 3 && FACE_L.has(ch.id)));
-  const overlayOn = () => !!((S.cutin && S.dice) || S.menuP || S.soundP || S.teachQ || S.playQ || S.confirmQ || S.resetQ || S.saveP || S.side || S.coach); // 窓・メニューが開いている間は、顔(必ず手前に出る描き方)を、窓の下に描く
+  const overlayOn = () => !!((S.result && S.result.tbl) || (S.cutin && S.dice) || S.menuP || S.soundP || S.teachQ || S.playQ || S.confirmQ || S.resetQ || S.saveP || S.side || S.coach); // 窓・メニューが開いている間は、顔(必ず手前に出る描き方)を、窓の下に描く
   function face(p, x, y, w, h, low) {
     low = low || overlayOn(); const ch = p.char; const src = skin(p.isHuman ? youSrc() : (MJ.faceSrc ? MJ.faceSrc(ch, faceFlip(ch, p.seat)) : ch.face));
     if (w >= 48 && !low) { fill(x, y, w, h, [90, 110, 100]); gfx.imageTop(src, x, y, w, h); return; } // 大きな顔は、窓の解像度でくっきり描く(縦横の比は、切り取って合わせる)
@@ -1613,7 +1615,7 @@
       if (win.has(i)) { rrect(x + 202, y + 46, 64, 24, 4, [214, 48, 40]); text('上がり', x + 234, y + 49, 19, WHITE, 1); }
       text(String(r.after[i]), x + w - 150, y + 14, 36, YEL, 2); text((d > 0 ? '+' : '') + d, x + w - 18, y + 20, 26, d > 0 ? [120, 230, 140] : d < 0 ? [255, 120, 100] : GREY, 2);
     });
-    text('決定ボタンで 次へ', SW / 2, 420, 20, [205, 224, 212], 1);
+    text('◀ 戻るボタン: 結果を 見なおす', 96, 421, 18, [255, 226, 150]); text('決定ボタンで 次へ', 736, 420, 20, [205, 224, 212], 2);
   }
   /* 流局の結果(Edge版と同じ流れ): 顔つきの4枚のカード。1人ずつ読み上げに合わせて見せる。テンパイの人は手牌と待ちを公開、ノーテンの人は選んで決定で見られる */
   function windTag(g, p, x, y, sz) { const sw = g ? g.seatWindOf(p) : 0; rrect(x, y, sz, sz, 7, [255, 255, 255]); rrect(x + 2, y + 2, sz - 4, sz - 4, 5, WIND_BG[sw]); text(WIND[sw], x + sz / 2, y + Math.round(sz * 0.12), Math.round(sz * 0.62), WHITE, 1); } // 家(東南西北)の札
@@ -1683,11 +1685,12 @@
       x += gap; if (w.winTile) { tile(w.winTile.t, x, y0, tw, th, w.winTile.red); frame(x - 1, y0 - 1, tw + 2, th + 2, YEL, 3); x += tw + 16; }
       v.melds.forEach((m) => { m.tiles.forEach((h) => { tile(h.t, x, y0 + 10, 28, 38, h.red); x += 30; }); x += 10; });
       // 役
-      const ys = res.yaku; const col = ys.length > 6 ? 2 : 1, cw = col === 2 ? 340 : 480, x0 = col === 2 ? 70 : 160;
-      ys.slice(0, 12).forEach((yk, i) => { const cx = x0 + Math.floor(i / 6) * (cw + 20), cy = 148 + (i % 6) * 32; fill(cx, cy + 28, cw, 1, [60, 90, 80]); text(yk.n, cx + 6, cy, 22, WHITE); text((yk.h || yk.han || '') + (res.yakuman ? '' : '飜'), cx + cw - 6, cy, 22, YEL, 2); });
+      const ys = res.yaku; const col = ys.length > 6 ? 2 : 1, cw = col === 2 ? 270 : 470, x0 = col === 2 ? 60 : 110; // 右の縦に「早見表」「次へ」のボタンを おくので、役の欄は 左に よせる
+      ys.slice(0, 12).forEach((yk, i) => { const cx = x0 + Math.floor(i / 6) * (cw + 16), cy = 148 + (i % 6) * 32; fill(cx, cy + 28, cw, 1, [60, 90, 80]); text(yk.n, cx + 6, cy, 22, WHITE); text((yk.h || yk.han || '') + (res.yakuman ? '' : '飜'), cx + cw - 6, cy, 22, YEL, 2); });
       const pay = w.pay; const pts = pay.ron != null ? pay.ron + '点' : (pay.each != null ? pay.each + '点オール' : pay.fromOther + ' / ' + pay.fromDealer + '点');
       rrect(70, 336, 692, 48, 12, [30, 70, 56]); text((res.yakuman ? '役満' : res.han + '飜 ' + res.fu + '符'), 90, 354, 28, YEL); text(pts, 742, 342, 32, WHITE, 2); if (r.total > 1) text((r.idx + 1) + ' / ' + r.total + ' 人目の上がり', 304, 351, 19, [210, 232, 218]); // ダブロンなど: 何人目かは、点数の帯の中に(牌と重ならないように)
-      scoreCards(r, 396);
+      scoreCards(r, 396); resButtons(r);
+      if (r.tbl) drawResTable(r);
     } else if (r.rd) { drawDrawResult(r);
     } else {
       text('流局', SW / 2, 30, 42, YEL, 1);
@@ -1696,12 +1699,39 @@
       scoreCards(r, 330);
     }
   }
-  function scoreCards(r, y0) { // 4人の点数(前 → 後、増減)を、4枚のカードで
+  function resButtons(r) { // 結果画面の右がわに、たての2つのボタン: 上が「早見表」、下が「次へ」。 ふだんは「次へ」が えらばれている(決定ボタンだけで、今までどおり すすむ)。 ▲で「早見表」、▼で「次へ」
+    const bx = 642, bw = 132, on1 = r.sel === 1;
+    const mk = (y, h, lab, sz, on) => { if (on) rrect(bx - 5, y - 5, bw + 10, h + 10, BTN_R + 5, [255, 255, 255]); bpanel(bx, y, bw, h, on ? YEL : [236, 240, 226], on ? [160, 110, 0] : [120, 140, 120], on ? 4 : 2); text(lab, bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, BLACK, 1); };
+    mk(172, 52, '点数早見表', 22, on1); mk(240, 64, '次へ', 30, !on1);
+    if (!on1) text('▲で 点数早見表', bx + bw / 2, 314, 16, [205, 224, 212], 1); else text('決定で ひらきます', bx + bw / 2, 314, 16, [205, 224, 212], 1);
+  }
+  function drawResTable(r) { // 結果画面の「早見表」: 点数の早見表を 窓で出して、 いまの点数に 赤い枠
+    const w = r.wins[0], res = w.res, g = S.game, LN = MJ.Learn, dealer = g.seatWindOf(w.winner) === 0, col = (dealer ? 2 : 0) + (w.tsumo ? 1 : 0), han = res.han | 0, fu = res.fu || 30;
+    const row = res.yakuman || han >= 13 ? 8 : han >= 11 ? 7 : han >= 8 ? 6 : han >= 6 ? 5 : han >= 5 ? 4 : Math.max(0, han - 1), lim = res.yakuman || han >= 5;
+    fill(0, 0, SW, SH, [0, 0, 0], 175); panel(44, 14, SW - 88, 440, 14, [10, 50, 36], [255, 220, 40], 4, 250);
+    text('点数早見表' + (lim ? '' : '   ' + fu + '符の 場合'), SW / 2, 22, 26, YEL, 1);
+    const X0 = 64, TW = SW - 128, LW = 190, CW = Math.floor((TW - LW) / 4), Y0 = 62, RH = 31, YR = Y0 + 56;
+    rrect(X0, Y0, LW - 4, 52, 8, [60, 110, 80]); text('飜', X0 + (LW - 4) / 2, Y0 + 12, 26, WHITE, 1);
+    rrect(X0 + LW, Y0, 2 * CW - 4, 24, 8, [60, 120, 180]); text('子', X0 + LW + CW - 2, Y0 + 1, 20, WHITE, 1);
+    rrect(X0 + LW + 2 * CW, Y0, 2 * CW - 4, 24, 8, [190, 80, 70]); text('親', X0 + LW + 3 * CW - 2, Y0 + 1, 20, WHITE, 1);
+    ['ロン', 'ツモ(子・親)', 'ロン', 'ツモ(オール)'].forEach((lb, c) => { rrect(X0 + LW + c * CW, Y0 + 27, CW - 4, 25, 8, c < 2 ? [90, 145, 200] : [210, 115, 105]); text(lb, X0 + LW + c * CW + (CW - 4) / 2, Y0 + 29, fitSz(lb, 18, CW - 12, 13), WHITE, 1); });
+    LN.hanTable(fu).forEach((rw, i) => {
+      const y = YR + i * RH; fill(X0, y, TW, RH - 2, rw.lim ? [255, 232, 160] : i % 2 ? [244, 240, 222] : [230, 236, 212]);
+      text(rw.lab, X0 + 12, y + 3, fitSz(rw.lab, 21, LW - 24, 14), INK);
+      rw.c.forEach((v, c) => text(v, X0 + LW + c * CW + (CW - 4) / 2, y + 3, fitSz(v, 21, CW - 12, 13), INK, 1));
+    });
+    frame(X0 + LW + col * CW - 2, YR + row * RH - 2, CW, RH + 2, [230, 20, 20], 5); // いまの点数に 赤い枠
+    const ln = (res.yakuman ? '役満' : res.han + '飜 ' + fu + '符') + '   ' + (dealer ? '親' : '子') + 'の ' + (w.tsumo ? 'ツモ' : 'ロン');
+    text('赤い枠が、いまの点数です(' + ln + ')', SW / 2, YR + 9 * RH + 4, 19, [255, 235, 160], 1);
+    text('決定ボタン / 戻る: とじる', SW / 2, 428, 17, [210, 225, 205], 1);
+  }
+  function scoreCards(r, y0) { // 4人の点数(いまの点と、増減)を、4枚のカードで。 左に その人の顔(カードの高さ 56。 場所が たりないので「前の点」は はぶく)
     const g = S.game;
     g.players.forEach((p, i) => {
-      const x = 62 + i * 178, d = r.delta[i];
-      const dt = (d > 0 ? '+' : '') + d, dw = gfx.measure(dt, 18); rrect(x, y0, 168, 54, 10, [24, 56, 46]); text(p.name, x + 10, y0 + 2, fitSz(p.name, 20, Math.max(56, 158 - dw - 20), 13), WHITE); // 名前は、右の増減の数字(+10000 など)に かさならない幅に入れる
-      { const bt = r.before[i] + ' → ' + r.after[i]; text(bt, x + 10, y0 + 29, fitSz(bt, 20, 150, 13), GREY); } text(dt, x + 158, y0 + 4, 18, d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, 2);
+      const x = 62 + i * 178, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dt = (d > 0 ? '+' : '') + d;
+      rrect(x, y0, 168, 56, 10, [24, 56, 46]); face(p, x + 5, y0 + 6, 44, 44, true);
+      const nx = x + 54; text(p.name, nx, y0 + 3, fitSz(p.name, 18, 168 - 54 - 6, 12), WHITE); // 名前は、顔の右
+      { const dtw = gfx.measure(dt, 15), at = String(r.after[i]), asz = fitSz(at, 22, 168 - 54 - 6 - dtw - 5, 14); text(at, nx, y0 + 28 + Math.round((22 - asz) / 2), asz, WHITE); text(dt, x + 162, y0 + 34, 15, dcol, 2); } // いまの点(増減の数字に かさならない大きさ)と、増減
     });
   }
   const tkName = (id) => { const c = MJ.CHARS.find((x) => x.id === id); return c ? c.short : ''; };
@@ -1764,7 +1794,7 @@
     gfx.image('img/teacher/t14.webp', x + 24, y + 10, 98, 100, 255);
     text('麻雀先生を', x + 140, y + 24, 30, WHITE); text('つけますか?', x + 140, y + 64, 30, WHITE);
     const labs = ['つけない', '麻雀先生をつける', '◀ もどる'], bws = [120, 176, 112]; let bx = x + 12;
-    labs.forEach((l, i) => { const sel = S.teachQ.idx === i; if (sel) { rrect(bx - 3, y + 128, bws[i] + 6, 50, 8, [30, 30, 30]); rrect(bx - 1, y + 130, bws[i] + 2, 46, 6, [255, 255, 255]); } rrect(bx + 1, y + 132, bws[i] - 2, 42, 4, sel ? (pressing() ? [255, 246, 170] : [253, 213, 63]) : [245, 247, 244]); text(l, bx + bws[i] / 2, y + 144, 17, BLACK, 1); bx += bws[i] + 12; });
+    labs.forEach((l, i) => { const sel = S.teachQ.idx === i; if (sel) { rrect(bx - 3, y + 128, bws[i] + 6, 50, BTN_R + 4, [30, 30, 30]); rrect(bx - 1, y + 130, bws[i] + 2, 46, BTN_R + 2, [255, 255, 255]); } rrect(bx + 1, y + 132, bws[i] - 2, 42, BTN_R, sel ? (pressing() ? [255, 246, 170] : [253, 213, 63]) : [245, 247, 244]); text(l, bx + bws[i] / 2, y + 144, 17, BLACK, 1); bx += bws[i] + 12; });
     shotOnce('teach');
   }
   function tri(cx, cy, r, dir) { for (let i = -r; i <= r; i++) { const w = Math.round(r * 1.6 * (1 - Math.abs(i) / r)) + 1; fill(dir < 0 ? cx + r * 0.8 - w : cx - r * 0.8, cy + i, w, 1, [20, 20, 20]); } }
@@ -1785,7 +1815,7 @@
       }
     }
     text('0にすると、その音が消えます。対局は、とじるまで止まります。', 360, y0 + 58 + 3 * 52, 19, [190, 205, 195], 1);
-    const cy = y0 + h - 56; if (sp.idx === 3) rrect(300, cy - 4, 120, 52, 7, [255, 255, 255]); rrect(304, cy, 112, 44, 6, [248, 208, 80]); text('とじる', 360, cy + 11, 22, BLACK, 1);
+    const cy = y0 + h - 56; if (sp.idx === 3) rrect(300, cy - 4, 120, 52, BTN_R + 4, [255, 255, 255]); rrect(304, cy, 112, 44, BTN_R, [248, 208, 80]); text('とじる', 360, cy + 11, 22, BLACK, 1);
   }
   function drawSaveQ() { // 局のあとの保存: 左右の大きな2つ(左: ここまでを保存する / 右: 保存しない)。押すと、そのまま次へ進む
     const q = S.saveP, g = S.game, ink = [26, 26, 20];
@@ -2311,7 +2341,7 @@
       if (a > 0.05) { fx('a', 'ok'); text('あなたも', 290, 196, Math.max(12, Math.round(40 * qk(a))), WHITE, 1); }
       if (b > 0.05) { fx('b', 'ok'); text('簡単に 覚えられます!', 290, 250 - Math.round(Math.sin(t * 5) * 3), Math.max(12, Math.round(46 * qk(b))), YEL, 1); }
       [[60, 190], [520, 200], [90, 330], [500, 320], [300, 150]].forEach((c, k) => { const w = Math.sin(t * 5 + k * 1.7), sz = w > 0.5 ? 34 : w > -0.2 ? 26 : w > -0.7 ? 20 : 0; if (sz && t > 0.6) text('★', c[0], c[1], sz, [255, 214, 90], 1); });
-      if (t > 1.8) { const p = 1 + 0.04 * Math.sin(t * 5), w = Math.round(380 * p); rrect(290 - Math.round(w / 2), 340, w, 52, 14, YEL); text('決定ボタンで 勉強を はじめる', 290, 351, 25, INK, 1); }
+      if (t > 1.8) { const p = 1 + 0.04 * Math.sin(t * 5), w = Math.round(380 * p); rrect(290 - Math.round(w / 2), 340, w, 52, 14, YEL); text('決定ボタンで 勉強を はじめる', 290, 353, 25, INK, 1); /* 文字を 黄色い枠の 上下の まんなかに(上の あきと 下の あきが 同じに) */ }
     }
   }
   function drawShowPage(sh, i, t, ox, live) { // ふきだし + 絵(1ページぶん)。ox: 横にずらす量(切りかえのとき 右から すべって入る)
@@ -3445,8 +3475,18 @@
       }
       dirty(); return;
     }
-    if (S.result) { if (k === 'ok') { const r = S.result; S.result = null; r.done(); } return; }
-    if (S.rankP) { if (k === 'ok') { const q = S.rankP; q.done(); dirty(); } return; }
+    if (S.result) {
+      const rr = S.result;
+      if (rr.tbl) { if (k === 'ok' || k === 'back') { rr.tbl = null; rr.sel = 0; dirty(); } return; } // 早見表を とじたら、「次へ」に もどす(決定ボタンは いつも「次へ」)
+      if (rr.type === 'win') {
+        if (k === 'up') { rr.sel = 1; dirty(); return; } if (k === 'down') { rr.sel = 0; dirty(); return; }
+        if (k === 'ok' && rr.sel === 1) { rr.tbl = {}; dirty(); return; }
+        if (k === 'back' && rr.idx > 0) { S.result = null; rr.done('back'); return; } // ダブロンなど: 前の人の上がりへ もどる
+      }
+      if (k === 'ok') { S.result = null; rr.done(); }
+      return;
+    }
+    if (S.rankP) { const q = S.rankP; if (k === 'ok') { q.done(); dirty(); } else if (k === 'back' && q.canBack) { q.done('back'); dirty(); } return; } // 戻る: その局の結果(役と点数)の画面に もどる
     if (S.end) { if (k === 'ok') { const r = S.end; S.end = null; r.done(); } return; }
     if (S.coach) { // 解説の窓
       const c = S.coach, cs = c.cards || [];
@@ -3625,11 +3665,14 @@
         return (async () => {
           if (!g.fast && !r.abort) { await sleep(900); if (g.stopped) return; S.bub = {}; S.sayQ = []; S.ryu = { t0: __now() }; NSND.sfx('slam'); /* 流局のテロップが出るときは、出ているセリフ・待っているセリフを、先に消す(顔だけ消える・声だけ残る、をなくす) */ setTimeout(() => { try { NSND.speak(['x:りゅうきょく']); } catch (e) { /* ignore */ } }, 450); dirty(); await sleep(1950); S.ryu = null; dirty(); if (g.stopped) return; } // 最後の牌のあと、ひと呼吸 → 「流局」が左から流れてきて止まる(Edge版と同じ)
           NSND.sfx('drawgame');
+          let R0 = null;
+          for (;;) {
           await new Promise((done) => {
+            if (R0) { const q = R0.rd; q.token++; q.shown = 4; q.now = -1; q.pop = -1; q.reading = false; q.sel = 4; q.rowMode = false; R0.done = () => { NSND.stopSpeak(true); done(); }; S.result = R0; dirty(); return; } // じゅんいの画面から もどってきたとき: 読み上げは せず、結果を そのまま出す
             const rd = r.abort || g.fast ? null : { shown: 0, now: -1, sel: 4, pop: -1, reading: true, token: 0, waits: [] };
             if (rd) r.hands.forEach((v, i) => { try { rd.waits[i] = r.tenpai[i] ? MJ.waits(MJ.toCounts(v.concealed), (v.melds || []).length) : []; } catch (e) { rd.waits[i] = []; } });
             if (rd && g.fast) { rd.shown = 4; rd.reading = false; }
-            S.result = Object.assign({ done }, r, { rd, done: () => { NSND.stopSpeak(true); done(); } }); dirty();
+            S.result = R0 = Object.assign({ done }, r, { rd, done: () => { NSND.stopSpeak(true); done(); } }); dirty();
             if (rd) (async () => { // 「りゅうきょく」→ 1人ずつ「テンパイ」「ノーテン」
               const tk = ++rd.token, alive = () => S.result && S.result.rd === rd && rd.token === tk && !g.stopped;
               await sleep(700); if (!alive()) return;
@@ -3639,19 +3682,25 @@
             })();
           });
           if (g.stopped || g.fast || r.abort) return;
-          await new Promise((done) => { S.rankP = { r, done: () => { S.rankP = null; done(); } }; dirty(); }); // 流局のあとも、じゅんいの画面を見せる
+          const dr = await new Promise((done) => { S.rankP = { r, canBack: true, done: (d) => { S.rankP = null; done(d); } }; dirty(); });
+          if (dr !== 'back') return;
+          } // 流局のあとも、じゅんいの画面を見せる
         })();
       }
       return (async () => { // 上がった人ごとに、役と点数の画面(読み上げつき)。そのあと、4人のじゅんいの画面
-        const n = r.wins.length;
-        for (let i = 0; i < n; i++) {
+        const n = r.wins.length; let i = 0;
+        for (;;) { // 役と点数の画面(上がった人ごと) → じゅんいの画面。 じゅんいの画面で「戻る」を押すと、その局の結果の画面に もどれる(読み上げも もう一度)
           if (g.stopped) return;
-          try { NSND.readWin(g, { wins: [r.wins[i]] }); } catch (e) { /* ignore */ }
-          await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], idx: i, total: n, done: () => { NSND.stopSpeak(true); done(); } }); dirty(); });
+          let dir;
+          if (i < n) {
+            try { NSND.readWin(g, { wins: [r.wins[i]] }); } catch (e) { /* ignore */ }
+            dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], idx: i, total: n, sel: 0, done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); });
+          } else {
+            setMood(iWon ? 'win' : iLost ? 'lose' : 'normal');
+            dir = await new Promise((done) => { S.rankP = { r, canBack: true, done: (d) => { S.rankP = null; done(d); } }; dirty(); });
+          }
+          if (dir === 'back') i = Math.max(0, i - 1); else if (++i > n) return;
         }
-        if (g.stopped) return;
-        setMood(iWon ? 'win' : iLost ? 'lose' : 'normal');
-        await new Promise((done) => { S.rankP = { r, done: () => { S.rankP = null; done(); } }; dirty(); });
       })();
     },
     clearSaves() { try { __slotlist().forEach((q) => __slotdel(q)); } catch (e) { /* ignore */ } },

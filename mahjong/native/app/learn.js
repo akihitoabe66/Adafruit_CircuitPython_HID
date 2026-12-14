@@ -315,7 +315,7 @@
 
   /* ---------- 点数早見表(画面で 見せる もの) ---------- */
   const HAN_ROWS = [[1, '1飜'], [2, '2飜'], [3, '3飜'], [4, '4飜'], [5, '満貫  5飜'], [6, '跳満  6・7飜'], [8, '倍満  8〜10飜'], [11, '三倍満  11・12飜'], [13, '役満']];
-  const hanTable = () => HAN_ROWS.map((r) => { const t = r[0] >= 13 ? { childRon: 32000, childTsumo: [8000, 16000], dealerRon: 48000, dealerTsumo: 16000 } : MJ.scoreTable(30, r[0]); return { lab: r[1], lim: r[0] >= 5, c: [fmtN(t.childRon), fmtN(t.childTsumo[0]) + '・' + fmtN(t.childTsumo[1]), fmtN(t.dealerRon), fmtN(t.dealerTsumo) + ' オール'] }; });
+  const hanTable = (fu) => HAN_ROWS.map((r) => { const t = r[0] >= 13 ? { childRon: 32000, childTsumo: [8000, 16000], dealerRon: 48000, dealerTsumo: 16000 } : MJ.scoreTable(fu || 30, r[0]); return { lab: r[1], lim: r[0] >= 5, c: [fmtN(t.childRon), fmtN(t.childTsumo[0]) + '・' + fmtN(t.childTsumo[1]), fmtN(t.dealerRon), fmtN(t.dealerTsumo) + ' オール'] }; });
   const FU_ROWS = [['はじめの符(副底)', '20符'], ['門前(鳴かない)で ロン', '+10符'], ['ツモ', '+2符'], ['暗刻(鳴かない刻子)', '中張牌 4 / 1・9・字牌 8'], ['明刻(ポンした刻子)', '中張牌 2 / 1・9・字牌 4'], ['役牌の 雀頭', '+2符'], ['待ち: 嵌張・辺張・単騎', '+2符(両面は 0)'], ['できた符は', '10符単位に 切り上げ'], ['七対子', '25符 に 固定'], ['ピンフ', 'ツモ 20符 / ロン 30符']];
   const FU_COLS = [1, 2, 3, 4, 5], FU_LIST = [25, 30, 40, 50, 60];
   const fuTable = () => FU_LIST.map((f) => ({ lab: f + '符', c: FU_COLS.map((h) => (f === 25 && h === 1 ? '—' : fmtN(MJ.scoreTable(f, h).childRon))), lim: FU_COLS.map((h) => f === 25 && h === 1 ? false : MJ.basicPoints(h, f) >= 2000) }));
