@@ -136,10 +136,15 @@
   const FACE_R = new Set([1, 2, 3, 10, 11, 23, 25, 26, 27, 29, 30]), FACE_L = new Set([4, 5, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 24, 28, 31, 32]); // 6・19は正面向き
   const faceFlip = (ch, seat) => !!ch && ((seat === 1 && FACE_R.has(ch.id)) || (seat === 3 && FACE_L.has(ch.id)));
   const overlayOn = () => !!((S.result && S.result.tbl) || (S.cutin && S.dice) || S.menuP || S.soundP || S.teachQ || S.playQ || S.confirmQ || S.resetQ || S.saveP || S.side || S.coach); // 窓・メニューが開いている間は、顔(必ず手前に出る描き方)を、窓の下に描く
+  const FSLV = [32, 48, 72, 96, 128];
+  function fsm(src, t) { // 小さく描く顔は、あらかじめ きれいに縮めた絵(img/fs。 tools/make_face_small.py)を使う。 元の絵から 一気に縮めると 細かい模様が ちぎれて ざらざらに つぶれる
+    if (typeof src !== 'string') return src; const m = /^img\/uk\/(chars\/face|zunda)\/([^/]+)$/.exec(src), lv = FSLV.find((v) => v >= t); return m && lv ? 'img/fs/' + lv + '/' + (m[1] === 'zunda' ? 'zunda' : 'face') + '/' + m[2] : src;
+  }
+  const imgS = (src, x, y, w, h, a) => { const s2 = fsm(src, Math.max(w, h)); return (s2 !== src && gfx.image(s2, x, y, w, h, a == null ? 255 : a)) || gfx.image(src, x, y, w, h, a == null ? 255 : a); };
   function face(p, x, y, w, h, low) {
     low = low || overlayOn(); const ch = p.char; const src = skin(p.isHuman ? youSrc() : (MJ.faceSrc ? MJ.faceSrc(ch, faceFlip(ch, p.seat)) : ch.face));
     if (w >= 48 && !low) { fill(x, y, w, h, [90, 110, 100]); gfx.imageTop(src, x, y, w, h); return; } // 大きな顔は、窓の解像度でくっきり描く(縦横の比は、切り取って合わせる)
-    if (!gfx.image(src, x, y, w, h)) fill(x, y, w, h, [90, 110, 100]);
+    if (!imgS(src, x, y, w, h)) fill(x, y, w, h, [90, 110, 100]);
   }
   function star(cx, cy, r, c) { // 星(横線で塗る)
     const P = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.4 : r; P.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
@@ -1027,6 +1032,7 @@
     if (!cs.every((c) => MINCHO[kind].indexOf(c) >= 0)) { // 絵に ない字: これまでの 字で
       const col = kind === 'y' ? YEL : [225, 40, 30]; if (kind === 'r') [[-3, 0], [3, 0], [0, -3], [0, 3]].forEach((dd) => text(str, cx + dd[0], cy - E / 2 + dd[1], E, [255, 255, 255], 1)); text(str, cx, cy - E / 2, E, col, 1); return;
     }
+    if (kind === 'r') cy -= Math.round(0.054 * E); // 「勝負!」の絵は、字が 1コマの 下に 寄っている(上 10% / 下 1%)ので、その分 上げて 黒い帯の 上下の すきまを そろえる
     const ws = cs.map((c) => (c === '!' ? 0.5 : 0.95) * E), tot = ws.reduce((a, b) => a + b, 0), cell = E * 1.2; let x = cx - tot / 2; // 絵の1コマは 字の大きさの 1.2倍(ふちどりの ぶん)
     cs.forEach((c, k) => { gfx.image(mchFile(kind, c), Math.round(x + ws[k] / 2 - cell / 2), Math.round(cy - cell / 2), Math.round(cell), Math.round(cell), 255); x += ws[k]; });
   }
@@ -1208,7 +1214,7 @@
     const drawCard = (k, sel) => { // 1人ぶん(sel=カーソルが あたっている: 黄色い台の上に、文字は 黒)
       const idx = pg * ROS_PER + k; if (idx >= n) return; const c = L[idx], st = state(c), x = X0 + (k % 4) * DX, y = 64 + Math.floor(k / 4) * 116;
       if (sel) { rrect(x - 8, y - 8, Z + 16, Z + 40, 10, [160, 110, 0]); rrect(x - 5, y - 5, Z + 10, Z + 34, 8, YEL); }
-      if (st === 2) { rrect(x - 3, y - 3, Z + 6, Z + 6, 8, [255, 255, 255]); frame(x - 5, y - 5, Z + 10, Z + 10, [30, 30, 30], 1); gfx.image(skin(c.face), x, y, Z, Z, 255); text((c.short || c.name).slice(0, 7), x + Z / 2, y + Z + 6, 15, sel ? INK : WHITE, 1); }
+      if (st === 2) { rrect(x - 3, y - 3, Z + 6, Z + 6, 8, [255, 255, 255]); frame(x - 5, y - 5, Z + 10, Z + 10, [30, 30, 30], 1); imgS(skin(c.face), x, y, Z, Z, 255); text((c.short || c.name).slice(0, 7), x + Z / 2, y + Z + 6, 15, sel ? INK : WHITE, 1); }
       else {
         gfx.image('img/sil/' + pad(c.id) + '.webp', x, y, Z, Z, 255); frame(x - 1, y - 1, Z + 2, Z + 2, [30, 40, 50], 2);
         if (st === 0) { fill(x, y, Z, Z, [0, 0, 0], 90); gfx.image('img/lock.webp', x + Z / 2 - 16, y + Z / 2 - 22, 32, 44, 255); text(MJ.DAN_NAME(MJ.unlockDan(c.id)) + 'で登場', x + Z / 2, y + Z + 6, 14, sel ? INK : [255, 214, 120], 1); }
@@ -1245,7 +1251,7 @@
     const c = L[R.sel], st = state(c), px = 612, py = 64, pw = 200;
     const drawPanel = () => { // 右の説明の枠: えらんでいる人が かわるまで 1枚の絵(文章のならべかたの計算も、そのとき1回だけ)
       panel(px, py, pw, 348, 14, [6, 28, 18], [140, 190, 130], 3, 255);
-      if (st === 2) { rrect(px + 43, py + 13, 114, 114, 8, WHITE); gfx.image(skin(c.face), px + 44, py + 14, 112, 112, 255); text(c.short || c.name, px + pw / 2, py + 134, fitSz(c.short || c.name, 22, 180, 14), YEL, 1); text('強さ ' + MJ.starStr(c.level) + '(' + MJ.LEVEL_JP[c.level] + ')', px + pw / 2, py + 166, 14, WHITE, 1); const el = MJ.effLevel ? MJ.effLevel(c.level, dan) : c.level; if (el > c.level) text('いまの段位では ' + MJ.starStr(el), px + pw / 2, py + 186, 14, YEL, 1); text('打ち方: ' + (MJ.styleLabel ? MJ.styleLabel(c) : (MJ.STYLE_JP[c.style] || '')), px + pw / 2, py + (el > c.level ? 206 : 188), 14, WHITE, 1); const f = fitRich(c.desc || '', [15, 14, 13], 176, 104); richDraw(f.lines, px + 12, py + 232, f.sz, [230, 240, 225], 0); }
+      if (st === 2) { rrect(px + 43, py + 13, 114, 114, 8, WHITE); imgS(skin(c.face), px + 44, py + 14, 112, 112, 255); text(c.short || c.name, px + pw / 2, py + 134, fitSz(c.short || c.name, 22, 180, 14), YEL, 1); text('強さ ' + MJ.starStr(c.level) + '(' + MJ.LEVEL_JP[c.level] + ')', px + pw / 2, py + 166, 14, WHITE, 1); const el = MJ.effLevel ? MJ.effLevel(c.level, dan) : c.level; if (el > c.level) text('いまの段位では ' + MJ.starStr(el), px + pw / 2, py + 186, 14, YEL, 1); text('打ち方: ' + (MJ.styleLabel ? MJ.styleLabel(c) : (MJ.STYLE_JP[c.style] || '')), px + pw / 2, py + (el > c.level ? 206 : 188), 14, WHITE, 1); const f = fitRich(c.desc || '', [15, 14, 13], 176, 104); richDraw(f.lines, px + 12, py + 232, f.sz, [230, 240, 225], 0); }
       else { gfx.image('img/sil/' + pad(c.id) + '.webp', px + 44, py + 14, 112, 112, 255); frame(px + 43, py + 13, 114, 114, [30, 40, 50], 2); if (st === 0) gfx.image('img/lock.webp', px + 77, py + 45, 46, 64, 255); text('？？？？', px + pw / 2, py + 134, 22, YEL, 1); const ud = MJ.unlockDan(c.id), m = MJ.DAN_NAME(ud) + 'になると、\n' + townName(ud) + 'の街に 登場します。'; const f = fitRich(m, [15, 14, 13], 176, 120); richDraw(f.lines, px + 12, py + 176, f.sz, [230, 240, 225], 0); }
     };
     if (useLay) cached(31, 'pn' + c.id + ':' + dan + ':' + st, drawPanel); else drawPanel();
@@ -1272,7 +1278,7 @@
     const opps = Object.keys(s.opp).map((id) => ({ c: MJ.CHARS.find((x) => x.id === +id), o: s.opp[id] })).filter((x) => x.c).sort((a, b) => b.o.n - a.o.n);
     const pages = Math.max(1, Math.ceil(opps.length / 3)), cur = opps.slice(pg * 3, pg * 3 + 3);
     if (!cur.length) text('まだ、対戦の記録がありません。', 600, 120, 18, WHITE, 1);
-    cur.forEach((x, i) => { const y = 70 + i * 92; fill(560, y, 252, 84, [235, 235, 225], 235); gfx.image(skin(x.c.face), 566, y + 6, 72, 72, 255); text(x.c.short || x.c.name, 646, y + 8, 18, BLACK); text('対戦 ' + x.o.n + '回', 646, y + 34, 15, [70, 70, 70]); text('勝ち ' + x.o.w + '  勝率 ' + Math.round(x.o.w / x.o.n * 100) + '%', 646, y + 56, 15, [20, 90, 50]); });
+    cur.forEach((x, i) => { const y = 70 + i * 92; fill(560, y, 252, 84, [235, 235, 225], 235); imgS(skin(x.c.face), 566, y + 6, 72, 72, 255); text(x.c.short || x.c.name, 646, y + 8, 18, BLACK); text('対戦 ' + x.o.n + '回', 646, y + 34, 15, [70, 70, 70]); text('勝ち ' + x.o.w + '  勝率 ' + Math.round(x.o.w / x.o.n * 100) + '%', 646, y + 56, 15, [20, 90, 50]); });
     text('◀ ' + (pg + 1) + ' / ' + pages + ' ▶', 686, 352, 16, WHITE, 1);
     rrect(300, 392, 232, 38, 12, [40, 100, 70]); text('▼ 対戦相手を 見る', 416, 401, 20, WHITE, 1);
   }
@@ -1416,7 +1422,7 @@
     if (M.congrats || (M.tenka && arrived)) { if (!M.vsaid) { M.vsaid = true; NSND.speak(['v:eisei']); } /* 永世名人の声 */ const tt2 = M.congrats ? t : t - M.endT, k = 1 + Math.sin(tt2 / 220) * 0.03, w = Math.round(600 * k), h = Math.round(w * 0.1404), cy = 190; fill(0, cy - 66, SW, 146, [10, 8, 14], 150); gfx.image('img/map/congrats.webp', Math.round(SW / 2 - w / 2), Math.round(cy - h / 2) - 18, w, h, 255); text('天下統一!', SW / 2, cy + 34, 32, [255, 224, 90], 1); for (let i = 0; i < 14; i++) { const a = tt2 / 600 + i * 1.7, qx = Math.round(SW / 2 + Math.cos(a * 1.3 + i) * 290), qy = Math.round(cy + Math.sin(a * 2.1 + i * 2) * 52), sz = 3 + (i % 3); if (Math.sin(tt2 / 130 + i * 2.3) > -0.2) { fill(qx - sz, qy, sz * 2 + 1, 1, [255, 240, 150], 230); fill(qx, qy - sz, 1, sz * 2 + 1, [255, 240, 150], 230); } } }
     // 下の 帯: ずんだもんの ひとこと(1段ずつ)
     if (uiOn) panel(24, 408, 784, 54, 12, [252, 246, 228], [120, 84, 40], 3, 245);
-    if (uiOn) { gfx.image(skin('img/zunda/01_f.webp'), 32, 413, 44, 44, 255); /* 左に置くので、左右反転(右の ひとことを向く) */ frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
+    if (uiOn) { imgS(skin('img/zunda/01_f.webp'), 32, 413, 44, 44, 255); /* 左に置くので、左右反転(右の ひとことを向く) */ frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
     const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国') + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
     let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
     if (M.here) { try { const f = mapInfo(M), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
@@ -1437,7 +1443,7 @@
   function startMapView(d0) { // 成績の画面から: いま 地図のどこに居るか見る。 ◀ ▶ で、これまでに着いた場所(無段から)の セリフを 読み返せる
     let mx = 0, cur = 0; try { const r = MJ.Rank.get(); mx = r.dan || 0; cur = r.dan || 0; /* 今の段位より先の街へは 行けない */ } catch (e) { /* ignore */ }
     const d = Math.max(0, Math.min(mx, d0 == null ? cur : d0));
-    startMap({ from: d, to: d }, () => { dirty(); });
+    startMap({ from: d, to: d }, () => { if (S.rankScr) { S.rankScr.idx = 0; S.rankScr.up = false; } /* 段位の画面に もどったら、「もどる」を えらんだ状態に */ dirty(); });
     const M = S.map; M.view = true; M.vd = -1; M.maxd = mx; M.cur = cur; M.sel = d; M.go = null; M.ask = null; dirty();
   }
   function contPill(cx, y, lab0) { // 「Aボタン(決定)で つづける」: 金色の札に、赤い丸の「A」(目立つように)
@@ -1515,16 +1521,16 @@
   const certFace = (d) => 'img/certface/' + String(Math.max(1, Math.min(11, d || 1))).padStart(2, '0') + '.webp'; // 認定証の顔写真は、段位ごとに ちがう(01=初段 … 11=永世名人)
   function certThumb(x, y, w, dan, di) { // 完成した認定証(名前・顔写真・ハンコつき)を、幅 w で 出す。 小さいときは 字は 出さない
     const CW = 334, h = Math.round(w * 468 / 334), s = w / CW, px = (u) => x + Math.round(w * u), py = (v) => y + Math.round(h * v), dn = dan || '';
-    gfx.image('img/cert.webp', x, y, w, h, 255);
+    gfx.image(w <= 110 ? 'img/cert_s.webp' : 'img/cert.webp', x, y, w, h, 255); // 小さいときは、きれいに縮めた絵(元の絵は 11分の1に縮むので つぶれる)
     if (s >= 0.45) { text(dn, px(0.37), py(0.434) - Math.round(14 * s) + (dn.length > 3 ? Math.round(3 * s) : 0), Math.round((dn.length > 3 ? 19 : 25) * s), [17, 17, 17], 1); text('あなた', px(0.445), py(0.48) - Math.round(11 * s), Math.round(21 * s), [17, 17, 17], 1); }
-    const fw = Math.round(w * 0.163), fh = Math.round(h * 0.139); rrect(px(0.721), py(0.395), fw, fh, 2, [122, 163, 179]); if (!gfx.imageTop(certFace(di), px(0.721), py(0.395), fw, fh)) gfx.image(youSrc(), px(0.721), py(0.395), fw, fh, 255);
+    const fw = Math.round(w * 0.163), fh = Math.round(h * 0.139); rrect(px(0.721), py(0.395), fw, fh, 2, [122, 163, 179]); if (!gfx.imageTop(w <= 110 ? certFace(di).replace('img/certface/', 'img/certface_s/') : certFace(di), px(0.721), py(0.395), fw, fh)) gfx.image(youSrc(), px(0.721), py(0.395), fw, fh, 255);
     const z = Math.round(w * 0.15); gfx.image('img/cert_stamp.webp', px(0.645) - Math.round(z / 2), py(0.775) - Math.round(z / 2), z, z, 255);
     return h;
   }
   function startCertView() { // 成績(段位)の画面から: 取った認定証を、いつでも見かえす。 ◀ ▶ で、これまでの 段位ごとの認定証(ハンコは もう押してある・音楽や声は かえない)
     let cur = 0; try { cur = MJ.Rank.info().i || 0; } catch (e) { cur = 0; }
     if (cur < 1) return; // 無段は まだ 認定証がない
-    S.cert = { rk: { dan: MJ.DAN_NAME(cur), from: cur - 1, to: cur }, view: true, vd: cur, maxd: cur, t0: __now(), vt: 9999, snd: true, then: () => { dirty(); } }; dirty();
+    S.cert = { rk: { dan: MJ.DAN_NAME(cur), from: cur - 1, to: cur }, view: true, vd: cur, maxd: cur, t0: __now(), vt: 9999, snd: true, then: () => { if (S.rankScr) { S.rankScr.idx = 0; S.rankScr.up = false; } dirty(); } }; dirty();
   }
   function drawCert() {
     if (S.cert.view) { // 見かえす画面: 「あなたの段位」の左上の 小さな認定証から、大きく ひろがる
@@ -2233,8 +2239,10 @@
   const D_ = () => MJ.DictData, dRow = (e) => { const i = KSET.findIndex((t) => t.includes(hira(e.y)[0])); return i < 0 ? 0 : i; };
   let dByName = null; const dFind = (nm) => { if (!dByName) { dByName = {}; D_().list.forEach((e, i) => [e.n].concat(e.a).forEach((t) => { if (t && dByName[t] == null) dByName[t] = i; })); } return dByName[nm]; };
   const dStar = (e) => STAR.includes(e.n), DPER = 10, DM = DCAT.map((c) => c[1]).concat('五十音');
-  const dIdsOf = (m, row) => { const L = D_().list, all = L.map((e, i) => i); return m < 8 ? all.filter((i) => L[i].c === DCAT[m][0]) : all.filter((i) => dRow(L[i]) === row).sort((a, b) => hira(L[a].y).localeCompare(hira(L[b].y), 'ja')); };
-  const dItems = (d) => { const L = D_().list; if (d.m === 8 && d.kana == null) return KROW.map((k, i) => ({ n: k + ' の行', r: dIdsOf(8, i).length + '語', row: i })); const base = dIdsOf(d.m, d.kana).map((i) => ({ n: L[i].n, r: L[i].y, id: i, star: dStar(L[i]) })); return d.m === 2 ? [{ n: '点数早見表', r: 'てんすうはやみひょう', tbl: 'han' }, { n: '符の早見表', r: 'ふのはやみひょう', tbl: 'fu' }].concat(base) : base; }; // 「点数・符」の先頭に 早見表(勉強の地図と 同じ表)
+  const dCache = {}; // 用語の一覧は 変わらないので、いちど作ったら 使い回す(毎回 ぜんぶ数えなおして 並べかえると、五十音の画面が 数秒 止まっていた)
+  const dIdsOf = (m, row) => { const ck = m + '|' + row; if (dCache[ck]) return dCache[ck]; const L = D_().list, all = L.map((e, i) => i); return (dCache[ck] = m < 8 ? all.filter((i) => L[i].c === DCAT[m][0]) : all.filter((i) => dRow(L[i]) === row).sort((a, b) => hira(L[a].y).localeCompare(hira(L[b].y), 'ja'))); };
+  const dRowN = (row) => { const ck = 'n|' + row; if (dCache[ck] != null) return dCache[ck]; const L = D_().list; let n = 0; for (let i = 0; i < L.length; i++) if (dRow(L[i]) === row) n++; return (dCache[ck] = n); }; // 行ごとの 語の数(並べかえは いらない)
+  const dItems = (d) => { const ik = 'i|' + d.m + '|' + d.kana; if (dCache[ik]) return dCache[ik]; const L = D_().list; if (d.m === 8 && d.kana == null) return (dCache[ik] = KROW.map((k, i) => ({ n: k + ' の行', r: dRowN(i) + '語', row: i }))); const base = dIdsOf(d.m, d.kana).map((i) => ({ n: L[i].n, r: L[i].y, id: i, star: dStar(L[i]) })); return (dCache[ik] = d.m === 2 ? [{ n: '点数早見表', r: 'てんすうはやみひょう', tbl: 'han' }, { n: '符の早見表', r: 'ふのはやみひょう', tbl: 'fu' }].concat(base) : base); }; // 「点数・符」の先頭に 早見表(勉強の地図と 同じ表)
   function startDict() { try { petBump('vw'); } catch (e) { /* ignore */ } S.dict = { view: 'main', foc: 0, m: 0, kana: null, sel: 0, id: 0, rel: -1, hist: [], ids: [] }; S.mode = 'dict'; dirty(); }
   function dTiles(str) { return String(str).split(' ').map((grp) => { const m = grp.match(/^(\d+)([mpsz])$/); if (!m) return { sep: grp }; const base = { m: 0, p: 9, s: 18, z: 27 }[m[2]]; return { tiles: m[1].split('').map((c) => ({ t: base + (c === '0' ? 4 : +c - 1), red: c === '0' })) }; }); }
   function dTileRow(str, x, y, availW, maxTw) { // 幅に、きっちり入る大きさで、牌を1列に並べる
@@ -2384,7 +2392,7 @@
       if (h1 > 0) { rrect(40, base - h1, 230, h1, 8, [80, 150, 70]); if (h1 >= H1 - 4) { text('第1段階', 155, T1 + Math.round((H1 - 58) / 2), 24, WHITE, 1); text('飜だけ!', 155, T1 + Math.round((H1 - 58) / 2) + 30, 32, YEL, 1); } }
       if (h2 > 0) { rrect(270, base - h2, 250, h2, 8, [190, 90, 70]); if (h2 >= H2 - 4) { text('第2段階', 395, T2 + Math.round((H2 - 58) / 2), 24, WHITE, 1); text('符も 数える', 395, T2 + Math.round((H2 - 58) / 2) + 30, 32, YEL, 1); } }
       const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [46, base - 50], P1 = [206, T1 - 45], P2 = [464, T2 - 45];
-      let pos = P0; if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7);
+      let pos = { x: P0[0], y: P0[1] }; // (配列のままだと pos.x が NaN になり、最初の0.4秒だけ 牌が 左上に出ていた) if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7);
       if (t > 0.8) { const sq = (t > 1.9 && t < 2.1) || (t > 4.7 && t < 4.9) ? 4 : 0; tile(33, Math.round(pos.x), Math.round(pos.y) + sq, 34, 45 - sq); } // 生徒の駒が 階段を のぼる
       const flag = (x, y, c, t0) => { const g = eOut((t - t0) / 0.4); if (g <= 0.02) return; const ph = Math.round(34 * g); fill(x, y - ph, 3, ph, [235, 235, 225]); if (g > 0.9) gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7) * 3)], [x + 3, y - 18]], c, 255); };
       const lab = (lb, x, y, bg, ph) => { const w = Math.round(gfx.measure(lb, 22)), yy = y + Math.round(Math.sin(t * 4 + ph) * 3); rrect(x, yy - 3, w + 22, 32, 10, bg); text(lb, x + 11 + Math.round(w / 2), yy + 3, 22, WHITE, 1); }; // 色のついた札に 白い文字(うすい色の文字は 読みにくい)・左はしそろえ
@@ -2601,7 +2609,7 @@
     rrect(396, 58, 420, 352, 8, [150, 190, 140]); rrect(399, 61, 414, 346, 6, [16, 56, 42]);
     text(info.lab, 606, 70, 17, [200, 225, 200], 1);
     text(info.t, 606, 96, fitSz(info.t, 30, 390, 20), YEL, 1);
-    richDraw(richWrap(info.sum, 22, 380), 416, 140, 22, WHITE, 0);
+    const rwc = L.rwc || (L.rwc = {}); richDraw(rwc[info.sum] || (rwc[info.sum] = richWrap(info.sum, 22, 380)), 416, 140, 22, WHITE, 0); // (行の分けかたは 毎回 計算しない)
     fill(416, 236, 380, 2, [150, 190, 140]);
     if (isStep) { text(done ? '合格! おぼえました' : 'まだ おぼえていません', 606, 246, 22, done ? [150, 240, 190] : [200, 225, 200], 1); text(bm ? 'しおり: ここまで 読みました' : st.pages.length + 'ページの 読み物と、クイズが あります', 606, 278, 17, bm ? [255, 170, 150] : [255, 233, 160], 1); }
     else text('決定ボタンで ひらく', 606, 250, 22, [255, 233, 160], 1);
@@ -2931,9 +2939,14 @@
     if (V.err) { fill(0, 200, SW, 60, [0, 0, 0], 200); text(V.err, SW / 2, 220, 22, YEL, 1); }
   }
   const BADGE_A = [230, 184, 48], BADGE_B = [201, 206, 210];
-  function badgeTop(cx, cy, r, col, k) { // 丸い「A」「B」の印(最前面に 描く画面用)。 白いふち + 色の丸 + 文字
-    for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, 255, 255, 255, 255); }
-    const r2 = r - 2; for (let dy = -r2; dy <= r2; dy++) { const w = Math.floor(Math.sqrt(r2 * r2 - dy * dy)); gfx.fillTop(cx - w, cy + dy, 2 * w + 1, 1, col[0], col[1], col[2], 255); }
+  function discTop(cx, cy, r, c) { // 円を、同じ幅がつづく行ごとに まとめて描く(手前に描く部品の数には 上限(160)が あるので、1行ずつ描くと 足りなくなる)。 画面を 整数倍でない大きさに のばすとき 行のあいだに すきまが出ないよう、となりの(より広い)行へ 1ドット かさねる
+    let y0 = -r, w0 = -2;
+    for (let dy = -r; dy <= r + 1; dy++) { const w = dy <= r ? Math.floor(Math.sqrt(r * r - dy * dy)) : -1;
+      if (w0 === -2) { w0 = w; y0 = dy; continue; }
+      if (w !== w0) { const up = y0 > 0 ? 1 : 0, dn = y0 <= 0 && dy <= 0 ? 1 : 0; /* 下半分の行は 上へ、上半分の行は 下へ のばす(のばした先は より広い行なので、円の形は かわらない) */ gfx.fillTop(cx - w0, cy + y0 - up, 2 * w0 + 1, dy - y0 + up + dn, c[0], c[1], c[2], 255); y0 = dy; w0 = w; } }
+  }
+  function badgeTop(cx, cy, r, col, k) { // 丸い「A」「B」の印(最前面に 描く画面用)。 白いふち + 色の丸 + 文字(円は 同じ幅の行を まとめて描く)
+    discTop(cx, cy, r, [255, 255, 255]); discTop(cx, cy, r - 2, col);
     gfx.textTop(k, cx, cy - Math.round(r * 0.62) + 1, Math.round(r * 1.2), 42, 26, 0, 1);
   }
   function hintTop(k, label, x, cy, sz, col, al) { // 「(A) 決定: もう一度 見る」。 al: 0=x から右へ / 1=x が まんなか / 2=x が 右はし
@@ -2942,16 +2955,17 @@
   }
   function drawVideoPlay(V) {
     const p = V.p; gfx.clear(0, 0, 0);
+    const T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
+    const mini = (show) => { /* 無線コントローラーが 切れたときの 知らせは、どの画面より 手前に 右上へ(つながるまで 出しっぱなし) */ if (!S.padMini) return; const my = show ? 46 : 0, mx = SW - 306; F(mx, my, 306, 66, [0, 0, 0], 150); F(mx, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', mx + 153, my + 8, 19, [255, 214, 120], 1); TT('スタートボタン2回で つながるよ', mx + 153, my + 35, 19, WHITE, 1); S.pmT = now; dirty(); }; // 右上にぴったり(上の帯が出ているときは その下)。 半透明で 下の動画も 見える
     if (!p.st[4]) { // 最初の絵が出るまで: サムネイルを、画面いっぱいに出して、その上に「よみこみ中…」(音も、絵が出るまで 鳴らさない)
       if (p.f.png) gfx.image(p.f.png, 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], p.f.png ? 90 : 0);
       rrect(SW / 2 - 140, SH / 2 - 36, 280, 72, 16, [0, 0, 0], 200); text('よみこみ中…', SW / 2, SH / 2 - 17, 34, WHITE, 1);
-      rrect(SW / 2 - 110, SH - 58, 220, 34, 10, [0, 0, 0], 170); text('戻る: やめる', SW / 2, SH - 51, 20, [220, 230, 220], 1); return;
+      rrect(SW / 2 - 110, SH - 58, 220, 34, 10, [0, 0, 0], 170); text('戻る: やめる', SW / 2, SH - 51, 20, [220, 230, 220], 1); mini(false); return;
     }
-    const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st, T = gfx.textTop, F = (x, y, w, h, c, a) => gfx.fillTop(x, y, w, h, c[0], c[1], c[2], a == null ? 255 : a), TT = (s, x, y, sz, c, al) => T(String(s), x, y, sz, c[0], c[1], c[2], al || 0);
+    const now = __now(), show = p.paused || p.end || now < p.ui + 3500, st = p.st;
     if (now < p.toastT && !p.end) { F(SW / 2 - 150, 74, 300, 56, [0, 0, 0], 170); TT(p.toast, SW / 2, 84, 30, WHITE, 1); }
     if (p.end) { F(150, 130, 532, 190, [0, 0, 0], 210); TT('見おわりました', SW / 2, 150, 40, YEL, 1); hintTop('A', '決定: もう一度 見る', SW / 2, 240, 26, WHITE, 1); hintTop('B', '戻る: 一覧へ もどる', SW / 2, 284, 26, WHITE, 1); }
-    const mini = () => { if (!S.padMini) return; const my = show ? 46 : 0, mx = SW - 306; F(mx, my, 306, 66, [0, 0, 0], 150); F(mx, my, 306, 4, [214, 40, 30]); TT('無線コントローラーが 切れました', mx + 153, my + 8, 19, [255, 214, 120], 1); TT('スタートボタン2回で つながるよ', mx + 153, my + 35, 19, WHITE, 1); S.pmT = now; dirty(); }; // 右上にぴったり(上の帯が出ているときは その下)。 半透明で 下の動画も 見える
-    if (!show) { mini(); return; }
+    if (!show) { mini(false); return; }
     F(0, 0, SW, 46, [0, 0, 0], 255); TT(p.f.title, 20, 8, fitSz(p.f.title, 26, 560, 16), WHITE);
     if (p.paused && !p.end) { F(SW - 200, 6, 184, 34, [255, 220, 40], 255); TT('一時停止中', SW - 108, 9, 24, [30, 30, 20], 1); }
     F(0, 384, SW, 84, [0, 0, 0], 255); // 下の帯(動画の字幕に重ならないよう、できるだけ低く)
@@ -2963,7 +2977,7 @@
     ic(386, 60, false); if (p.paused) TT('▶', 416, 420, 28, WHITE, 1); else { F(405, 424, 8, 24, WHITE); F(419, 424, 8, 24, WHITE); }
     ic(462, 120, hot === 2); TT('10', 490, 428, 18, ink(hot === 2), 1); TT('▶▶', 538, 420, 28, ink(hot === 2), 1);
     hintTop('B', '戻る: やめる', SW - 30, 438, 20, [210, 225, 205], 2);
-    mini();
+    mini(true);
   }
 
   /* ---------- 麻雀の勉強(入口): 左に「点数計算 / 用語じてん / ビデオ」、右に、えらんだものの見本と進み具合 ---------- */
@@ -3100,6 +3114,7 @@
     else if (D.pg === 0 && (k === 'up' || k === 'down') && !(k === 'up' && D.fi === 0)) { // 「強さ」の画面: ▲ で、左の項目(総合・攻撃力…)へ。そこに合わせると、右に説明が出る / ▼ で、下の札へもどる
       const fi = D.fi == null ? -1 : D.fi; D.fi = k === 'up' ? (fi < 0 ? 6 : fi - 1) : (fi >= 6 ? -1 : fi < 0 ? -1 : fi + 1); }
     else if (k === 'up') { if (D.pg !== 0) D.fi = -1; S.bbf = true; } else if (k === 'left') { D.pg = DIAG_ORDER[Math.max(0, DIAG_ORDER.indexOf(D.pg) - 1)]; D.fi = -1; } else if (k === 'right') { D.pg = DIAG_ORDER[Math.min(3, DIAG_ORDER.indexOf(D.pg) + 1)]; D.fi = -1; } // アドバイスに入っても、カーソルは 下の札のまま(ボタンへは ▲) // 一番上の項目から ▲ で「もどる」へ: どの項目だったかは、おぼえておく(▼ で、そこへ もどる)
+    else if (k === 'ok' && D.pg === 2) { D.sub = true; D.dc = 0; } // アドバイスの札で 決定 → 「くわしく見る」(前は クイズが はじまっていた。 苦手の練習は、ボタンから)
     else if (k === 'ok' && D.pg >= 2) { S.diag = null; startPractice(); }
     dirty();
   }
@@ -3134,7 +3149,7 @@
     }
     if (!D.bg) diagWarmBg(D);
     if (typeof gfx.layerBegin !== 'function') { drawDiagBody(); } else cached(diagSlot(D), 'dg' + D.pg + ':' + (D.pg === 0 ? diagFi(D) : D.pg === 2 ? (D.sub ? 's' + (D.dc || 0) : 'a') : 0) + (S.bbf && D.pg !== 2 ? 'b' : ''), drawDiagBody);
-    if (D.pg === 2) { diagTabs(2, D.sub ? '▲▼ 項目  戻る: アドバイスへ' : D.fz === 'btn' ? '◀ ▶ えらぶ  決定  ▼ 札へ' : '▲ ボタンへ  ◀ ▶ ページ'); if (!D.sub) drawAdviceBtns(D); } // 札と ボタンは、絵の使い回しの外で描く(カーソルを動かしても 全部は描きなおさない)
+    if (D.pg === 2) { diagTabs(2, D.sub ? '▲▼ 項目  戻る: アドバイスへ' : D.fz === 'btn' ? '◀ ▶ えらぶ  決定  ▼ 札へ' : '決定: くわしく見る  ◀▶ ページ'); if (!D.sub) drawAdviceBtns(D); } // 札と ボタンは、絵の使い回しの外で描く(カーソルを動かしても 全部は描きなおさない)
   }
   function drawDiagBody() {
     const D = S.diag, d = D.d, pg = D.pg, sg = D.sg;
@@ -3321,9 +3336,14 @@
     const nw = __now(); if (!S.lastInT) S.lastInT = nw;
     let fl = false; try { const t = __readtext('/dev/shm/mj_padsleep.txt'); fl = !!(t && /^1/.test(t)); } catch (e) { /* ignore */ } // mjpad(コントローラーを読むプログラム)が「無線が 切れたかも」と 知らせる印。 ゲームを 起動する前から 切れていた ときも わかる
     const edge = fl && !S._psPrev; S._psPrev = fl; if (!fl) S._psSeen = false; if (edge) S._psSeen = true;
-    const vplay = S.mode === 'video' && S.vid && S.vid.view === 'play' && !(S.vid.p && (S.vid.p.paused || S.vid.p.end));
-    if (vplay) { if (S.padMini && !fl) { S.padMini = false; dirty(); } if (S._psSeen && fl && padWireless() && !S.padMini) { S.padMini = true; S.padMiniT = __now(); dirty(); } return; } // 動画の再生中は 大きな案内は出さない(5分で出ると困る)。 無線が切れた印が 出たときだけ、右上に 小さく知らせる
-    if (S.padMini) { S.padMini = false; dirty(); }
+    const vscr = S.mode === 'video' && S.vid && S.vid.view === 'play', vplay = vscr && !(S.vid.p && (S.vid.p.paused || S.vid.p.end));
+    if (vscr) { // 動画の画面(再生中・一時停止・「見おわりました」)のあいだは、右上の小さな知らせを 出しつづける(再生が止まっても 消さない)。 無線がつながるか、ボタンを押すと消える
+      if (S.padMini && !fl) { S.padMini = false; dirty(); } if (S._psSeen && fl && padWireless() && !S.padMini) { S.padMini = true; S.padMiniT = __now(); dirty(); }
+      if (vplay) return; // 再生中は 大きな案内は出さない(5分で出ると困る)
+      if (nw - S.lastInT >= PADGUIDE_MS && padWaiting() && padWireless()) { S.padGuide = true; S._psSeen = false; dirty(); } // 一時停止・見おわりで 5分 放っておいたときだけ 大きな案内(「無線が切れた」の印が出た瞬間には 出さない: 見おわりの画面を 隠さないため)
+      return;
+    }
+    if (S.padMini) { S.padMini = false; dirty(); } // 動画の画面を出たら、小さな知らせは おしまい
     if ((nw - S.lastInT >= PADGUIDE_MS || (S._psSeen && fl)) && padWaiting() && padWireless()) { S.padGuide = true; S._psSeen = false; dirty(); }
   }
   function drawPadGuide() { // 画面が 黒く 半透明に なり、中央に コントローラーの図と「スタートボタンを 押して 再開」。 手牌・顔など「手前に 出る 描き方」の ものも 暗くするため、ぜんぶ Top の 描き方で 重ねる
@@ -4056,6 +4076,14 @@
       if (lv !== prev || lv >= 1) dirty();
     } catch (e) { /* ignore */ }
   }, 1000);
+  setInterval(() => { // 勉強の一覧: 手が止まって0.35秒たったら、ぜんぶの項目の文字を 先に作る(0.2秒おき・1回 40ms まで)。 1秒おきだと 作りおわる前に 次の項目へ動いて、文字を作るたびに 画面が 止まっていた
+    try {
+      const L = S.learn; if (S.mode !== 'learn' || !L || L.view !== 'map' || S.heatStop || LEARN_OLD) return;
+      if (__now() - (S.lastKeyT || 0) < 350 || (S.lw && S.lw.L === L && S.lw.wi >= S.lw.n)) return;
+      let av = 999; try { av = gfx.mem()[1]; } catch (e) { /* ignore */ } if (av < 55) return;
+      learnPre();
+    } catch (e) { /* ignore */ }
+  }, 200);
   /* ---------- 大きな絵の先読みと片づけ: 起動のときには読まず、使う場面の少し前(ホームで待っているとき・対局の終わり)に、1枚ずつ読む。 使い終わって20秒たったら、メモリから捨てる ---------- */
   const PF = {
     video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' },
