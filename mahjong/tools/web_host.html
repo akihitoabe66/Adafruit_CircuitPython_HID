@@ -121,7 +121,7 @@
     textTop(s, x, y, sz, r, g, b, al) { if (s === '' || s == null) return 0; s = String(s); setFont(sz); const w = Math.round(ctx.measureText(s).width); if (al === 1) x -= Math.round(w / 2); else if (al === 2) x -= w; tops.push({ k: 'text', s, x: x + vx, y: y + vy, sz: Math.abs(sz), bold: sz < 0, c: rgba(r, g, b, 255) }); return w; },
     imageTop(p, x, y, w, h) { const im = imgs[p]; if (!im) return false; const iw = im.naturalWidth, ih = im.naturalHeight; let sx = 0, sy = 0, sw = iw, sh = ih; if (w * ih > h * iw) sh = iw * h / w; else if (w * ih < h * iw) { sw = ih * w / h; sx = (iw - sw) / 2; } tops.push({ im, sx, sy, sw, sh, x: x + vx, y: y + vy, w, h }); return true; },
     imageRotTop(p, cx, cy, w, h, a, ang) { const im = imgs[p]; if (!im) return false; tops.push({ k: 'rot', im, cx: cx + vx, cy: cy + vy, w, h, a, ang }); return true; },
-    text(s, x, y, sz, r, g, b, al) { if (s === '' || s == null) return 0; s = String(s); setFont(sz); const w = Math.round(ctx.measureText(s).width); if (al === 1) x -= Math.round(w / 2); else if (al === 2) x -= w; ctx.fillStyle = rgba(r, g, b, 255); ctx.textBaseline = 'alphabetic'; ctx.fillText(s, x, y + Math.abs(sz) * 0.86); return w; },
+    text(s, x, y, sz, r, g, b, al) { if (s === '' || s == null) return 0; s = String(s); setFont(sz); const w = Math.round(ctx.measureText(s).width); if (al === 1) x -= Math.round(w / 2); else if (al === 2) x -= w; ctx.fillStyle = rgba(r, g, b, 255); ctx.textBaseline = 'alphabetic'; ctx.fillText(s, x, y + Math.floor(Math.abs(sz) * 0.86)); return w; }, /* 実機(main.c)は (int)(sz*0.86) で、小数を切り捨てるので、そろえる */
     textRot(s, cx, cy, sz, r, g, b, ang) { if (s === '' || s == null) return 0; s = String(s); setFont(sz); const w = Math.round(ctx.measureText(s).width); ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang * Math.PI / 180); ctx.fillStyle = rgba(r, g, b, 255); ctx.textBaseline = 'alphabetic'; ctx.fillText(s, -w / 2, Math.abs(sz) * 0.37); ctx.restore(); return w; },
     measure(s, sz) { tctx.font = (sz < 0 ? '700 ' : '500 ') + Math.abs(sz) + 'px ' + FONT; return Math.round(tctx.measureText(String(s)).width); },
     clear(r, g, b) { ctx.restore(); ctx.save(); ctx.fillStyle = rgba(r, g, b, 255); ctx.fillRect(0, 0, W, H); applyView(); },
@@ -194,7 +194,7 @@
     vctx.drawImage(tgt, 0, 0, vcv.width, vcv.height);
     for (const t of tops) {
       if (t.k === 'rect') { vctx.fillStyle = t.c; vctx.fillRect(t.x * sx, t.y * sy, t.w * sx, t.h * sy); }
-      else if (t.k === 'text') { vctx.font = (t.bold ? '700 ' : '500 ') + (t.sz * sx) + 'px ' + FONT; vctx.fillStyle = t.c; vctx.textBaseline = 'alphabetic'; vctx.fillText(t.s, t.x * sx, (t.y + t.sz * 0.86) * sy); }
+      else if (t.k === 'text') { vctx.font = (t.bold ? '700 ' : '500 ') + (t.sz * sx) + 'px ' + FONT; vctx.fillStyle = t.c; vctx.textBaseline = 'alphabetic'; vctx.fillText(t.s, t.x * sx, (t.y + Math.floor(t.sz * 0.86)) * sy); }
       else if (t.k === 'rot') { vctx.save(); vctx.globalAlpha = t.a / 255; vctx.translate(t.cx * sx, t.cy * sy); vctx.rotate(t.ang * Math.PI / 180); vctx.drawImage(t.im, -t.w * sx / 2, -t.h * sy / 2, t.w * sx, t.h * sy); vctx.restore(); }
       else vctx.drawImage(t.im, t.sx, t.sy, t.sw, t.sh, t.x * sx, t.y * sy, t.w * sx, t.h * sy);
     }
