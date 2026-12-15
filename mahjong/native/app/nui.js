@@ -150,7 +150,7 @@
     const P = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.4 : r; P.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
     for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r * 0.82); y++) { const xs = []; for (let i = 0; i < 10; i++) { const a = P[i], b = P[(i + 1) % 10]; if ((a[1] <= y + 0.5) !== (b[1] <= y + 0.5)) xs.push(a[0] + (y + 0.5 - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); } xs.sort((m, n) => m - n); for (let k = 0; k + 1 < xs.length; k += 2) fill(Math.round(xs[k]), y, Math.max(1, Math.round(xs[k + 1]) - Math.round(xs[k])), 1, c); }
   }
-  function stars(cx, y, lv) { for (let i = 0; i < 5; i++) { const x = cx + (i - 2) * 22; star(x, y, 10, [240, 190, 40]); if (i >= lv) star(x, y, 7.2, [14, 20, 32]); } }
+  function stars(cx, y, lv) { for (let i = 0; i < 5; i++) { const x = cx + (i - 2) * 22; if (!imgS(i < lv ? 'img/star_f.webp' : 'img/star_o.webp', Math.round(x) - 12, Math.round(y) - 12, 24, 24)) { star(x, y, 10, [240, 190, 40]); if (i >= lv) star(x, y, 7.2, [14, 20, 32]); } } } // ★(塗った星)も ☆(ふちだけ)も、 なめらかな絵(img/star_f.webp / star_o.webp)。 絵が 開けないときだけ 昔の描きかた
   const rel = (s) => s; // 自分は seat 0
   const posOf = { 0: 'bottom', 1: 'right', 2: 'top', 3: 'left' };
 
@@ -718,7 +718,7 @@
   /* ホームの見た目(手本の絵に似せた版)。 背景(ロゴも ふくむ)・ボタン・説明の枠は 絵(img/home_bg.webp と img/home/*.webp。 tools/make_home_art.py で 作る)。 文字と アイコンだけ そのつど 描く */
   const HM_HX = 418, HM_HW = 394, HM_HH = 76, HM_HY = [92, 184, 276], HM_HSX = 449, HM_HSW = 332, HM_HSY = 372, HM_HSH = 46; // 右の4つ(設定は 少しせまく 下に)
   const HM_HPX = 16, HM_HPY = 196, HM_HPW = 324, HM_HPH = 150; // 左の説明の枠
-  const HM_HPILL = [[16, 356, 168], [188, 356, 152], [16, 400, 160], [180, 400, 160]], HM_HPH2 = 36; // 左下の丸ボタン: 上の段(現在:段位 + 成績・記録 = ひとつの ボタン)/ 下の段(ゲーム終了・あなたの診断)
+  const HM_HPILL = [[16, 356, 160], [180, 356, 160], [16, 400, 160], [180, 400, 160]], HM_HPH2 = 36; // 左下の丸ボタン: 上の段(現在:段位 + 成績・記録 = ひとつの ボタン)/ 下の段(ゲーム終了・あなたの診断)
   const HOME_COL = [[168, 120, 28], [64, 98, 130], [82, 128, 54]]; // ボタンの 区切り線の色(ふだん)
   const HM_HB = gfx.bold ? -1 : 1; // 太い文字(大きさに 負の数)
   const HM_HIC = { bars: [22, 22], trophy: [24, 23], pad: [28, 18], info: [22, 21], flower: [26, 25], gear: [26, 26] }; // アイコンの画面での 大きさ
@@ -2068,7 +2068,7 @@
       for (let i = 0; i < 60 && !p; i++) { try { const c = gens[Math.floor(Math.random() * gens.length)](); const key = String(c.prompt || '') + '|' + String(c.sit || ''); if (!seen.has(key)) { p = c; seen.add(key); } else dup = dup || c; } catch (e) { print('quiz gen err ' + (e && e.stack || e)); } }
       if (!p && dup) p = dup; /* 問題が足りないときだけ、重なってもよい */
       if (!p) { q.phase = 'fail'; dirty(); return; }
-      q.p = p; q.n++; q.phase = 'ask'; q.idx = 0;
+      q.p = p; q.n++; q.phase = 'ask'; q.idx = 0; if (q.rank && q.n === 1) setTimeout(() => { try { if (S.mode === 'quiz' && S.quiz === q) NSND.quiz(); } catch (e) { /* ignore */ } }, 2500); /* 麻雀クイズは、1問めの出題の声が おわるころ(2.5秒あと)に クイズの曲へ。 曲の切りかえと 声が かさならないように */
       try { const vk = qVoiceKey(p); if (vk && NSND.has(vk)) NSND.speak([vk]); } catch (e) { /* ignore */ } // 出題の声(分野・問題の種類ごと。声のファイルがある種類だけ)
       q.disp = (p.hand || []).slice().sort((a, b) => a.t - b.t);
       q.rv = qRiverInfo(p); { const hs = mark(p.sit || '') + (p.sit ? '\n' : '') + mark(String(p.prompt || '').replace(/<span class="cc-s">[\s\S]*?<\/span>/g, '').replace(/(<br\s*\/?>\s*)+$/, '')), f = q.rv ? (q.rv.cp ? fitRich(hs, [20, 18, 16], 770, 64) : fitRich(hs, [26, 24, 22, 20, 18], 770, 110)) : fitRich(hs, [30, 28, 26, 24, 22, 20, 18], 770, p.kind === 'choice' ? 140 : 262); q.hsz = f.sz; q.head = f.lines; q.hh = f.h; }
@@ -2110,13 +2110,13 @@
       if (!f) f = fitRich('', [20], 730, 236); q.rsz = f.sz; q.rlines = f.lines; q.rh = f.h;
     } dirty();
   }
-  function quizClose() { const q = S.quiz; S.quiz = null; if (q && q.pf) { try { NSND.home(); } catch (e) { /* ignore */ } } if (q && q.onEnd) q.onEnd(q.ok, q.total, true); else { S.mode = 'menu'; } dirty(); }
+  function quizClose() { const q = S.quiz; S.quiz = null; if (q && (q.pf || q.rank)) { try { NSND.home(); } catch (e) { /* ignore */ } } if (q && q.onEnd) q.onEnd(q.ok, q.total, true); else { S.mode = 'menu'; } dirty(); }
   function quizKey(k) {
     const q = S.quiz; if (!q) { S.mode = 'menu'; return; }
     if (q.confirm) { // 「ホームにもどりますか?」(つづける / ホームにもどる)
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') q.confirm.idx = 1 - q.confirm.idx;
       else if (k === 'back') q.confirm = null;
-      else if (k === 'ok') { const go = q.confirm.idx === 1; q.confirm = null; if (go) { const o = q.onEnd; S.quiz = null; if (o) o(q.ok, q.total, false); else S.mode = 'menu'; } }
+      else if (k === 'ok') { const go = q.confirm.idx === 1; q.confirm = null; if (go) { const o = q.onEnd; S.quiz = null; if (q.rank) { try { NSND.home(); } catch (e) { /* ignore */ } } if (o) o(q.ok, q.total, false); else S.mode = 'menu'; } }
       dirty(); return;
     }
     if (q.tbl) { ptTblKey(q.tbl, k, () => { q.tbl = null; }); dirty(); return; } // 早見表を 見ているとき
@@ -2386,7 +2386,7 @@
       if (u > 0.05) { fx('a', 'select'); panel(290 - Math.round(w / 2), 250 - Math.round(h / 2), w, h, 20, CREAM, GREEN, 4, 255); if (u > 0.85) text('点数計算', 290, 222 + Math.round(Math.sin(t * 2) * 2), 56, INK, 1); }
       [[480, 340], [100, 340]].forEach((q, k) => { const a = c01((t - 1.4 - k * 0.25) / 0.3); if (a > 0.05) { fx('q' + k, 'click'); text('？', q[0], q[1] + Math.round(Math.sin(t * 3 + k * 1.7) * 7), (gfx.bold ? -1 : 1) * Math.max(12, Math.round(56 * qk(eBack(a)))), [226, 30, 30], 1); } });
       if (t > 2.0) { const d = ((t - 2.0) * 80) % 76; rrect(514, 212 + Math.round(d), 12, 18, 6, [120, 190, 240]); } // 冷や汗が 流れる
-      if (t > 2.2) { fx('s', 'select'); text('むずかしそう…', 290, 330 + Math.round(eOut((t - 2.2) / 0.4) * 30), 28, [210, 225, 205], 1); }
+      if (t > 2.2) { if (live) fx1(sh, 's', 'sad', 0.5); text('むずかしそう…', 290, 330 + Math.round(eOut((t - 2.2) / 0.4) * 30), 28, [210, 225, 205], 1); }
     } else if (i === 1) {
       // 階段: 第1段階(低い) → 第2段階(高い)。 生徒の駒は「旗の となり」に のぼり、 ラベル(★合格ライン / ◎目標)は 旗の 反対がわ(段の左はし)に 出す ← 駒と文字が かさならない
       const base = 396, H1 = 88, H2 = 136, T1 = base - H1, T2 = base - H2, h1 = Math.round(H1 * eOut((t - 0.3) / 0.6)), h2 = Math.round(H2 * eOut((t - 2.9) / 0.7));
@@ -2395,7 +2395,7 @@
       const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [46, base - 50], P1 = [206, T1 - 45], P2 = [464, T2 - 45];
       let pos = { x: P0[0], y: P0[1] }; // (配列のままだと pos.x が NaN になり、最初の0.4秒だけ 牌が 左上に出ていた)
       if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7); // 階段を ぴょんぴょん のぼる
-      if (live) { if (t > 1.2) fx1(sh, 'jp1', 'jump', 0.5); if (t > 4.0) fx1(sh, 'jp2', 'jump', 0.5); } // ジャンプの「ぴょん」
+      if (live) { if (t > 1.2) fx1(sh, 'jp1', 'jump', 0.5); if (t > 4.0) fx1(sh, 'jp2', 'jump', 0.5); if (t > 1.9) fx1(sh, 'ld1', 'click', 0.5); if (t > 4.7) fx1(sh, 'ld2', 'click', 0.5); if (t > 0.3) fx1(sh, 'st1', 'select', 0.3); if (t > 2.9) fx1(sh, 'st2', 'select', 0.3); } // ジャンプの「ぴょん」
       if (t > 0.8) { const sq = (t > 1.9 && t < 2.1) || (t > 4.7 && t < 4.9) ? 4 : 0; tile(33, Math.round(pos.x), Math.round(pos.y) + sq, 34, 45 - sq); } // 生徒の駒が 階段を のぼる
       const flag = (x, y, c, t0) => { const g = eOut((t - t0) / 0.4); if (g <= 0.02) return; const ph = Math.round(34 * g); fill(x, y - ph, 3, ph, [235, 235, 225]); if (g > 0.9) gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7) * 3)], [x + 3, y - 18]], c, 255); };
       const lab = (lb, x, y, bg, ph) => { const w = Math.round(gfx.measure(lb, 22)), yy = y + Math.round(Math.sin(t * 4 + ph) * 3); rrect(x, yy - 3, w + 22, 32, 10, bg); text(lb, x + 11 + Math.round(w / 2), yy + 3, 22, WHITE, 1); }; // 色のついた札に 白い文字(うすい色の文字は 読みにくい)・左はしそろえ
@@ -2420,22 +2420,22 @@
         fill(X + ox, y, LW + 4 * CW - 3, RH - 2, k === 4 ? [255, 232, 160] : k % 2 ? [244, 240, 222] : [230, 236, 212]); text(r.lab.split(' ')[0], X + 12 + ox, y + 4, 19, INK);
         r.c.forEach((v, c) => text(v, X + LW + c * CW + (CW - 3) / 2 + ox, y + 4, fitSz(v, 19, CW - 10, 12), INK, 1)); });
       if (t > 3.3) { fx('hit', 'ok'); const y = Y0 + 32 + 2 * RH, sz = Math.max(12, Math.round(19 + 9 * qB((t - 3.3) / 0.4))); fill(X + LW, y, CW - 3, RH - 2, [255, 214, 90]); text('3,900', X + LW + (CW - 3) / 2, y + 4 - Math.round((sz - 19) / 3), sz, QRED, 1); }
-      if (t > 2.2) { const idx = t < 3.2 ? Math.min(2, Math.floor((t - 2.2) / 0.5)) : 2, y = Y0 + 32 + idx * RH, w = 3 + Math.round(Math.abs(Math.sin(t * 5)) * 2); frame(X - 4, y - 3, LW + 4 * CW + 3, RH + 3, [240, 60, 50], w); text('▶', X - 14 + Math.round(Math.sin(t * 8) * 2), y + 6, 16, [240, 60, 50], 1); } // 赤い枠が 上から 3飜まで おりてくる
+      if (t > 2.2) { if (live) { fx1(sh, 'rf0', 'select', 0.3); if (t > 2.7) fx1(sh, 'rf1', 'select', 0.3); if (t > 3.2) fx1(sh, 'rf2', 'select', 0.3); } const idx = t < 3.2 ? Math.min(2, Math.floor((t - 2.2) / 0.5)) : 2, y = Y0 + 32 + idx * RH, w = 3 + Math.round(Math.abs(Math.sin(t * 5)) * 2); frame(X - 4, y - 3, LW + 4 * CW + 3, RH + 3, [240, 60, 50], w); text('▶', X - 14 + Math.round(Math.sin(t * 8) * 2), y + 6, 16, [240, 60, 50], 1); } // 赤い枠が 上から 3飜まで おりてくる
       if (t > 4.0) text('3飜 → 子の ロンは 3,900点', 290, 368 + Math.round((1 - eOut((t - 4.0) / 0.4)) * 14), 26, YEL, 1);
     } else if (i === 4) {
       [['読む', '短い 読み物', [90, 150, 70]], ['クイズ', '8割 正解で', [210, 150, 40]]].forEach((c, k) => { const t0 = 0.3 + 0.8 * k; if (t < t0) return; fx('c' + k, 'click'); const u = eBack((t - t0) / 0.45), x = 30 + k * 175, y = 184 + Math.round((1 - u) * -60);
         rrect(x, y, 150, 104, 12, c[2]); text(c[0], x + 75, y + 16, 38, WHITE, 1); text(c[1], x + 75, y + 68, 20, WHITE, 1); if (t > t0 + 0.4) text('▶', x + 162 + Math.round(Math.sin(t * 6) * 3), y + 40, 22, YEL, 1); });
       if (t > 1.9) { const u = eBack((t - 1.9) / 0.5), z = Math.round(104 * u), cx = 455, cy = 236; if (z > 8) { fx('st', 'slam'); rrect(cx - Math.round(z / 2) - 4, cy - Math.round(z / 2) - 4, z + 8, z + 8, Math.round(z / 2) + 4, [190, 235, 190]); rrect(cx - Math.round(z / 2), cy - Math.round(z / 2), z, z, Math.round(z / 2), [60, 138, 60]); if (z > 80) text('合', cx, cy - 30, 60, WHITE, 1); } }
-      if (t > 2.6) { const n = Math.min(20, Math.floor((t - 2.6) / 0.14) + 1); text('おぼえた  ' + n + ' / 20', 30, 294, 20, WHITE);
+      if (t > 2.6) { const n = Math.min(20, Math.floor((t - 2.6) / 0.14) + 1); if (live && n > (sh.fx.cn5 || 0)) { sh.fx.cn5 = n; try { NSND.sfx('count' + (n % 4)); if (n === 20) NSND.sfx('kira'); } catch (e) { /* ignore */ } } /* 「おぼえた」が ふえるたび ピロピロ・20こめで チャリン */ text('おぼえた  ' + n + ' / 20', 30, 294, 20, WHITE);
         for (let k = 0; k < 20; k++) { const x = 30 + (k % 10) * 52, y = 322 + Math.floor(k / 10) * 26, on = k < n; rrect(x, y, 46, 20, 5, on ? (k === 19 ? [240, 190, 40] : [60, 138, 60]) : [40, 70, 56]); if (on && k === 19) text('★', x + 23, y + 3, 16, WHITE, 1); } }
       if (t > 5.6) { fx('cap', 'ok'); text('20ステップ ぜんぶ「合」で 合格ライン!', 290, 374 + Math.round((1 - eOut((t - 5.6) / 0.4)) * 14), 24, YEL, 1); }
     } else {
       for (let k = 0; k < 26; k++) { const x = 24 + (k * 97) % 536, sp = 70 + (k * 37) % 60, y = 150 + ((t * sp + k * 41) % 270), w = 6 + Math.round(Math.abs(Math.sin(t * 6 + k)) * 6); if (t > 0.4) fill(x, y, w, 10, [[255, 214, 90], [255, 130, 110], [140, 220, 150], [130, 190, 255], [240, 240, 240]][k % 5]); } // 紙ふぶき
       const a = eBack((t - 0.3) / 0.5), b = eBack((t - 0.9) / 0.5);
-      if (a > 0.05) { fx('a', 'ok'); text('あなたも', 290, 196, Math.max(12, Math.round(40 * qk(a))), WHITE, 1); }
-      if (b > 0.05) { fx('b', 'ok'); text('簡単に 覚えられます!', 290, 250 - Math.round(Math.sin(t * 5) * 3), Math.max(12, Math.round(46 * qk(b))), YEL, 1); }
+      if (a > 0.05) { if (live) fx1(sh, 'a', 'select', 0.3); text('あなたも', 290, 196, Math.max(12, Math.round(40 * qk(a))), WHITE, 1); }
+      if (b > 0.05) { if (live) fx1(sh, 'b', 'fanfare', 0.55); text('簡単に 覚えられます!', 290, 250 - Math.round(Math.sin(t * 5) * 3), Math.max(12, Math.round(46 * qk(b))), YEL, 1); }
       [[60, 190], [520, 200], [90, 330], [500, 320], [300, 150]].forEach((c, k) => { const w = Math.sin(t * 5 + k * 1.7), sz = w > 0.5 ? 34 : w > -0.2 ? 26 : w > -0.7 ? 20 : 0; if (sz && t > 0.6) text('★', c[0], c[1], sz, [255, 214, 90], 1); });
-      if (t > 1.8) { const p = 1 + 0.04 * Math.sin(t * 5), w = Math.round(380 * p); rrect(290 - Math.round(w / 2), 340, w, 52, 14, YEL); text('決定ボタンで 勉強を はじめる', 290, 354, 25, INK, 1); /* 文字を 黄色い枠の 上下の まんなかに(上の あきと 下の あきが 同じに) */ }
+      if (t > 1.8) { if (live) fx1(sh, 'btn', 'select', 0.3); const p = 1 + 0.04 * Math.sin(t * 5), w = Math.round(380 * p); rrect(290 - Math.round(w / 2), 340, w, 52, 14, YEL); text('決定ボタンで 勉強を はじめる', 290, 354, 25, INK, 1); /* 文字を 黄色い枠の 上下の まんなかに(上の あきと 下の あきが 同じに) */ }
     }
   }
   function drawShowPage(sh, i, t, ox, live) { // ふきだし + 絵(1ページぶん)。ox: 横にずらす量(切りかえのとき 右から すべって入る)

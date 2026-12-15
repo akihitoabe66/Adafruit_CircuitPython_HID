@@ -3,11 +3,11 @@
   const MJ = window.MJ;
   const GAME = ['game1', 'game2', 'game3', 'game4', 'game5', 'game6', 'game7', 'game10', 'game11'].map((n) => 'audio/' + n + '.mp3');
   const LATE = ['audio/game8.mp3', 'audio/game9.mp3'], BLADE = 'audio/blade_of_the_setting_sun.mp3', FINAL = ['audio/game12.mp3', 'audio/game13.mp3', 'audio/game14.mp3', 'audio/game15.mp3', BLADE, 'audio/warlord_s_final_move.mp3', 'audio/the_master_s_final_hand.mp3'], HOME = 'audio/home.mp3', TENKA_ORAS = 'audio/fields_of_fallen_banners.mp3'; // 天下分け目(名人+家康+黄門)のオーラスだけの曲
-  const SFX = ['click', 'select', 'draw', 'deal4', 'deal1', 'sort1', 'sort2', 'deal', 'discard', 'call', 'kan', 'riichi', 'ron', 'tsumo', 'win', 'lose', 'drawgame', 'slam', 'start', 'end', 'ok', 'ng', 'error', 'dice_hit', 'dice_clack', 'ura_slide', 'ura_tap', 'hand_open', 'count0', 'count1', 'count2', 'count3', 'coin', 'jump'];
+  const SFX = ['click', 'select', 'draw', 'deal4', 'deal1', 'sort1', 'sort2', 'deal', 'discard', 'call', 'kan', 'riichi', 'ron', 'tsumo', 'win', 'lose', 'drawgame', 'slam', 'start', 'end', 'ok', 'ng', 'error', 'dice_hit', 'dice_clack', 'ura_slide', 'ura_tap', 'hand_open', 'count0', 'count1', 'count2', 'count3', 'coin', 'jump', 'sad', 'fanfare', 'kira'];
   const D = { bgm: 0.22 * 6 / 5 * 6 / 5 * 6 / 5, sfx: 0.7 * 8 / 5, voice: 0.85, read: 0.6 }; // 初期値(音量の目盛り5のとき)。 目盛り5 = 前の版の「BGM6・効果音8・読み上げ5」のバランス。 さらに BGMは、ほかの音とのバランスで、もう1段(×1.2)大きく
   try { const vv = localStorage.getItem('mj_vol_v'); if (vv === '3') { try { const b = localStorage.getItem('mj_vol_bgm'); if (b !== null) localStorage.setItem('mj_vol_bgm', String(Math.max(0, parseInt(b, 10) - 1))); } catch (e) { /* ignore */ } localStorage.setItem('mj_vol_v', '4'); } else if (vv !== '4') { (vv === '2' ? ['bgm'] : ['bgm', 'sfx', 'voice']).forEach((k) => localStorage.removeItem('mj_vol_' + k)); localStorage.setItem('mj_vol_v', '4'); } } catch (e) { /* ignore */ } // 前の版の目盛りで保存された音量は、1回だけ 5 にもどす
   const V = { bgm: D.bgm, sfx: D.sfx, voice: D.voice, read: D.read };
-  const GAIN = { count0: 0.6, count1: 0.6, count2: 0.6, count3: 0.6 }; // 点数が足されていく「ピ・ロ・ピ・ロ」は、ほかの効果音より 大きく聞こえるので、目盛りで 2段ぶん(5分の2)小さく
+  const GAIN = { count0: 0.4, count1: 0.4, count2: 0.4, count3: 0.4 }; // 点数が足されていく「ピ・ロ・ピ・ロ」は、ほかの効果音より 大きく聞こえるので、目盛りで 2段ぶん(5分の2)小さく
   const lvlOf = (k) => { let v = 5; try { const s = localStorage.getItem('mj_vol_' + k); if (s !== null) v = Math.max(0, Math.min(10, parseInt(s, 10))); } catch (e) { /* ignore */ } return isNaN(v) ? 5 : v; };
   const applyLvl = (k) => { const l = lvlOf(k); V[k] = Math.min(1, D[k] * l / 5); if (k === 'voice') V.read = Math.min(1, D.read * l / 5); };
   ['bgm', 'sfx', 'voice'].forEach(applyLvl);
@@ -27,6 +27,7 @@
     revealOn() { A._rcur = cur; A.scale = 1; cur = ''; A.music(BLADE); }, // 新しい雀士が登場する画面: ノリが良く、わくわくする曲(blade_of_the_setting_sun)
     revealOff() { const q = A._rcur; A._rcur = null; if (q) { cur = ''; A.music(q); } },
     mapOff() { const q = A._pcur; A._pcur = null; if (q) { cur = ''; A.music(q); } },
+    quiz() { A.scale = 1; A.music('audio/quiz.mp3'); }, // 麻雀クイズの問題が出ているあいだの曲(終わったら home() で ホームの曲に もどす)
     home() { A._tenkaOras = false; A.holding = false; A._pend = null; A.scale = 1; A.music(HOME); },
     track() { return A.gtrack; }, // いま(または さいごに)流している対局の曲(セーブに入れて、つづきから再開したとき 同じ曲を 頭から流す)
     game(g) {

@@ -6,7 +6,7 @@
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
   const HOME = 'audio/home.mp3';
   const STUDY = 'audio/study.mp3'; // 点数計算の勉強の画面だけ流れる曲(the_temple_s_breath)
-  const QUIZ = 'audio/quiz.mp3'; // 麻雀クイズの画面だけ流れる曲(thirteen_gates_to_glory)
+  const QUIZ = 'audio/quiz.mp3'; // 麻雀クイズの画面だけ流れる曲(the_general_s_last_gambit)
   const LATE = ['audio/game8.mp3', 'audio/game9.mp3']; // 東二局以降だけ流れる曲(game9 = sovereign_hand)
   const GAME = ['audio/game1.mp3', 'audio/game2.mp3', 'audio/game3.mp3', 'audio/game4.mp3', 'audio/game5.mp3', 'audio/game6.mp3', 'audio/game7.mp3', 'audio/game10.mp3', 'audio/game11.mp3']; // game10 = paper_lanterns_at_dawn / game11 = jade_winds_rising
   const FINAL = ['audio/game12.mp3', 'audio/game13.mp3', 'audio/game14.mp3']; // 4局目(東4局・南4局)だけ、ほかの曲にまざって、ランダムで流れる曲(one_tile_remaining)
