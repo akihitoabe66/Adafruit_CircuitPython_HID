@@ -2363,7 +2363,7 @@
   function startShow(L) { L.view = 'show'; L.show = { i: 0, t0: __now(), prev: null, fx: {}, cc: {}, wait: true }; dirty(); } // wait: 1ページめの文字を 作りおわるまで(ふだんは 一瞬。 先に 作ってあれば すぐ はじまる)
   function endShow(L, fin) { // 見おわった(とばした)ら、地図へ。 とばしたとき、はじめての人は ステップ1に カーソルを合わせる。 さいごまで 見たときは、次の「目標と進めかた」に カーソルを合わせる
     try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } L.view = 'map'; L.show = null; if (!L.d.intro) { L.d.intro = 1; learnSave(); if (!Object.keys(L.d.done).length && !L.d.bm.read) L.sel = 0; }
-    if (fin) L.sel = learnNext(-4); dirty();
+    if (fin) L.sel = 0; if (L.sel === -1) L.sel = 0; dirty();
   }
   function showGo(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now }; sh.i = n; sh.t0 = now; sh.fx = {}; showVoice(sh, n); }
   function showGoto(sh, n) { if (!storyReady(n)) { sh.pend = n; dirty(); return; } showGo(sh, n); } // つぎのページの文字が まだ できていなければ、いまのページのまま 作りおわるまで 待つ(一度に作ると 画面も音も止まる)
@@ -2561,7 +2561,7 @@
   /* ---- 勉強の地図(左に 並び、右に えらんだものの説明と、合格ラインまでの 進み具合) ---- */
   let LROWS = null;
   const learnRowsC = () => { // 目標 → [段階の見出し → 早見表 → ステップ… → 合格ライン/目標のしるし] × 2段階
-    if (LROWS) return LROWS; const LN = MJ.Learn, rows = [{ k: 'show', sel: -4, h: 44 }, { k: 'guide', sel: -1, h: 44 }];
+    if (LROWS) return LROWS; const LN = MJ.Learn, rows = [{ k: 'show', sel: -4, h: 44 }, { k: 'tip', h: 52 }];
     LN.STAGES.forEach((g, gi) => { rows.push({ k: 'hdr', g, h: 30 }); rows.push({ k: 'tbl', sel: gi ? -3 : -2, h: 44 }); LN.STEPS.forEach((st, i) => { if (st.stage === g.n) rows.push({ k: 'step', sel: i, h: 44 }); }); rows.push({ k: 'line', g, h: 36 }); });
     return (LROWS = rows);
   };
@@ -2589,6 +2589,7 @@
       else { panel(14, y + 2, 366, 30, 8, [255, 240, 190], [215, 150, 30], 2, 255); const lb = s1 ? 'ここまでで 合格ライン!(あと ' + si.left + ')' : '目標: ここまで ぜんぶ!(あと ' + si.left + ')'; text(lb, 197, y + 8, fitSz(lb, 19, 346, 14), [120, 70, 0], 1); }
       return;
     }
+    if (o.k === 'tip') { [['迷ったら、前のステップに戻って OK', y + 5], ['点数早見表は、いつでも 開けます', y + 27]].forEach((q) => { [[-1, 1], [1, 1], [0, 2]].forEach((d) => text(q[0], 197 + d[0], q[1] + d[1], HM_HB * 18, [0, 0, 0], 1)); text(q[0], 197, q[1], HM_HB * 18, [255, 222, 90], 1); }); /* 枠で囲むと ボタンに見えるので、枠なし・ふちどり文字で 目立たせる */ return; } // 勉強のこころえ(「目標と進めかた」の代わり)
     panel(14, y, 366, 40, 10, on ? YEL : CREAM, on ? [160, 110, 0] : GREEN, on ? 3 : 2, 255);
     if (o.k === 'show') { rrect(24, y + 5, 36, 30, 6, [190, 90, 150]); text('始', 42, y + 9, 20, WHITE, 1); const lb = 'はじめの おはなし'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
     if (o.k === 'guide') { rrect(24, y + 5, 36, 30, 6, [210, 130, 40]); text('★', 42, y + 9, 20, WHITE, 1); const lb = '目標と 進めかた(まず ここから)'; text(lb, 68, y + 10, fitSz(lb, 21, 300, 14), INK); return; }
