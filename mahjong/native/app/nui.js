@@ -2365,7 +2365,7 @@
     try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } L.view = 'map'; L.show = null; if (!L.d.intro) { L.d.intro = 1; learnSave(); if (!Object.keys(L.d.done).length && !L.d.bm.read) L.sel = 0; }
     if (fin) L.sel = 0; if (L.sel === -1) L.sel = 0; dirty();
   }
-  function showGo(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now }; sh.i = n; sh.t0 = now; sh.fx = {}; showVoice(sh, n); }
+  function showGo(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now, t0: sh.t0 }; sh.i = n; sh.t0 = now; sh.fx = {}; showVoice(sh, n); }
   function showGoto(sh, n) { if (!storyReady(n)) { sh.pend = n; dirty(); return; } showGo(sh, n); } // つぎのページの文字が まだ できていなければ、いまのページのまま 作りおわるまで 待つ(一度に作ると 画面も音も止まる)
   function showKey(k) {
     const L = S.learn, sh = L.show; if (!sh) { L.view = 'map'; return; }
@@ -2393,7 +2393,9 @@
       if (h1 > 0) { rrect(40, base - h1, 230, h1, 8, [80, 150, 70]); if (h1 >= H1 - 4) { text('第1段階', 155, T1 + Math.round((H1 - 58) / 2), 24, WHITE, 1); text('飜だけ!', 155, T1 + Math.round((H1 - 58) / 2) + 30, 32, YEL, 1); } }
       if (h2 > 0) { rrect(270, base - h2, 250, h2, 8, [190, 90, 70]); if (h2 >= H2 - 4) { text('第2段階', 395, T2 + Math.round((H2 - 58) / 2), 24, WHITE, 1); text('符も 数える', 395, T2 + Math.round((H2 - 58) / 2) + 30, 32, YEL, 1); } }
       const hop = (a, b, u) => ({ x: a[0] + (b[0] - a[0]) * ez(u), y: a[1] + (b[1] - a[1]) * ez(u) - Math.sin(Math.PI * c01(u)) * 50 }), P0 = [46, base - 50], P1 = [206, T1 - 45], P2 = [464, T2 - 45];
-      let pos = { x: P0[0], y: P0[1] }; // (配列のままだと pos.x が NaN になり、最初の0.4秒だけ 牌が 左上に出ていた) if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7);
+      let pos = { x: P0[0], y: P0[1] }; // (配列のままだと pos.x が NaN になり、最初の0.4秒だけ 牌が 左上に出ていた)
+      if (t > 1.2) pos = hop(P0, P1, (t - 1.2) / 0.7); if (t > 4.0) pos = hop(P1, P2, (t - 4.0) / 0.7); // 階段を ぴょんぴょん のぼる
+      if (live) { if (t > 1.2) fx1(sh, 'jp1', 'jump', 0.5); if (t > 4.0) fx1(sh, 'jp2', 'jump', 0.5); } // ジャンプの「ぴょん」
       if (t > 0.8) { const sq = (t > 1.9 && t < 2.1) || (t > 4.7 && t < 4.9) ? 4 : 0; tile(33, Math.round(pos.x), Math.round(pos.y) + sq, 34, 45 - sq); } // 生徒の駒が 階段を のぼる
       const flag = (x, y, c, t0) => { const g = eOut((t - t0) / 0.4); if (g <= 0.02) return; const ph = Math.round(34 * g); fill(x, y - ph, 3, ph, [235, 235, 225]); if (g > 0.9) gPoly([[x + 3, y - 34], [x + 34, y - 30 + Math.round(Math.sin(t * 7) * 3)], [x + 3, y - 18]], c, 255); };
       const lab = (lb, x, y, bg, ph) => { const w = Math.round(gfx.measure(lb, 22)), yy = y + Math.round(Math.sin(t * 4 + ph) * 3); rrect(x, yy - 3, w + 22, 32, 10, bg); text(lb, x + 11 + Math.round(w / 2), yy + 3, 22, WHITE, 1); }; // 色のついた札に 白い文字(うすい色の文字は 読みにくい)・左はしそろえ
@@ -2402,12 +2404,12 @@
     } else if (i === 2) {
       const cols = [[90, 150, 70], [210, 150, 40], [50, 110, 170], [190, 70, 60]], names = ['①役', '②飜', '③早見表', '④点数'], CW = 122, T = [0.3, 1.3, 2.3, 3.3];
       for (let k = 0; k < 4; k++) {
-        const t0 = T[k]; if (t < t0) continue; fx('c' + k, 'click'); const u = eBack((t - t0) / 0.45), x = 30 + k * 136, y = 196 + Math.round((1 - u) * -70), s = t - t0 - 0.4;
+        const t0 = T[k]; if (t < t0) continue; if (live) fx1(sh, i + 'c' + k, 'click', 0.5); const u = eBack((t - t0) / 0.45), x = 30 + k * 136, y = 196 + Math.round((1 - u) * -70), s = t - t0 - 0.4;
         rrect(x, y, CW, 150, 10, cols[k]); rrect(x + 3, y + 31, CW - 6, 116, 8, CREAM); text(names[k], x + CW / 2, y + 3, 22, WHITE, 1);
-        if (k === 0) { [1, 2, 3].forEach((tt, j) => { const a = eBack((s - j * 0.15) / 0.25); if (s > j * 0.15) tile(tt, x + 12 + j * 32, y + 44 + Math.round((1 - a) * -16), 28, 37); }); if (s > 0.5) text('タンヤオ', x + CW / 2, y + 90, 20, INK, 1); if (s > 0.8) text('+ リーチ', x + CW / 2, y + 114, 18, INK, 1); }
-        else if (k === 1) { const eq = ['1', '1 + 1', '1 + 1 + 1'][s > 0.8 ? 2 : s > 0.4 ? 1 : 0]; if (s > 0) text(eq, x + CW / 2, y + 52, 24, INK, 1); if (s > 1.3) text('= 3飜', x + CW / 2, y + 86, Math.max(12, Math.round(34 * qB((s - 1.3) / 0.3))), QRED, 1); }
-        else if (k === 2) { const idx = s < 0 ? -1 : Math.min(2, Math.floor(s / 0.3)); for (let r = 0; r < 4; r++) fill(x + 14, y + 42 + r * 19, CW - 28, 15, r === idx ? (s > 1 && Math.sin(s * 14) > 0 ? [255, 120, 70] : [255, 206, 70]) : [222, 222, 204]); if (s > 0.9) text('3飜の 行', x + CW / 2, y + 120, 18, INK, 1); }
-        else { const v = Math.round(3900 * eOut(s / 0.9) / 100) * 100; if (s > 0) text(fmtC(v) + '点', x + CW / 2, y + 56, 30, INK, 1); if (s > 1) text('子の ロン', x + CW / 2, y + 100, 18, [90, 90, 80], 1); }
+        if (k === 0) { [1, 2, 3].forEach((tt, j) => { const a = eBack((s - j * 0.15) / 0.25); if (s > j * 0.15) { if (live) fx1(sh, 'a1t' + j, 'select', 0.3); } if (s > j * 0.15) tile(tt, x + 12 + j * 32, y + 44 + Math.round((1 - a) * -16), 28, 37); }); if (s > 0.5) { if (live) fx1(sh, 'a1y', 'ok', 0.3); text('タンヤオ', x + CW / 2, y + 90, 20, INK, 1); } if (s > 0.8) { if (live) fx1(sh, 'a1r', 'ok', 0.3); text('+ リーチ', x + CW / 2, y + 114, 18, INK, 1); } }
+        else if (k === 1) { const eq = ['1', '1 + 1', '1 + 1 + 1'][s > 0.8 ? 2 : s > 0.4 ? 1 : 0]; if (s > 0) { if (live) fx1(sh, 'a2e' + eq.length, 'count' + (eq.length > 4 ? 2 : eq.length > 1 ? 1 : 0), 0.3); text(eq, x + CW / 2, y + 52, 24, INK, 1); } if (s > 1.3) { if (live) fx1(sh, 'a2h', 'ok', 0.45); } if (s > 1.3) text('= 3飜', x + CW / 2, y + 86, Math.max(12, Math.round(34 * qB((s - 1.3) / 0.3))), QRED, 1); }
+        else if (k === 2) { const idx = s < 0 ? -1 : Math.min(2, Math.floor(s / 0.3)); if (live && idx >= 0) fx1(sh, 'a3r' + idx, 'select', 0.3); for (let r = 0; r < 4; r++) fill(x + 14, y + 42 + r * 19, CW - 28, 15, r === idx ? (s > 1 && Math.sin(s * 14) > 0 ? [255, 120, 70] : [255, 206, 70]) : [222, 222, 204]); if (s > 0.9 && live) fx1(sh, 'a3h', 'ok', 0.45); if (s > 0.9) text('3飜の 行', x + CW / 2, y + 120, 18, INK, 1); }
+        else { const v = Math.round(3900 * eOut(s / 0.9) / 100) * 100; if (live && s > 0) { const nn = Math.floor(eOut(s / 0.9) * 10); if ((sh.fx.cn3 || 0) < nn) { sh.fx.cn3 = nn; try { NSND.sfx('count' + (nn % 4)); } catch (e) { /* ignore */ } } } /* 数字が ふえるあいだ「ピ・ロ・ピ・ロ」 */ if (s > 0) text(fmtC(v) + '点', x + CW / 2, y + 56, 30, INK, 1); if (s > 1) text('子の ロン', x + CW / 2, y + 100, 18, [90, 90, 80], 1); }
         if (k > 0) text('▶', x - 7 + Math.round(Math.sin(t * 6) * 2), y + 68, 20, YEL, 1);
       }
       if (t > 5.2) text('これだけで 点数が 出せます', 290, 372 + Math.round((1 - eOut((t - 5.2) / 0.4)) * 14), 26, YEL, 1);
@@ -2417,8 +2419,8 @@
       rows.forEach((r, k) => { const t0 = 0.3 + 0.3 * k; if (t < t0) return; fx('r' + k, 'click'); const ox = Math.round((1 - eOut((t - t0) / 0.35)) * -260), y = Y0 + 32 + k * RH;
         fill(X + ox, y, LW + 4 * CW - 3, RH - 2, k === 4 ? [255, 232, 160] : k % 2 ? [244, 240, 222] : [230, 236, 212]); text(r.lab.split(' ')[0], X + 12 + ox, y + 4, 19, INK);
         r.c.forEach((v, c) => text(v, X + LW + c * CW + (CW - 3) / 2 + ox, y + 4, fitSz(v, 19, CW - 10, 12), INK, 1)); });
-      if (t > 2.2) { const idx = t < 3.2 ? Math.min(2, Math.floor((t - 2.2) / 0.5)) : 2, y = Y0 + 32 + idx * RH, w = 3 + Math.round(Math.abs(Math.sin(t * 5)) * 2); frame(X - 4, y - 3, LW + 4 * CW + 3, RH + 3, [240, 60, 50], w); text('▶', X - 14 + Math.round(Math.sin(t * 8) * 2), y + 6, 16, [240, 60, 50], 1); } // 赤い枠が 上から 3飜まで おりてくる
       if (t > 3.3) { fx('hit', 'ok'); const y = Y0 + 32 + 2 * RH, sz = Math.max(12, Math.round(19 + 9 * qB((t - 3.3) / 0.4))); fill(X + LW, y, CW - 3, RH - 2, [255, 214, 90]); text('3,900', X + LW + (CW - 3) / 2, y + 4 - Math.round((sz - 19) / 3), sz, QRED, 1); }
+      if (t > 2.2) { const idx = t < 3.2 ? Math.min(2, Math.floor((t - 2.2) / 0.5)) : 2, y = Y0 + 32 + idx * RH, w = 3 + Math.round(Math.abs(Math.sin(t * 5)) * 2); frame(X - 4, y - 3, LW + 4 * CW + 3, RH + 3, [240, 60, 50], w); text('▶', X - 14 + Math.round(Math.sin(t * 8) * 2), y + 6, 16, [240, 60, 50], 1); } // 赤い枠が 上から 3飜まで おりてくる
       if (t > 4.0) text('3飜 → 子の ロンは 3,900点', 290, 368 + Math.round((1 - eOut((t - 4.0) / 0.4)) * 14), 26, YEL, 1);
     } else if (i === 4) {
       [['読む', '短い 読み物', [90, 150, 70]], ['クイズ', '8割 正解で', [210, 150, 40]]].forEach((c, k) => { const t0 = 0.3 + 0.8 * k; if (t < t0) return; fx('c' + k, 'click'); const u = eBack((t - t0) / 0.45), x = 30 + k * 175, y = 184 + Math.round((1 - u) * -60);
@@ -2455,17 +2457,20 @@
     if (sh.prev && now - sh.prev.t1 >= 500) sh.prev = null;
     const tr = sh.prev ? (now - sh.prev.t1) / 1000 : el, ox = tr < 0.5 ? Math.round((1 - ez(tr / 0.5)) * SW) : 0, t = Math.max(0, el - 0.4); // 新しいページが 右から すべって かさなる
     showBg(true);
-    if (sh.prev) drawShowPage(sh, sh.prev.i, 99, 0, false);
+    if (sh.prev) drawShowPage(sh, sh.prev.i, Math.max(0, (sh.prev.t1 - sh.prev.t0) / 1000 - 0.4) + tr, 0, false); // 古いページは、動きの 続きの まま(ここで 絵が 急に かわると 点滅して 見える)
     if (ox > 0) { S.vx = ox; gfx.view(ox, 0); showBg(false); gfx.view(0, 0); S.vx = 0; }
     drawShowPage(sh, i, t, ox, true);
     if (ox > 0) { gfx.clip(0, 0, SW, 48); showBg(false); gfx.clip(); }
     text('はじめの おはなし', SW / 2, 8, 28, YEL, 1);
     for (let k = 0; k < N; k++) { const cx = 596 + k * 26, cur = k === i; if (cur) rrect(cx - 9, 17, 18, 18, 9, YEL); else rrect(cx - 6, 20, 12, 12, 6, k < i ? [100, 170, 100] : [80, 100, 90]); } // 何枚目か(丸の列)
-    const ready = t >= sl.dur, hint = ready ? (i < N - 1 ? '決定ボタンで つぎへ' : '決定ボタンで はじめる') + '    ◀ 前へ    戻る: とばす' : '決定ボタン: 早送り    戻る: とばす';
+    const pi = sh.prev ? sh.prev.i : i, ready = sh.prev ? true : t >= sl.dur, hint = ready ? (pi < N - 1 ? '決定ボタンで つぎへ' : '決定ボタンで はじめる') + '    ◀ 前へ    戻る: とばす' : '決定ボタン: 早送り    戻る: とばす'; // 切りかえの あいだは、前のページの ヒントのまま
     text(hint, SW / 2, SH - 29 - (ready ? Math.max(0, Math.round(Math.sin(t * 6) * 2)) : 0), 20, ready ? YEL : [210, 225, 205], 1);
     const lastT = 0.5 + 0.9 * (sl.say.length - 1), hopY = sl.say.reduce((a, _, k) => { const u = t - (0.5 + 0.9 * k); return a + (u > 0 && u < 0.4 ? Math.sin(Math.PI * u / 0.4) * 10 : 0); }, 0);
     const tx = i === 0 ? SW + 40 - Math.round(eBack(el / 0.9) * (SW + 40 - (SW - 260))) : SW - 260, bob = Math.round(Math.sin(el * 2.2) * 4), pop = i > 0 ? Math.round((1 - eBack(el / 0.6)) * 26) : 0; // 先生: 1枚目で 右から とび込む / 行が出るたび ぴょん / 最後の行で 表情が かわる
-    tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob + pop - Math.round(hopY), 250);
+    if (sh.prev) { // 切りかえの あいだは、前のページの 先生の顔の まま(すぐ 新しい顔に かえると、顔が 点滅して 見える)。 新しい顔は、切りかえが おわってから ぴょんと 出る
+      const ps = SHOW[sh.prev.i], pel = (sh.prev.t1 - sh.prev.t0) / 1000 + tr, pt = Math.max(0, pel - 0.4), pb = pt > 0.5 + 0.9 * (ps.say.length - 1) + 0.8;
+      tFace(pb ? ps.mood2 : ps.mood, 'sh' + sh.prev.i + (pb ? 'b' : ''), SW - 260, 196 + Math.round(Math.sin(pel * 2.2) * 4), 250);
+    } else tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob + (i > 0 ? Math.round((1 - eBack((el - 0.5) / 0.6)) * 26) : 0) - Math.round(hopY), 250);
     if (sh.pend != null) text('じゅんび中…', SW / 2, SH - 58, 20, YEL, 1); // つぎのページの文字を 作っているあいだ
     else if (ready && !sh.prev) warmSlice(W, 40); // 読んでいるあいだ(動きが おわって 止まっているとき)に、つぎのページ以降の文字を 少しずつ 先に作る
     dirty(); // 動いているあいだは ずっと 描きなおす
