@@ -1409,6 +1409,7 @@
     // 昇段のあと、次の街に 着いたとき(1段ずつの 到着ごと): ガッツポーズ。 (地図を見る画面・旅のはじまりは なし)
     let arrPose = null;
     if (!M.view && !M.intro && M.to > M.from && !walking) { let at = -1; M.steps.forEach((st, i) => { if (st.len > 3 && t >= M.tl[i].b) at = i; }); if (at >= 0) { const u = t - M.tl[at].b; if (u < ARRIVE_T) { let n = 'fists'; ARRIVE_POSES.forEach((q) => { if (u >= q[0]) n = q[1]; }); arrPose = { n, hop: -Math.round(Math.abs(Math.sin(u / 130)) * 9 * (1 - u / ARRIVE_T)) }; } } }
+    if (!arrPose && M.here && !M.view && !walking && ease >= 1) { const u = t - MAP_T.slide - 250; if (u >= 0) { const c = u % 1040; let n = 'fists'; ARRIVE_POSES.forEach((q) => { if (c >= q[0]) n = q[1]; }); arrPose = { n, hop: -Math.round(Math.abs(Math.sin(u / 130)) * 7) }; } } // 対局の前の地図: 「がんばるぞ!」と こぶしを あげて、ぴょんぴょん(つづけて)
     if (walking && __now() - M.tapT > 260) { M.tapT = __now(); NSND.sfx('select', 0.16); }
     fill(sx - 17, sy - 3, 34, 8, [0, 0, 0], 70); fill(sx - 13, sy - 2, 26, 6, [0, 0, 0], 120); fill(sx - 8, sy - 1, 16, 4, [0, 0, 0], 170); // 足もとの 丸い影
     if (M.intro) { const I = M.intro, u = t - I.G; let pn = 'stand', hop = 0; if (u >= 0) { INTRO_POSES.forEach((q) => { if (u >= q[0]) pn = q[1]; }); if (pn === 'jump') hop = -Math.round(Math.abs(Math.sin((u - 2400) / 140)) * 10); }
