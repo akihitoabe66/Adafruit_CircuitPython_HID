@@ -1302,7 +1302,7 @@
   const MAP_V = (() => { const k = Math.min(780 / MAP2.bw, 392 / MAP2.bh), w = MAP2.bw * k, h = MAP2.bh * k; return { k, w, h, x0: Math.round((SW - w) / 2), y0: 8 }; })();
   const mapPt = (q) => [MAP_V.x0 + (q[0] - MAP2.ox) * MAP_V.k, MAP_V.y0 + (q[1] - MAP2.oy) * MAP_V.k];
   const mapStop = (d, L) => mapPt(d <= 0 ? L[0][0] : L[d - 1][L[d - 1].length - 1]);
-  const MAP_T = { slide: 1400, hold: 1100, dwell: 1500 };
+  const MAP_T = { slide: 1400, hold: 1100, dwell: 1500, pre: 2000, line: 1200 }; // pre: 歩きだす前に、次の街まで 赤い線が のびて、街に 赤い楕円が つくまでの 時間
   /* 旅のはじまり: ずんだもんのポーズ絵(tools/make_zunda_poses.py で作る img/map/zp_*.webp)。 [幅, 高さ, 足もとの中心x, 足もとの線y](絵の左上から) */
   const ZP = {stand: [46, 80, 24, 75], arms: [49, 81, 23, 73], jump: [53, 73, 25, 73], fists: [51, 80, 25, 75], hip: [47, 80, 25, 75], shout: [53, 81, 25, 76], fist1: [48, 80, 28, 75]};
   const ZK = 0.92; /* 地図のずんだもんは、元の絵より 一回り(約1割)小さく */ const zpDraw = (nm, sx, sy, dy) => { const z = ZP[nm]; gfx.image('img/map/zp_' + nm + '.webp', sx - Math.round(z[2] * ZK), sy + 4 - Math.round(z[3] * ZK) + (dy || 0), Math.round(z[0] * ZK), Math.round(z[1] * ZK), 255); }; // 足もとの線を、地図の上のずんだもんの足もとに合わせる
@@ -1318,7 +1318,7 @@
     for (let d = from + 1; d <= to; d++) { const pts = mapRound(L[d - 1].map(mapPt)); let len = 0; const seg = [0]; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(len); } steps.push({ d, pts, seg, len, dur: len < 4 ? 1500 : Math.max(2400, Math.min(9000, len / 38 * 1000)) }); }
     mapFaces(steps, 1);
     const base = MAP_T.slide + MAP_T.hold; // 歩きはじめる時刻。 昇段で歩くときは、いま居る街(熊本など)のセリフは 読まない(もう聞いているので)。 着いた街のセリフだけ
-    let tt = base; const tl = steps.map((st, i) => { const a = tt; tt += st.dur; const b = tt; tt += i < steps.length - 1 ? MAP_T.dwell : 0; return { a, b }; });
+    let tt = base; const tl = steps.map((st, i) => { const pr = st.len > 3 && !rk.intro && !rk.view && !rk.here ? MAP_T.pre : 0, p = tt, a = tt + pr; tt = a + st.dur; const b = tt; tt += i < steps.length - 1 ? MAP_T.dwell : 0; return { a, b, p: pr ? p : null }; }); // p: 赤い線が のびはじめる時刻(歩く前)
     try { NSND.mapOn(); } catch (e) { /* ignore */ }
     let intro = null;
     if (rk.intro) { // 旅のはじまり: 熊本から江戸までの道(全部の区間をつなぐ)を、のばしていく
@@ -1392,6 +1392,13 @@
     // いまの位置(歩いている途中か、段位に着いたあと)
     let pos = mapStop(M.from, M.L), walking = false, curDan = M.from, stepIdx = -1, face = M.sf || 1;
     M.steps.forEach((st, i) => { const w = M.tl[i]; if (t >= w.b) { pos = st.pts[st.pts.length - 1]; curDan = st.d; face = M.back ? st.f1 : 1; /* 着いて 止まったら、 江戸(右)の ほうを むく(道の さいごが 左に まがっていても)。 もどる(修行)ときだけは 歩いた向きのまま */ } else if (t >= w.a) { const u = (t - w.a) / st.dur; pos = mapAlong(st, u); walking = st.len > 3; stepIdx = i; face = mapFaceAt(st, st.len * u); } }); if (!walking) M.sf = face; /* 止まっているときは、さいごに歩いた向きのまま(向きは 歩いている間だけ かわる) */
+    // 次の街の しるし: 歩きだす前に、太い赤い線が 次の街まで のびて、街に 赤い横長の楕円が つく(歩いている間も 着くまで のこす)
+    let preIdx = -1;
+    M.steps.forEach((st, i) => { const w = M.tl[i]; if (w.p == null || t < w.p || t >= w.b) return; if (t < w.a) preIdx = i;
+      const k = Math.min(1, (t - w.p) / MAP_T.line), ek = 1 - Math.pow(1 - k, 2); // 細い 単色の点線
+      for (let d = 0; d <= st.len * ek; d += 9) { const q = shift(mapAlong(st, Math.min(1, d / st.len))); rrect(Math.round(q[0]) - 2, Math.round(q[1]) - 2, 5, 5, 2, [220, 40, 32], 150); }
+      if (k >= 1) { const e = shift(st.pts[st.pts.length - 1]), u = Math.min(1, (t - w.p - MAP_T.line) / 320), pop = u < 1 ? (1 + 2.7 * Math.pow(u - 1, 3) + 1.7 * Math.pow(u - 1, 2)) : 1, pul = 1 + 0.06 * Math.sin(t / 150), rx = Math.round(21 * pop * pul), ry = Math.round(9 * pop * pul);
+        const ex = e[0], ey = e[1] + 2, el = []; for (let j = 0; j < 48; j++) { const an = j / 48 * Math.PI * 2; el.push([ex + Math.cos(an) * rx, ey + Math.sin(an) * ry]); } gPoly(el, [220, 40, 32], 150); } }); // 半透明で 中を ぬりつぶした 小さめの 横長楕円
     // 足あと(歩いたところ)
     M.steps.forEach((st, i) => { const w = M.tl[i]; const u = t >= w.b ? 1 : t >= w.a ? (t - w.a) / st.dur : 0; for (let d = 11; d < st.len * u; d += 11) { const q = shift(mapAlong(st, d / st.len)); fill(Math.round(q[0]) - 1, Math.round(q[1]) - 1, 3, 3, [196, 52, 40], 210); } });
     if (M.intro && t >= M.intro.G) { const I = M.intro, u = t - I.G, k = Math.min(1, u / 2600), ep = shift(mapStop(10, M.L)), pu = 0.5 + 0.5 * Math.sin(u / 110); // 江戸=ゴール: 金色に光り、道が のびる
@@ -1426,7 +1433,7 @@
     if (uiOn) panel(24, 408, 784, 54, 12, [252, 246, 228], [120, 84, 40], 3, 245);
     if (uiOn) { imgS(skin('img/zunda/01_f.webp'), 32, 413, 44, 44, 255); /* 左に置くので、左右反転(右の ひとことを向く) */ frame(31, 412, 46, 46, [120, 84, 40], 2); text('ずんだもん', 100, 410, 14, [120, 84, 40]); }
     const walkMsg = (d) => d === 10 ? '天下統一を めざすため 江戸へ テクテク…' : MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国') + 'を めざすため テクテク…'; // いま歩いている「行き先」の話(その土地の名前)
-    let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
+    let msg; if (M.congrats) msg = '天下統一なのだ! ぼくが 永世名人 なのだ!'; else if (t < (M.base || MAP_T.slide + MAP_T.hold)) msg = M.from === 0 || !M.steps.length ? MAP_SETS[M.ms].say[M.from] : walkMsg(M.steps[0].d); /* はじめは、前の段位のセリフを出さない(最初の一歩の ひとこと。 無段のときだけ、旅のはじまりのセリフ) */ else if (preIdx >= 0 && !walking) msg = walkMsg(M.steps[preIdx].d); else if (walking) msg = M.back ? (M.capSay ? '修行でこれ以上は成長しないのだ。段位を上げたいなら上位と対戦するのだ。' : '他の街に戻って、修行し直すのだ！') : walkMsg(M.view && M.go != null ? M.go : M.steps[stepIdx].d); /* 録音のある文章(下の街へ戻るとき) */ else msg = MAP_SETS[M.ms].say[M.view && M.go == null ? M.sel : curDan]; if (M.view && M.go == null && !walking && M.sel === 10 && M.cur === 10) { try { const tkv = MJ.Rank.get().tk || {}; if (tkv[1] || tkv[7]) msg = tkMapMsg(tkv); } catch (e) { /* ignore */ } } /* 地図を見る: 江戸で、倒した状況に合わせた ひとこと */
     if (M.here) { try { const f = mapInfo(M), tn = townName(M.from); msg = f.tenka ? tkMapMsg(f.tk || {}) : 'いまは ' + f.name + '、' + tn + 'に いるのだ。'; if (M.from === 0 && !(f.s && f.s.games > 0)) msg = 'ここから 旅が はじまるのだ。熊本から 江戸を めざすのだ!';
       if (uiOn && (f.next || f.tenka)) { const w0 = 300, h0 = 78, x0 = SW - w0 - 16 + ox, y0 = 326; /* 右下の枠も、巻物と いっしょに 右から 流れてくる(ox) */ panel(x0, y0, w0, h0, 12, [14, 44, 30], [255, 214, 70], 3, 242); // 下の ひとこと枠(y=418〜)には かぶせない
         if (f.next) { text('つぎの 街まで', x0 + 14, y0 + 6, 15, [255, 236, 170]); text(townName(M.from + 1) + '(' + f.next + ')', x0 + w0 - 14, y0 + 6, 15, WHITE, 2); text('あと', x0 + 14, y0 + 32, 20, WHITE); text(comma(f.left), x0 + 136, y0 + 18, 42, [255, 214, 70], 1); text('点', x0 + 196, y0 + 32, 22, WHITE); rrect(x0 + 14, y0 + 66, w0 - 28, 6, 3, [10, 28, 20]); rrect(x0 + 14, y0 + 66, Math.max(6, Math.round((w0 - 28) * f.prog)), 6, 3, [255, 214, 70]); }
@@ -2386,7 +2393,7 @@
     if (fin) L.sel = 0; if (L.sel === -1) L.sel = 0; dirty();
   }
   function showGo(sh, n) { const now = __now(); sh.prev = { i: sh.i, t1: now, t0: sh.t0 }; sh.i = n; sh.t0 = now; sh.fx = {}; showVoice(sh, n); }
-  function showGoto(sh, n) { if (!storyReady(n)) { sh.pend = n; dirty(); return; } showGo(sh, n); } // つぎのページの文字が まだ できていなければ、いまのページのまま 作りおわるまで 待つ(一度に作ると 画面も音も止まる)
+  function showGoto(sh, n) { if (!storyReady(n)) { sh.pend = n; sh.pendT = __now(); dirty(); return; } showGo(sh, n); } // つぎのページの文字が まだ できていなければ、いまのページのまま 作りおわるまで 待つ(一度に作ると 画面も音も止まる)
   function showKey(k) {
     const L = S.learn, sh = L.show; if (!sh) { L.view = 'map'; return; }
     if (sh.wait || sh.pend != null) { if (k === 'back') endShow(L); dirty(); return; } // 文字を作っているあいだは、戻る(とばす)だけ
@@ -2484,14 +2491,14 @@
     text('はじめの おはなし', SW / 2, 8, 28, YEL, 1);
     for (let k = 0; k < N; k++) { const cx = 596 + k * 26, cur = k === i; if (cur) rrect(cx - 9, 17, 18, 18, 9, YEL); else rrect(cx - 6, 20, 12, 12, 6, k < i ? [100, 170, 100] : [80, 100, 90]); } // 何枚目か(丸の列)
     const pi = sh.prev ? sh.prev.i : i, ready = sh.prev ? true : t >= sl.dur, hint = ready ? (pi < N - 1 ? '決定ボタンで つぎへ' : '決定ボタンで はじめる') + '    ◀ 前へ    戻る: とばす' : '決定ボタン: 早送り    戻る: とばす'; // 切りかえの あいだは、前のページの ヒントのまま
-    text(hint, SW / 2, SH - 29 - (ready ? Math.max(0, Math.round(Math.sin(t * 6) * 2)) : 0), 20, ready ? YEL : [210, 225, 205], 1);
+    text(hint, SW / 2, SH - 29 - (ready ? Math.max(0, Math.round(Math.sin((sh.prev ? Math.max(0, (sh.prev.t1 - sh.prev.t0) / 1000 - 0.4) + tr : t) * 6) * 2)) : 0), 20, ready ? YEL : [210, 225, 205], 1);
     const lastT = 0.5 + 0.9 * (sl.say.length - 1), hopY = sl.say.reduce((a, _, k) => { const u = t - (0.5 + 0.9 * k); return a + (u > 0 && u < 0.4 ? Math.sin(Math.PI * u / 0.4) * 10 : 0); }, 0);
     const tx = i === 0 ? SW + 40 - Math.round(eBack(el / 0.9) * (SW + 40 - (SW - 260))) : SW - 260, bob = Math.round(Math.sin(el * 2.2) * 4), pop = i > 0 ? Math.round((1 - eBack(el / 0.6)) * 26) : 0; // 先生: 1枚目で 右から とび込む / 行が出るたび ぴょん / 最後の行で 表情が かわる
     if (sh.prev) { // 切りかえの あいだは、前のページの 先生の顔の まま(すぐ 新しい顔に かえると、顔が 点滅して 見える)。 新しい顔は、切りかえが おわってから ぴょんと 出る
       const ps = SHOW[sh.prev.i], pel = (sh.prev.t1 - sh.prev.t0) / 1000 + tr, pt = Math.max(0, pel - 0.4), pb = pt > 0.5 + 0.9 * (ps.say.length - 1) + 0.8;
       tFace(pb ? ps.mood2 : ps.mood, 'sh' + sh.prev.i + (pb ? 'b' : ''), SW - 260, 196 + Math.round(Math.sin(pel * 2.2) * 4), 250);
     } else tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob + (i > 0 ? Math.round((1 - eBack((el - 0.5) / 0.6)) * 26) : 0) - Math.round(hopY), 250);
-    if (sh.pend != null) text('じゅんび中…', SW / 2, SH - 58, 20, YEL, 1); // つぎのページの文字を 作っているあいだ
+    if (sh.pend != null) { if (__now() - (sh.pendT || 0) > 700) text('じゅんび中…', SW / 2, SH - 58, 20, YEL, 1); } // 一瞬だけ 待つときは 文字を出さない(出たり消えたりして 点滅して 見える)。  つぎのページの文字を 作っているあいだ
     else if (ready && !sh.prev) warmSlice(W, 40); // 読んでいるあいだ(動きが おわって 止まっているとき)に、つぎのページ以降の文字を 少しずつ 先に作る
     dirty(); // 動いているあいだは ずっと 描きなおす
   }
@@ -3607,7 +3614,7 @@
     }
     if (S.result) {
       const rr = S.result;
-      if (rr.tbl) { if (k === 'ok' || k === 'back') { rr.tbl = null; rr.sel = 0; dirty(); } return; } // 早見表を とじたら、「次へ」に もどす(決定ボタンは いつも「次へ」)
+      if (rr.tbl) { if (k === 'ok' || k === 'back') { rr.tbl = null; dirty(); } return; } // 早見表を とじたら、「早見表」のボタンを えらんだまま(rr.sel は 1 のまま)。 「次へ」は 下ボタンで
       if (rr.type === 'win') {
         if (k === 'ok' && rr.sel !== 1 && cntBusy(rr.cnt)) { cntSkip(rr.cnt); dirty(); return; } // 点数が上がっている途中の決定ボタンは、最後の数字まで進めるだけ(次の画面へは進まない)
         if (k === 'up') { rr.sel = 1; dirty(); return; } if (k === 'down') { rr.sel = 0; dirty(); return; }
