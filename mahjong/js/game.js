@@ -288,7 +288,7 @@
         if (r > 0.88) ms += 1200 + Math.random() * 1200;
       }
       if (sp !== 'fast' && this.ui && this.players.every((q) => q.discards.length === 0)) ms += 700; // この局の はじめの1枚: 配牌のあと、セリフ → 少し間 → 「タン!」と捨てる(すぐ捨てない)
-      if (this.watching && (p.seat === 0 || this.openHands) && this.ui && this.ui.watchNote) { try { this.ui.watchNote(this, p, act); } catch (e) { /* ignore */ } ms = Math.max(ms, 3600); } // 観戦: 下の席の打牌は、理由を読む時間をとる
+      if (!MJ.noReview && this.watching && (p.seat === 0 || this.openHands) && this.ui && this.ui.watchNote) { try { this.ui.watchNote(this, p, act); } catch (e) { /* ignore */ } ms = Math.max(ms, 3600); } // 観戦: 下の席の打牌は、理由を読む時間をとる
       await this.wait(Math.max(60, ms - took));
       return act;
     }
@@ -407,7 +407,7 @@
 
     async doDiscard(p, tile, riichi) {
       if (this.ui && this.ui.clearSays) this.ui.clearSays(); // 牌を捨てる瞬間に、出ている吹き出し(考え中のセリフなど)を消して、捨て牌を見せる
-      if (p.isHuman) this.recordHumanReview(p, tile);
+      if (p.isHuman && !MJ.noReview) this.recordHumanReview(p, tile); // 専用機(native)は この記録を 使わない: 自分が牌を切るたびの 重い計算を しない
       const i = p.hand.indexOf(tile);
       p.hand.splice(i, 1);
       p.drawn = null;
