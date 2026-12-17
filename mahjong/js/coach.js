@@ -626,7 +626,9 @@
     for (const x of evs) {
       const pl = x.e.plan;
       if (!pl) continue;
-      if (pl.yaku.level === 'none') { why = why || '役がつかなくなるので、見送りましょう。'; continue; }
+      if (pl.yaku.level === 'none' || !x.e.yaku.ok) { why = why || '鳴いても役がつかないので、見送りましょう。'; continue; }
+      // 役が「確実」でない鳴き(么九牌が残る・テンパイしても役が未定)は勧めない
+      if (pl.yaku.level !== 'sure') { why = why || '役がまだ確実ではないので、見送りましょう。'; continue; }
       if (pl.furiten) { why = '鳴くとフリテンで、上がれなくなります。見送りましょう。'; continue; }
       // 役牌のポンは、手が同じ速さでも、役が確定する分だけ得(まだ遠い手のとき)
       const yakuhaiOk = x.kind === 'ポン' && pl.yaku.level === 'sure' && pl.sh <= before && before >= 2;
