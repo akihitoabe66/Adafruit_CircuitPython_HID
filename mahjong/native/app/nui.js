@@ -374,7 +374,7 @@
   };
   const shortTitle = (t) => /^(チー|ポン|カン)\(.+\)/.test(t) ? chiTab(t) : /おすすめ|★/.test(t) ? 'おすすめ' : /どうして/.test(t) ? 'どうして?' : /降り/.test(t) ? '降りる' : /構え/.test(t) ? '構え' : /役/.test(t) ? '目指す役' : /警戒|危/.test(t) ? '警戒' : /手牌/.test(t) ? '手牌' : (t.replace(/^[^\u3040-\u9fff]+/, '').slice(0, 4) || t.slice(0, 4));
   /* 麻雀先生の顔(Edge版と同じ表情の組み合わせ)。key が同じあいだは、同じ顔のまま */
-  const TM = { ok: ['21', '22', '31', '32', '35'], pass: ['15', '25', '24', '34', '12'], advice: ['26', '36', '16', '13', '12'], aim: ['16', '13', '26', '36', '12'], warn: ['24', '34', '25', '15'], cheer: ['35', '31', '21', '32', '22'], cheerL: ['35m', '31m', '21m', '32m', '22m'], greet: ['14', '21m', '11', '36'] };
+  const TM = { ok: ['21', '22', '31', '32', '35'], pass: ['15', '25', '24', '34', '12'], advice: ['26', '36', '16', '13', '12'], aim: ['16', '13', '26', '36', '12'], warn: ['24', '34', '25', '15'], cheer: ['35', '31', '21', '32', '22'], cheerL: ['35m', '31m', '21m', '32m', '22m'], greet: ['14', '21m', '11', '36'] }; TM.greetL = ['14m', '21m', '11m', '36m']; ['ok', 'advice', 'cheer', 'aim', 'pass', 'warn'].forEach((k) => { TM[k + 'L'] = TM[k].map((n) => n + 'm'); }); // 〜L = 左右反転(左向き)の顔。 おはなしでは 先生を 左(ふきだし)に 向ける
   const tPick = (mood, key) => { const c = S._tp || (S._tp = {}), k = mood + ':' + key; if (!c[k]) { const a = TM[mood] || TM.advice, last = S._tpLast || (S._tpLast = {}); let n = a[Math.floor(Math.random() * a.length)]; if (a.length > 1 && n === last[mood]) n = a[(a.indexOf(n) + 1) % a.length]; last[mood] = n; const ks = Object.keys(c); if (ks.length > 60) delete c[ks[0]]; c[k] = n; } return 'img/teacher/t' + c[k] + '.webp'; };
   const TW = {"11": 229, "12": 219, "13": 243, "14": 234, "15": 177, "16": 221, "21": 228, "22": 191, "23": 237, "24": 215, "25": 195, "26": 176, "31": 214, "32": 205, "33": 235, "34": 225, "35": 236, "36": 187}; // 先生の顔の絵の、高さ240のときの幅(ゆがめず出すため)
   const tFace = (mood, key, x, y, h) => { const bw = Math.round(h * 0.95), pth = tPick(mood, key), tw = TW[(pth.match(/t(\d+)m?\.webp/) || [])[1]] || 228, w = Math.round(h * tw / 240); gfx.image(pth, x + Math.round((bw - w) / 2), y, w, h); return bw; }; // gfx.image で描く(imageTop は 先に描いた絵のうえに出る札で、カーソルを動かして手牌だけ描きなおすとき、消えてしまっていた)
@@ -976,7 +976,7 @@
     S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
@@ -1446,7 +1446,10 @@
       x += w + (i < items.length - 1 ? (it.t === 'l' && items[i + 1] && items[i + 1].t === 'c' ? gap + 10 : gap) : 0); });
   }
   function drawMap() {
-    const M = S.map; { const nw = __now(); if (!M.n) { M.n = 1; M.t0 = nw; M.f0 = nw; } else if (M.n === 1) { M.n = 2; if (nw - M.f0 > 400) M.t0 = nw - 150; } } /* 時計は、最初に描いたときから数える(最初の1コマが重くて止まっても、歩きだしてしまわないように) */
+    const M = S.map;
+    if (!M.ld) { M.ld = 1; /* 最初の一枚は軽く: 押したらすぐ反応させ、重い最初のコマは次に回す */ fill(0, 0, SW, SH, [20, 30, 44], 255); text('じゅんび中…', SW / 2, SH / 2 - 14, 30, [240, 232, 210], 'center'); dirty(); return; }
+    if (M.ld === 1) { M.ld = 2; try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70) gfx.free(1); } catch (e) {} M.tf = __now(); }
+    { const nw = __now(); if (!M.n) { M.n = 1; M.t0 = nw; M.f0 = nw; } else if (M.n === 1) { M.n = 2; if (nw - M.f0 > 400) M.t0 = nw - 150; } } /* 時計は、最初に描いたときから数える(最初の1コマが重くて止まっても、歩きだしてしまわないように) */
     mapTick(M); const t = __now() - M.t0, arrived = t >= M.endT, ease = Math.min(1, t / MAP_T.slide), eo = 1 - Math.pow(1 - ease, 3), CL = M.closing ? __now() - M.closing.t0 : -1, ox = CL >= 0 ? Math.round(Math.pow(Math.max(0, Math.min(1, (CL - 300) / 1400)), 3) * (SW - MAP_V.x0 + 40)) : Math.round((1 - eo) * (SW - MAP_V.x0 + 40)); // 巻物は 右から入ってくる(対局前の地図が終わるときは 右へ閉じる: 0.3秒後から 1.4秒、海は 0.9秒後から 1.3秒かけて 透明に)
     if (CL >= 2200) { S.map = null; dirty(); return; }
     const uiOn = CL < 0;
@@ -1511,6 +1514,7 @@
     else if (M.here) { if (uiOn) contPill(SW / 2, 6, 'Aボタンで スキップ'); } // 対局の前の地図: 自動で進む。 Aで すぐ進める
     else if (arrived && t - M.endT > 600) contPill(SW / 2, 6); // 説明を読んだあと、決定ボタンで進む(自動では進まない)
     if (M.ask) { const d = M.from, tr = d < M.cur, nm = MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国'), ai = M.ask.idx; fill(0, 0, SW, SH, [0, 0, 0], 110); panel(196, 96, 440, 232, 14, [252, 246, 228], [120, 84, 40], 4, 250); text(MAP_DAN[d] + '  ' + nm, 416, 106, fitSz(MAP_DAN[d] + '  ' + nm, 26, 400, 16), [150, 30, 20], 1); text(tr ? 'そのころの 相手と 戦います。' : 'いまの 段位の 相手と 戦います。', 416, 150, 20, [60, 40, 20], 1); text(tr ? 'ポイントは 半分。4位でも へりません。' : 'ポイントは ふつうに もらえます。', 416, 182, 18, [90, 66, 40], 1); if (tr) text('昇段は、いまの段位の街で。', 416, 208, 18, [90, 66, 40], 1); ['この街で ' + (tr ? '修行する' : '対戦する'), 'やめる'].forEach((l, i) => { const w = i ? 170 : 230, x2 = i ? 452 : 206, sel = ai === i; panel(x2, 252, w, 50, 10, sel ? YEL : [235, 235, 225], sel ? [160, 110, 0] : [110, 110, 110], sel ? 4 : 2, 255); text(l, x2 + w / 2, 267, 22, BLACK, 1); }); }
+    if (M.tf) { try { evlog('map-first', __now() - M.tf, 'avail=' + (gfx.mem ? gfx.mem()[1] : '?')); } catch (e) {} M.tf = 0; }
     if (arrived && !M.fin) { M.fin = true; if (!M.view && !M.intro) NSND.sfx('start', 0.7); }
     dirty();
   }
@@ -2441,13 +2445,13 @@
   const ez = (u) => { u = c01(u); return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; };
   const fmtC = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const SHOW = [ // dur: 絵が ぜんぶ 出そろうまでの秒数(決定ボタンを 1回押すと ここまで早送り、もう1回で つぎへ)
-    { mood: 'greet', mood2: 'advice', dur: 3.8, say: ['こんにちは! 麻雀先生なのだ。', '点数計算は むずかしそう…', 'そう 思っていませんか?'] },
-    { mood: 'advice', mood2: 'ok', dur: 6.4, art: 'why', vi: 'why', say: ['でもね、点数計算は 大事なのだ。', '分からないと「あと いくらで 勝てる」が', '計算できないのだ。'] },
-    { mood: 'cheer', mood2: 'ok', dur: 5.0, art: 'goal', vi: 'goal', say: ['初心者から 中級者を 目指して、', 'いっしょに 点数計算を 頑張るのだ!'] },
-    { mood: 'advice', mood2: 'ok', dur: 6.2, say: ['大丈夫! 符は あと回しなのだ。', 'まず 第1段階は「飜」だけ。', 'ここまでで 合格ラインです。'] },
-    { mood: 'advice', mood2: 'ok', dur: 6.4, say: ['やることは 4つだけなのだ。', '役を見つけて、飜を数えて、', '早見表を見れば 点数が 出るのだ。'] },
-    { mood: 'ok', mood2: 'cheer', dur: 5.2, say: ['この 早見表が 味方なのだ。', '3飜なら 子のロンは 3,900点。', '表は いつでも 開けるのだ。'] },
-    { mood: 'advice', mood2: 'ok', dur: 7.2, say: ['勉強は 小さく 区切ってあるのだ。', '読む → クイズ → 8割 正解で「合」。', '20ステップで 合格ライン!'] },
+    { mood: 'greetL', mood2: 'adviceL', dur: 3.8, say: ['こんにちは! 麻雀先生なのだ。', '点数計算は むずかしそう…', 'そう 思っていませんか?'] },
+    { mood: 'adviceL', mood2: 'okL', dur: 6.4, art: 'why', vi: 'why', say: ['でもね、点数計算は 大事なのだ。', '分からないと「あと いくらで 勝てる」が', '計算できないのだ。'] },
+    { mood: 'cheerL', mood2: 'okL', dur: 5.0, art: 'goal', vi: 'goal', say: ['初心者から 中級者を 目指して、', 'いっしょに 点数計算を 頑張るのだ!'] },
+    { mood: 'adviceL', mood2: 'okL', dur: 6.2, say: ['大丈夫! 符は あと回しなのだ。', 'まず 第1段階は「飜」だけ。', 'ここまでで 合格ラインです。'] },
+    { mood: 'adviceL', mood2: 'okL', dur: 6.4, say: ['やることは 4つだけなのだ。', '役を見つけて、飜を数えて、', '早見表を見れば 点数が 出るのだ。'] },
+    { mood: 'okL', mood2: 'cheerL', dur: 5.2, say: ['この 早見表が 味方なのだ。', '3飜なら 子のロンは 3,900点。', '表は いつでも 開けるのだ。'] },
+    { mood: 'adviceL', mood2: 'okL', dur: 7.2, say: ['勉強は 小さく 区切ってあるのだ。', '読む → クイズ → 8割 正解で「合」。', '20ステップで 合格ライン!'] },
     { mood: 'cheerL', mood2: 'cheerL', dur: 3.6, say: ['あなたも 簡単に 覚えられるのだ!', 'さあ、いっしょに はじめよう!'] },
   ];
   const showCache = (sh, i) => { const c = sh.cc || (sh.cc = {}); if (!c[i]) { const items = SHOW[i].say.map((ln) => { const ls = richWrap(ln, 24, 510); return { ls, h: richH(ls, 24) + 2 }; }); c[i] = { items, bh: Math.max(100, items.reduce((a, o) => a + o.h, 0) + 20) }; } return c[i]; }; // ふきだしの高さは、文(ふりがなで 行が高くなる)に あわせる
@@ -2559,7 +2563,7 @@
   function drawShow(L) {
     const sh = L.show, W = storyW();
     if (sh.wait) { // 1ページめの文字を 作りおわるまで(0.1秒ずつ。 そのあいだも 画面は 動き、音も止まらない)
-      if (!warmSlice(W, 100, W.endOf[0])) { showBg(true); text('はじめの おはなし', SW / 2, 8, 28, YEL, 1); tFace('greet', 'sh0', SW - 260, 196, 250); text('じゅんび中…', SW / 2, SH - 29, 20, [210, 225, 205], 1); dirty(); return; }
+      if (!warmSlice(W, 100, W.endOf[0])) { showBg(true); text('はじめの おはなし', SW / 2, 8, 28, YEL, 1); tFace('greetL', 'sh0', SW - 260, 196, 250); text('じゅんび中…', SW / 2, SH - 29, 20, [210, 225, 205], 1); dirty(); return; }
       sh.wait = false; sh.t0 = __now(); showVoice(sh, 0);
     }
     if (sh.pend != null && warmSlice(W, 100, W.endOf[sh.pend])) { const n = sh.pend; sh.pend = null; showGo(sh, n); } // つぎのページの文字が できた

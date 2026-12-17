@@ -68,6 +68,7 @@
       const c3 = new Array(34).fill(0);
       ts.forEach((t) => c3[t]++);
       if (c3.some((n) => n > 3)) continue;
+      if (n === 14 && MJ.shanten(c3, 0) < 0) continue; // すでに和了(アガリ)の形は出さない(「どれを切る?」にならない)
       const p2 = new Pool();
       p2.used = new Set(pool.used);
       const tiles = p2.takeMany(ts);
@@ -341,6 +342,23 @@
     ittsu: ['一気通貫', '同じ色で123・456・789の順子をそろえる役(門前2飜/鳴き1飜)。'],
     sanshoku: ['三色同順', '萬子・筒子・索子で同じ数字の順子(例:234)をそろえる役(門前2飜/鳴き1飜)。'],
   };
+  const YAKU_HAN = { tanyao: 1, yakuhai: 1, pinfu: 1, chiitoi: 2, toitoi: 2, ittsu: 2, sanshoku: 2, honitsu: 3 }; // 各役の飜(門前の目安): 点数の高い役を優先して答えにする
+  /* その手牌(13枚)で、各役が「狙える形」かどうか(おおまかな目安)。 出題の答えが ひとつに決まるか調べるのに使う */
+  function yakuViable(c) {
+    const v = {}; let yao = 0, honors = 0, pairs = 0, trips = 0, dr = false; const suit = [0, 0, 0];
+    for (let t = 0; t < 34; t++) { if (!c[t]) continue; if (MJ.isYaochu(t)) yao += c[t]; if (t >= 27) honors += c[t]; else suit[(t / 9) | 0] += c[t]; if (c[t] >= 2) pairs++; if (c[t] >= 3) trips++; if (t >= 31 && c[t] >= 2) dr = true; }
+    v.tanyao = yao <= 3;
+    v.chiitoi = pairs >= 5;
+    v.honitsu = Math.max(...suit) + honors >= 11;
+    v.yakuhai = dr || (honors >= 2 && [27, 28, 29, 30, 31, 32, 33].some((t) => c[t] >= 2));
+    v.toitoi = trips >= 2 && pairs >= 4;
+    v.pinfu = honors === 0 && trips === 0 && pairs <= 1;
+    let it = false, ss = false;
+    for (let s = 0; s < 3; s++) { let blocks = 0; for (let b = 0; b < 3; b++) { const x = s * 9 + b * 3; if (c[x] && c[x + 1] && c[x + 2]) blocks += 2; else if ((c[x] ? 1 : 0) + (c[x + 1] ? 1 : 0) + (c[x + 2] ? 1 : 0) >= 2) blocks += 1; } if (blocks >= 5) it = true; }
+    for (let r = 0; r < 7; r++) { let n = 0; for (let s = 0; s < 3; s++) { const x = s * 9 + r; n += (c[x] ? 1 : 0) + (c[x + 1] ? 1 : 0) + (c[x + 2] ? 1 : 0) >= 2 ? 1 : 0; } if (n === 3) ss = true; }
+    v.ittsu = it; v.sanshoku = ss;
+    return v;
+  }
   function genYaku() {
     const kinds = Object.keys(YAKU_INFO);
     for (let tries = 0; tries < 300; tries++) {
@@ -365,7 +383,6 @@
         for (let i = 0; i < 3; i++) ts.push(...(Math.random() < 0.6 ? shun(s0, rnd(7)) : koutsu(s0 * 9 + rnd(9))));
         ts.push(...koutsu(27 + rnd(7)));
         const ph = 27 + rnd(7); ts.push(ph);
-        ts.splice(rnd(ts.length), 1);
         if (Math.random() < 0.5) ts.splice(rnd(ts.length), 1, s1 * 9 + rnd(9));
       } else if (k === 'yakuhai') {
         const d = 31 + rnd(3);
@@ -380,10 +397,10 @@
         const idx = ts.findIndex((t, i) => i % 3 === 0 && i < 12 && t % 9 >= 1 && t % 9 <= 5);
         if (idx < 0) continue;
         ts.splice(idx, 1);
-      } else if (k === 'toitoi') {
-        for (let i = 0; i < 3; i++) ts.push(...koutsu(Math.random() < 0.25 ? 27 + rnd(7) : pick(S) * 9 + rnd(9)));
-        const a = pick(S) * 9 + rnd(9), b = pick(S) * 9 + rnd(9);
-        ts.push(a, a, b, b);
+      } else if (k === 'toitoi') { // 刻子2つ+対子3つ(3つめの刻子は まだ)。 刻子3つ+対子2つだと もうテンパイ(三暗刻のシャンポン待ち)で、出題の「まだテンパイしていません」と くいちがう
+        for (let i = 0; i < 2; i++) ts.push(...koutsu(Math.random() < 0.25 ? 27 + rnd(7) : pick(S) * 9 + rnd(9)));
+        for (let i = 0; i < 3; i++) { const a = Math.random() < 0.25 ? 27 + rnd(7) : pick(S) * 9 + rnd(9); ts.push(a, a); }
+        ts.push(rnd(27));
       } else if (k === 'ittsu') {
         const s = s0;
         ts.push(...shun(s, 0), ...shun(s, 3), s * 9 + 6, s * 9 + 7);
@@ -398,10 +415,21 @@
         ts = ts.slice(0, 13);
       }
       if (ts.length !== 13) { if (ts.length === 14) ts.splice(rnd(14), 1); else continue; }
+      { // テンパイしてしまう形は、1枚を別の牌に かえて「まだテンパイしていない」形にする
+        const cn = (a) => { const c = Array(34).fill(0); a.forEach((t) => c[t]++); return c; };
+        for (let m = 0; m < 10 && MJ.shanten(cn(ts), 0) <= 0; m++) { const i = rnd(13), old = ts[i]; ts[i] = rnd(27); if (MJ.shanten(cn(ts), 0) <= 0) ts[i] = old; }
+      }
       const hand = pool.takeMany(ts);
       if (!hand) continue;
       sortTiles(hand);
-      const names = Object.keys(YAKU_INFO).filter((x) => x !== k);
+      const cnt = MJ.toCounts(hand);
+      if (MJ.shanten(cnt, 0) <= 0) continue; // もうテンパイの手は、「まだテンパイしていません」と くいちがうので出さない
+      const via = yakuViable(cnt);
+      if (!via[k]) continue; // 答えの役が、手牌から ほんとうに狙える形か
+      // 「いちばん狙いやすい役」は、点数の高い役を優先する: 手で狙えるほかの役に、答えより高い役が あれば その出題はやめる。 選択肢にも、その手で狙える役は 入れない(迷わないように)
+      if (Object.keys(via).some((x) => x !== k && via[x] && YAKU_HAN[x] > YAKU_HAN[k])) continue;
+      const names = Object.keys(YAKU_INFO).filter((x) => x !== k && !via[x]);
+      if (names.length < 3) continue;
       const opts = MJ.shuffle([k].concat(MJ.shuffle(names).slice(0, 3)));
       return {
         cat: 'yaku', kind: 'choice', title: 'どの役を狙う?', hand, g: mock({ hand, doraInd: [pool.take(rnd(27))], chars: [] }),
