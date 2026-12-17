@@ -271,8 +271,23 @@
     if (focus) rrect(x - 3, y - 3, w + 6, h + 6, 7, [255, 255, 255]); rrect(x, y, w, h, 4, c2); rrect(x, y, w, h - 3, 4, c1);
     lines.forEach((l, i) => text(l, x + w / 2, cty(y + (h - 3) / 2 + (i - (lines.length - 1) / 2) * (sz + 3), sz), sz, WHITE, 1)); // 字面(インク)の中心を、ボタンの面の上下の まんなかに
   }
+  /* ---- 麻雀先生が「解説」ボタンの うしろから 出てきて、右の あいている所で 踊る(応援 / リーチ / ピンチ) ---- */
+  const SD = { // 種類ごとに、似た絵の組(出るたびに ランダムで 1組えらぶ)。 ゆっくり 切りかえる
+    cheer: { vs: [[1, 4], [9, 24], [0, 5], [10, 25], [20, 15], [16, 10]], step: 950, sway: 4, hop: 6, dur: 5000 },
+    reach: { vs: [[3, 25], [3, 29], [25, 29], [27, 3]], step: 850, sway: 3, hop: 5, dur: 4200 },
+    sad: { vs: [[13, 14], [14, 13], [13, 21]], step: 1100, sway: 2, hop: 0, dur: 5000 } }, SD_IN = 520, SD_OUT = 420, SD_DEMO = ['cheer', 'reach', 'sad']; // 絵は 足までの 全身(img/sensei/f_番号.webp)
+  function sdPlay(kind) { const C = SD[kind]; S.sd = { kind, t0: __now(), fr: C.vs[Math.floor(Math.random() * C.vs.length)] }; dirty(); }
+  window.__sdPlay = (k) => { if (!S.game || S.mode !== 'game' || !SD[k]) return false; sdPlay(k); return true; }; // シミュレーターの ボタンから(対局中だけ)
+  function sdDemoTick() { const Dm = S.sdDemo; if (!Dm || S.sd) return; if (!Dm.t1) Dm.t1 = __now(); if (__now() - Dm.t1 < 1100) { dirty(); return; } sdPlay(SD_DEMO[Dm.i % 3]); Dm.i++; Dm.t1 = 0; } // 参考: 3つを つづけて 見せる(デバッグ)
+  function drawDancer(bx, by, topLim) { // bx: 中心 / by: 「解説」ボタンの 上の端
+    const D = S.sd; if (!D) return; const C = SD[D.kind], u = __now() - D.t0, tot = SD_IN + C.dur + SD_OUT; if (u >= tot) { S.sd = null; return; }
+    const h0 = Math.max(56, Math.min(80, by - topLim)), w0 = Math.round(h0 * 134 / 151), e = u < SD_IN ? eBack(u / SD_IN) : u > SD_IN + C.dur ? 1 - ez((u - SD_IN - C.dur) / SD_OUT) : 1; // せり上がる(ぽんと はずむ) / 戻るときは すっと ひっこむ
+    const w = u - SD_IN, fi = w < 0 ? 0 : Math.floor(w / C.step) % D.fr.length, ph = Math.abs(Math.sin(Math.max(0, w) / C.step * Math.PI)), ang = Math.sin(Math.max(0, w) / C.step * Math.PI) * C.sway * (w < 0 ? 0 : 1), hop = w > 0 && w < C.dur ? -Math.round(ph * C.hop) : 0;
+    const y = Math.round(by + 5 - h0 * e) + hop; gfx.clip(0, 0, SW, by + 8); gfx.imageRot('img/sensei/f_' + String(D.fr[fi]).padStart(2, '0') + '.webp', Math.round(bx - w0 / 2), y, w0, h0, 255, Math.round(ang * 10) / 10); gfx.clip(); dirty(); // 足まで全身。 ボタンの 上に 立つ(出てくるときは ボタンの うしろから)
+  }
   function drawSide(g) {
-    const f = S.side ? S.side.idx : -1;
+    const f = S.side ? S.side.idx : -1; let topLim = 90; sdDemoTick();
+    if (S.sdPend && !S.sd && !S.deal && !S.banner && !S.result && !S.cutin && !S.coach) { const k = S.sdPend; S.sdPend = null; sdPlay(k); }
     sbtn(726, 6, 64, 32, [235, 120, 30], [160, 70, 10], [''], f === 0, 13); text('MENU', 765, 14, 15, WHITE, 1); [0, 1, 2].forEach((i) => fill(731, 15 + i * 5, 10, 2, WHITE));
     sbtn(796, 6, 30, 32, [50, 90, 160], [25, 50, 100], [''], f === 3, 13); fill(803, 17, 4, 10, WHITE); fill(807, 14, 3, 16, WHITE); fill(810, 11, 3, 22, WHITE); fill(816, 17, 2, 10, WHITE);
     if (g.tenka) { rrect(728, 92, 98, 22, 8, [190, 40, 40]); text('天下分け目', 777, 96, 14, WHITE, 1); } // 家康と黄門が そろった 一戦
@@ -283,12 +298,12 @@
       const w = waitInfoOf(g);
       if (w) { // あたり牌: 4種類までは大きく(2列)、それより多いときだけ小さく(3列)
         const big = w.length <= 4, cols = big ? 2 : 3, rows = Math.ceil(w.length / cols), tw = big ? 38 : 28, th = big ? 50 : 38, pitch = big ? 46 : 32, rh = big ? 74 : 58, fs = big ? 16 : 14;
-        const ph = 34 + rows * rh + (w[0].fu ? 22 : 0); panel(726, 88, 100, ph, 10, [6, 44, 26], [255, 220, 40], 2, 235); text(w[0].plan ? '待ち(予定)' : 'あたり牌', 776, 92, w[0].plan ? 17 : 18, YEL, 1);
+        const ph = 34 + rows * rh + (w[0].fu ? 22 : 0); topLim = 88 + ph + 2; panel(726, 88, 100, ph, 10, [6, 44, 26], [255, 220, 40], 2, 235); text(w[0].plan ? '待ち(予定)' : 'あたり牌', 776, 92, w[0].plan ? 17 : 18, YEL, 1);
         w.forEach((x, i) => { const tx = 731 + (i % cols) * pitch + (big ? 2 : 0), ty = 118 + Math.floor(i / cols) * rh; tile(x.t, tx, ty, tw, th); text('あと' + x.left, tx + tw / 2, ty + th + 2, fs, WHITE, 1); });
         if (w[0].fu) text('フリテン', 776, 88 + ph - 24, 16, [255, 120, 100], 1); }
     }
-    const dy = g.practice ? -30 : 0; // 練習・観戦は ボタンが1つ多いので、全体を上へ(下が、画面で切れない)
-    sbtn(726, 322 + dy, 100, 46, [40, 90, 190], [20, 50, 120], [''], f === 1, 24); gfx.image('img/teacher/t12.webp', 730, 324 + dy, 38, 40, 255); text('解説', 792, cty(343.5 + dy, 22), 22, WHITE, 1);
+    const dy = g.practice ? -30 : 0; if ((g.tenka || g.town != null || g.practice) && topLim < 118) topLim = 118; drawDancer(776, 322 + dy, topLim); // 先生は 「解説」ボタンの うしろから出てくる(ボタンを あとで 描く)。 // 練習・観戦は ボタンが1つ多いので、全体を上へ(下が、画面で切れない)
+    sbtn(726, 322 + dy, 100, 46, [40, 90, 190], [20, 50, 120], [''], f === 1, 24); if (!S.sd) gfx.image('img/teacher/t12.webp', 730, 324 + dy, 38, 40, 255); /* 先生が 出ているあいだは、ボタンの 先生の絵は 消す */ text('解説', 792, cty(343.5 + dy, 22), 22, WHITE, 1);
     sbtn(726, 376 + dy, 100, 56, teacherOn() ? [30, 120, 80] : [90, 90, 90], teacherOn() ? [15, 70, 45] : [50, 50, 50], ['麻雀先生', teacherOn() ? 'あり' : 'なし'], f === 2, 19);
     if (g.practice) sbtn(726, 410, 100, 28, g.openHands ? [190, 110, 30] : [90, 90, 90], g.openHands ? [110, 60, 10] : [50, 50, 50], [g.openHands ? '手牌を とじる' : '全員の手牌'], f === 4, 14); // 練習・観戦: 全員の手牌を ひらく/とじる
   }
@@ -966,7 +981,7 @@
   window.__mapPreview = (d) => { S.dbgMapDan = d; S.mode = 'dbg'; S.dbgIdx = 7; dbgKey('ok'); dirty(); return true; }; // 試験用
   window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
   /* DEBUG-BEGIN(デバッグ用の画面: 設定の「デバッグ」。 あとで、このブロックと、設定の項目 dbg と、rank.js の debugSetPt を消す) */
-  const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', '地図「いまここ」の確認(声つき)', '東四局: 自分が 2万点以上 リード(圧勝ボーナス)', '満貫以上で 上がれる 配牌(ツモ)', 'もどる'];
+  const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', '地図「いまここ」の確認(声つき)', '東四局: 自分が 2万点以上 リード(圧勝ボーナス)', '満貫以上で 上がれる 配牌(ツモ)', '麻雀先生が ボタンから出て ダンス(参考: 応援→リーチ→ピンチ)', 'もどる'];
   const tt = (str) => { const o = []; let n = []; for (const c of str) { if (c >= '1' && c <= '9') n.push(+c); else { const b = { m: 0, p: 9, s: 18, z: 27 }[c]; n.forEach((x) => o.push(b + x - 1)); n = []; } } return o; }; // 牌の書きかた: 234m=二三四萬 / p=筒 / s=索 / z=字(1東2南3西4北5白6發7中)
   const DBG_LIM = [['満貫', '234m567m888m555z4z', '4z', '9m'], ['跳満', '234m456m678m888m9m', '9m', '1z'], ['倍満', '112233m555m789m9m', '9m', '3s'], ['三倍満', '1122334455667m', '7m', '3s'], ['数え役満', '1122334455667m', '7m', '3m'], ['役満', '123m555z666z777z4z', '4z', '3s']]; // [名前, 手牌13枚, 上がり牌(最初のツモ), ドラ表示牌]。 どれも 門前ツモ(自分が親)。 数え役満は ドラ2つで 13飜
   { const orig = MJ.Game.prototype.setupHand; MJ.Game.prototype.setupHand = function () { orig.call(this); const R = S.dbgRig; if (R && !this.fast) { S.dbgRig = null; try { dbgRig(this, R); } catch (e) { print('dbg rig err ' + e); } } }; } // 配牌(最初の1回だけ)を、きめた手に すりかえる
@@ -981,7 +996,7 @@
     gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 150);
     text('デバッグ(あとで消します)', SW / 2, 8, 28, YEL, 1);
     const R = MJ.Rank, st = R.get(), DANS = R.DAN, nx = DANS[st.dan + 1];
-    DBG_ROWS.forEach((l, i) => { const y = 36 + i * 31, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 28, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 1, i === 7 ? 19 : 21, BLACK); if (i === 9) { const L = DBG_LIM[S.dbgLim || 0]; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(L[0], 610, y + 2, 21, [190, 60, 40], 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); } if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(d < 0 ? '初回(旅のはじまり)' : MJ.DAN_NAME(d) + '・' + townName(d), 610, y + 2, 19, BLACK, 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); }
+    DBG_ROWS.forEach((l, i) => { const y = 34 + i * 28.5, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 26, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 1, i === 7 ? 19 : 21, BLACK); if (i === 9) { const L = DBG_LIM[S.dbgLim || 0]; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(L[0], 610, y + 2, 21, [190, 60, 40], 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); } if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(d < 0 ? '初回(旅のはじまり)' : MJ.DAN_NAME(d) + '・' + townName(d), 610, y + 2, 19, BLACK, 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); }
       if (i === 0) { text('◀', 470, y + 2, 22, [90, 90, 80], 1); text(comma(st.pt) + '点', 560, y + 1, 23, BLACK, 1); text('▶', 664, y + 2, 22, [90, 90, 80], 1); } });
     text('いまの段位: ' + MJ.DAN_NAME(st.dan) + (nx && nx[1] >= 99999 ? '    永世名人へは 天下分け目で 1位' : nx ? '    つぎの段(' + nx[0] + ')まで あと ' + comma(Math.max(0, nx[1] - st.pt)) + '点' : ''), SW / 2, 382, 20, [255, 236, 170], 1);
     { const di = S.dbgIdx || 0, hint = di === 8 ? '東四局・あなた 50000点 / ほか 20000・15000・15000点(30000点差)。 1位で終われば 圧勝ボーナス' : di === 9 ? '◀ ▶ で 種類。 決定 → 東一局・あなたが親。 最初のツモで 上がれます(ツモを えらぶ)' : '経験値: ◀ ▶ で 10点ずつ(長押しで はやく)。 対局は、そのまま はじまります'; text(hint, SW / 2, 407, 17, [205, 224, 212], 1); }
@@ -1003,7 +1018,8 @@
     else if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; S.mode = 'menu'; S.hjU = 0; startMap({ from: Math.max(0, d), to: Math.max(0, d), here: true, preview: true, first: d < 0 }, () => { S.mode = 'dbg'; dirty(); }); } // 地図「いまここ」を、段位をえらんで 見る(声も 流れる)
     else if (i === 8) { S.mode = 'menu'; S.rankScr = null; startGame({ length: 'east', chars: pickChars(null, false).map((c) => c.id), dealer: (Math.floor(Math.random() * 4) + 3) % 4, kyoku: 3, honba: 0, kyotaku: 0, roundWind: 0, handCount: 3, scores: [50000, 20000, 15000, 15000] }, {}); } // 東四局。 あなた50000点・ほか20000/15000/15000点(30000点差)。 1位で終われば 圧勝ボーナス(2位と2万点以上)
     else if (i === 9) { const L = DBG_LIM[S.dbgLim || 0]; S.dbgRig = { hand: tt(L[1]), win: tt(L[2])[0], dora: tt(L[3])[0] }; S.mode = 'menu'; S.rankScr = null; startGame({ length: 'east', chars: pickChars(null, false).map((c) => c.id), dealer: 0, kyoku: 0, honba: 0, kyotaku: 0, roundWind: 0, handCount: 0, scores: [25000, 25000, 25000, 25000] }, {}); } // 東一局・自分が親。 配牌をすりかえて、最初のツモで 満貫以上の上がり
-    else if (i === 10) S.mode = 'settings';
+    else if (i === 10) { S.mode = 'menu'; S.rankScr = null; startGame({ length: 'east', chars: pickChars(null, false).map((c) => c.id), dealer: 0, kyoku: 3, honba: 0, kyotaku: 0, roundWind: 0, handCount: 3, scores: [50000, 20000, 15000, 15000] }, {}); S.sdDemo = { i: 0 }; } // 先生のダンスの参考(おうえん → リーチ → ピンチ を くりかえす)
+    else if (i === 11) S.mode = 'settings';
   }
   /* DEBUG-END */
   /* ---------- 対局のはじめの演出: 顔の登場 → 東一局 → 勝負! → サイコロ ---------- */
@@ -3718,7 +3734,7 @@
     speak(g, p, t, ms) { // セリフは、ポン・チー・リーチなどの宣言や、ほかの人のセリフが終わるまで待ってから、1人ずつ出す(かぶらないように)
       ms = ms || Math.max(2800, Math.min(4800, 1300 + String(t).length * 110)); tl('say-queue ' + (p && p.name)); (S.sayQ || (S.sayQ = [])).push({ g, p, t, ms, t0: __now() }); pumpSay();
     },
-    banner(g, p, t, opt) { tl('banner ' + t + ' ' + (p && p.name)); if (opt && opt.quiet) { if (!g.fast && !S.result) { NSND.call(p, t); NSND.sfx({ 'ロン': 'ron', 'ツモ': 'tsumo' }[t]); } return sleep(g.fast ? 0 : 350); } S.banner = { text: t, t0: __now(), p, call: true }; if (p && p.isHuman) setMood({ 'リーチ': 'fight', 'ポン': 'call', 'チー': 'call', 'カン': 'call', 'ロン': 'point', 'ツモ': 'happy' }[t] || 'normal', 4000); dirty(); if (!g.fast && !S.result) { NSND.call(p, t); NSND.sfx({ 'リーチ': 'riichi', 'ポン': 'call', 'チー': 'call', 'カン': 'kan', 'ロン': 'ron', 'ツモ': 'tsumo' }[t]); } return sleep(g.fast ? 0 : 1150).then(() => { S.banner = null; dirty(); }); },
+    banner(g, p, t, opt) { tl('banner ' + t + ' ' + (p && p.name)); if (opt && opt.quiet) { if (!g.fast && !S.result) { NSND.call(p, t); NSND.sfx({ 'ロン': 'ron', 'ツモ': 'tsumo' }[t]); } return sleep(g.fast ? 0 : 350); } S.banner = { text: t, t0: __now(), p, call: true }; if (t === 'リーチ' && p && p.isHuman && teacherOn() && !g.watching && !g.practice) S.sdPend = 'reach'; if (p && p.isHuman) setMood({ 'リーチ': 'fight', 'ポン': 'call', 'チー': 'call', 'カン': 'call', 'ロン': 'point', 'ツモ': 'happy' }[t] || 'normal', 4000); dirty(); if (!g.fast && !S.result) { NSND.call(p, t); NSND.sfx({ 'リーチ': 'riichi', 'ポン': 'call', 'チー': 'call', 'カン': 'kan', 'ロン': 'ron', 'ツモ': 'tsumo' }[t]); } return sleep(g.fast ? 0 : 1150).then(() => { S.banner = null; dirty(); }); },
     dealAnim(g) { return new Promise((res) => { const t0 = __now(); const poll = () => { if (!S.deal || g.stopped || S.game !== g || __now() - t0 > 6000) { setTimeout(res, 80); return; } setTimeout(poll, 40); }; poll(); }); }, // 配牌と「牌をそろえる」アニメが終わるまで、最初の番の重い計算(麻雀先生・危険度など)を はじめない(実機で、そろえる最中に 計算が 重なって 引っかかっていた)
     resumeBgm(g) { try { S.game = g; NSND.game(g); } catch (e) { /* ignore */ } }, // 局の途中から つづきから 再開したとき: 保存した曲(なければ 新しく えらんだ曲)を 流す
     handStart(g) {
@@ -3730,6 +3746,12 @@
         const me = g.players[0], rk = 1 + g.players.filter((q) => q.score > me.score).length, even = g.players.every((q) => q.score === me.score);
         setMood((g.isOras && g.isOras()) ? 'dokidoki' : S.carryMood || (even ? 'normal' : rk === 1 ? 'smug' : rk === 4 ? 'fight' : 'focus')); S.carryMood = null;
       }
+      try { // 麻雀先生が 出るきっかけ(麻雀先生「あり」のときだけ。 1局に1回まで)
+        const me = g.players[0], rk = 1 + g.players.filter((q) => q.score > me.score).length; let kind = S.carrySd || null; S.carrySd = null;
+        if (!kind && g.isOras && g.isOras() && rk === 4) kind = 'sad'; // 最下位で 最後の局
+        if (!kind && rk === 1 && (g.handCount || 0) > 0 && (g.handCount || 0) - (S.sdHc == null ? -9 : S.sdHc) >= 2) kind = 'cheer'; // 1位(出しすぎないよう、2局に1回まで)
+        if (kind && teacherOn() && !g.watching && !g.practice) { S.sdPend = kind; S.sdHc = g.handCount || 0; }
+      } catch (e) { /* ignore */ }
       let vlen = 0; if (S.skipKyokuVoice) S.skipKyokuVoice = false; else { try { vlen = NSND.readKyoku(g) || 0; } catch (e) { /* ignore */ } }
       const sb = S.skipBanner; S.skipBanner = false;
       if (!sb) S.banner = { text: g.kyokuLabel(), t0: __now(), oras: !!(g.isOras && g.isOras()) };
@@ -3800,6 +3822,7 @@
       if (r.type === 'win' && !r.wins.some((w) => w.winner.isHuman) && !(r.delta[0] < 0) && r.wins.some((w) => !w.tsumo)) NSND.resultCpuRon(); // CPUが、別のCPUからロン(自分は関係ない)
       const iWon = r.type === 'win' && r.wins.some((w) => w.winner.isHuman), iLost = r.type === 'win' && !iWon && r.delta && r.delta[0] < 0;
       setMood(r.type !== 'win' ? 'relief' : iWon ? 'win' : iLost ? 'shock' : 'focus'); S.carryMood = iLost ? 'grumpy' : iWon ? 'laugh' : null;
+      try { const big = r.type === 'win' && r.wins.some((w) => { const pp = w.pay || {}, base = !w.tsumo ? (pp.ron || 0) : (w.winner.seat === g.dealer ? (pp.each || 0) * 3 : (pp.fromOther || 0) * 2 + (pp.fromDealer || 0)); return !w.winner.isHuman && base >= 8000; }); S.carrySd = iLost && big ? 'sad' : iWon ? 'cheer' : null; } catch (e) { S.carrySd = null; } // 次の局のはじめに 先生が 出る(満貫以上を 打ち込んだ → ピンチ / 上がった → おうえん)
       if (r.type !== 'win') {
         return (async () => {
           if (!g.fast && !r.abort) { await sleep(900); if (g.stopped) return; S.bub = {}; S.sayQ = []; S.ryu = { t0: __now() }; NSND.sfx('slam'); /* 流局のテロップが出るときは、出ているセリフ・待っているセリフを、先に消す(顔だけ消える・声だけ残る、をなくす) */ setTimeout(() => { try { NSND.speak(['x:りゅうきょく']); } catch (e) { /* ignore */ } }, 450); dirty(); await sleep(1950); S.ryu = null; dirty(); if (g.stopped) return; } // 最後の牌のあと、ひと呼吸 → 「流局」が左から流れてきて止まる(Edge版と同じ)
@@ -3915,6 +3938,7 @@
   /* 親が決まったあと: 「東一局!」「勝負!」(顔・文字・声)。そのあと、すぐ配牌へ */
   const startIntro = (g) => new Promise((res) => { if (g.resumed || g.fast) { res(); return; } S.intro = { t0: __now(), done: () => { S.skipBanner = true; res(); } }; NSND.sfx('slam'); dirty(); });
   async function startGame(sn, opt) {
+    S.sdDemo = null; S.sd = null; S.sdPend = null; S.carrySd = null; S.sdHc = null;
     tl('startGame'); try { if (typeof gfx.preload === 'function') gfx.preload('img/battle_bg.webp'); MCH_ALL.forEach((f) => gfx.preload(f)); } catch (e) { /* ignore */ } /* はじまりの背景の絵を 先に読みこむ(顔の登場で はじめて出すときに 画面が止まらないように) */ S.ura = null; S.mood = null; S.moodUntil = 0; S.carryMood = null; /* 前の対局の表情(負けの顔など)を持ち越さない。 サイコロの画面は、最初の局の表情が決まる前に出る */ S.mode = 'game'; S.tmsgShown = 0; dirty(); opt = opt || {}; let town = opt.town != null ? opt.town : sn && sn.town; try { if (opt.practice || town == null || town >= (MJ.Rank.get().dan || 0)) town = null; } catch (e) { town = null; }
     let ease = 0, ctown = town; if (!opt.practice && town == null) { try { ease = sn && sn.ease != null ? sn.ease : MJ.Rank.ease(); const dn0 = MJ.Rank.get().dan || 0, ct = Math.max(0, dn0 - ease); if (ease > 0 && ct < dn0) ctown = ct; else ease = 0; } catch (e) { ease = 0; } } // 不調のときは、2段(ひどいときは4段)ぶん やさしい相手(ポイントは そのまま)。 画面には 出さない // 修行: 地図で、いまの段位より下の街を選んだとき
     const chars = opt.practice ? opt.chars : sn && sn.chars ? sn.chars.map((id) => MJ.CHARS.find((c) => c.id === id)).filter(Boolean) : [];

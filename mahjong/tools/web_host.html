@@ -72,6 +72,9 @@
     <button class="btn" id="promoBtn">昇段の演出テスト</button>
     <button class="btn" id="uraBtn">裏ドラ確認アニメ(1枚)</button>
     <button class="btn" id="uraBtn2">裏ドラ確認アニメ(カン・2枚)</button>
+    <button class="btn" id="sdBtn1">先生ダンス: 応援</button>
+    <button class="btn" id="sdBtn2">先生ダンス: リーチ</button>
+    <button class="btn" id="sdBtn3">先生ダンス: ピンチ</button>
   </div>
   <p class="note">実機のPi Zero W(CPU 1コア)の遅さを、処理時間を「×N」して待つことで真似ています。画面の描画(GPU)や音は再現しません。キーボードの矢印・Enter・Escでも操作できます。</p>
 </div>
@@ -206,6 +209,7 @@
   $('slow').addEventListener('change', (e) => { const v = e.target.value; piMode = v.indexOf('pi') === 0; piF = v === 'pi2' ? 2 : v === 'pi4' ? 4 : 1; slow = piMode ? 10 * piF : +v; });
   $('uraBtn').addEventListener('click', () => { if (typeof window.__uraDemoStart === 'function') window.__uraDemoStart(1); });
   $('uraBtn2').addEventListener('click', () => { if (typeof window.__uraDemoStart === 'function') window.__uraDemoStart(2); });
+  [['sdBtn1', 'cheer'], ['sdBtn2', 'reach'], ['sdBtn3', 'sad']].forEach((q) => $(q[0]).addEventListener('click', () => { if (typeof window.__sdPlay === 'function') window.__sdPlay(q[1]); })); // 対局中に 先生のダンスを 見る
   $('promoBtn').addEventListener('click', () => { if (typeof window.__openPromo === 'function' && !window.__openPromo()) { /* 対局中は 開けない */ } });
   $('statBtn').addEventListener('click', () => { showStat = !showStat; $('stat').hidden = !showStat; $('statBtn').classList.toggle('on', showStat); });
   document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { forceDraw = true; });
