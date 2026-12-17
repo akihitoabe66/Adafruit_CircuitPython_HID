@@ -2416,8 +2416,8 @@
   const fmtC = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const SHOW = [ // dur: 絵が ぜんぶ 出そろうまでの秒数(決定ボタンを 1回押すと ここまで早送り、もう1回で つぎへ)
     { mood: 'greet', mood2: 'advice', dur: 3.8, say: ['こんにちは! 麻雀先生なのだ。', '点数計算は むずかしそう…', 'そう 思っていませんか?'] },
-    { mood: 'advice', mood2: 'ok', dur: 6.4, art: 'why', vi: -1, say: ['でも、点数計算は 大事なのだ。', '分からないと「あと いくらで 勝てる」が', '計算できないのだ。'] },
-    { mood: 'cheer', mood2: 'ok', dur: 5.0, art: 'goal', vi: -1, say: ['初心者から 中級者を めざして、', 'いっしょに 点数計算を 頑張るのだ!'] },
+    { mood: 'advice', mood2: 'ok', dur: 6.4, art: 'why', vi: 'why', say: ['でも、点数計算は 大事なのだ。', '分からないと「あと いくらで 勝てる」が', '計算できないのだ。'] },
+    { mood: 'cheer', mood2: 'ok', dur: 5.0, art: 'goal', vi: 'goal', say: ['初心者から 中級者を めざして、', 'いっしょに 点数計算を 頑張るのだ!'] },
     { mood: 'advice', mood2: 'ok', dur: 6.2, say: ['大丈夫! 符は あと回しなのだ。', 'まず 第1段階は「飜」だけ。', 'ここまでで 合格ラインです。'] },
     { mood: 'advice', mood2: 'ok', dur: 6.4, say: ['やることは 4つだけなのだ。', '役を見つけて、飜を数えて、', '早見表を見れば 点数が 出るのだ。'] },
     { mood: 'ok', mood2: 'cheer', dur: 5.2, say: ['この 早見表が 味方なのだ。', '3飜なら 子のロンは 3,900点。', '表は いつでも 開けるのだ。'] },
@@ -2431,7 +2431,7 @@
   const storyW = () => S.stw || (S.stw = storyWarmer());
   const storyReady = (n) => typeof gfx.dry !== 'function' || storyW().wi >= storyW().endOf[n];
   function storyPre() { if (typeof gfx.dry !== 'function' || S.stOff) return; const W = S.stw || (S.stw = storyWarmer()); if (W.wi < W.n) { try { warmSlice(W, 40); } catch (e) { S.stOff = true; } } }
-  function showVoice(sh, i) { const vi = SHOW[i].vi != null ? SHOW[i].vi : i > 2 ? i - 2 : i; /* 「なぜ 点数計算?」(2枚め)には 声が まだ ない: あとの ページは 声の番号を ひとつ ずらす */ // ページを開いたとき、ふきだしの 1行目の声(v:sh_0〜5)。 ふきだしが 出はじめるころに 聞こえるよう、少し待つ(声の頭に 0.3秒の無音が ある)。 ページを かえたら 前の声は 止まり、次の声が 鳴る
+  function showVoice(sh, i) { const vi = SHOW[i].vi != null ? SHOW[i].vi : i > 2 ? i - 2 : i; /* 2・3枚め(why / goal)の声は v:sh_why / v:sh_goal(ファイルが あれば鳴る)。 あとの ページは 声の番号を 2つ ずらす */ // ページを開いたとき、ふきだしの 1行目の声(v:sh_0〜5)。 ふきだしが 出はじめるころに 聞こえるよう、少し待つ(声の頭に 0.3秒の無音が ある)。 ページを かえたら 前の声は 止まり、次の声が 鳴る
     setTimeout(() => { try { if (S.mode === 'learn' && S.learn && S.learn.view === 'show' && S.learn.show === sh && sh.i === i && NSND.has('v:sh_' + vi)) NSND.speakSoft(['v:sh_' + vi]); } catch (e) { /* ignore */ } }, 600);
   }
   function startShow(L) { L.view = 'show'; L.show = { i: 0, t0: __now(), prev: null, fx: {}, cc: {}, wait: true }; dirty(); } // wait: 1ページめの文字を 作りおわるまで(ふだんは 一瞬。 先に 作ってあれば すぐ はじまる)
