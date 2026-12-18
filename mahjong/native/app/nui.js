@@ -3356,8 +3356,8 @@
 
   /* ---------- クレジット(設定から) ---------- */
   const CREDITS = [
-    ['開発', 'Akihito Abe\nAnthropic Claude Code Sonnet 5.5\nGemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
-    ['音声(あなたの掛け声など)', 'VOICEVOX:ずんだもん'],
+    ['開発', 'Akihito Abe\nAnthropic Claude Code Sonnet 5.5 / Gemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
+    ['音声(あなたの掛け声など / 麻雀先生の声)', 'VOICEVOX:ずんだもん(あなたの掛け声など)\nVOICEVOX:春歌ナナ(麻雀先生の声)'],
     ['音声(CPUの掛け声)', 'Open JTalk(pyopenjtalk)。音響モデル: Mei (MMDAgent Example Characters) CC BY 3.0'],
     ['ビデオ', '「7人孫爺の健康麻雀教室」(麻雀の勉強の動画・サムネイル)'],
     ['BGM・画像', '制作者が用意(生成)したものです。対戦相手は、歴史上の人物をモチーフにしています。'],
