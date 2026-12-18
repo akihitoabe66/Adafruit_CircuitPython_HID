@@ -2043,8 +2043,8 @@
   function rubyMatch() { const d = (MJ.Ruby && MJ.Ruby.dict) || {}, ks = Object.keys(d); if (ks.length !== rubyN) { rubyN = ks.length; ks.sort((a, b) => b.length - a.length); rubyRE = ks.length ? new RegExp(ks.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null; } return rubyRE; }
   const rsz = (sz) => Math.max(10, Math.round(sz * 0.5));
   const tileK = () => (S.mode === 'quiz' ? [0.92, 1.26] : [0.8, 1.12]); // 文章の中の牌の絵の大きさ(文字の大きさ×): クイズでは 少しだけ 大きく(行の高さ 1.28 に おさまる)
-  function richWrap(str, sz, maxw) { // 文字・牌の絵(⟦番号⟧)・ふりがなつきの言葉を、幅に収まるように、行に分ける
-    const lines = []; const tw = Math.round(sz * tileK()[0]), dict = (MJ.Ruby && MJ.Ruby.dict) || {}, re = rubyMatch();
+  function richWrap(str, sz, maxw, noRuby) { // 文字・牌の絵(⟦番号⟧)・ふりがなつきの言葉を、幅に収まるように、行に分ける
+    const lines = []; const tw = Math.round(sz * tileK()[0]), dict = (MJ.Ruby && MJ.Ruby.dict) || {}, re = noRuby ? null : rubyMatch();
     String(str).split('\n').forEach((para) => {
       let cur = [], w = 0;
       const push = (tk, ww) => { if (w + ww > maxw && cur.length && !(tk.s && tk.s.length === 1 && '。、,.」』)）!?!?…ー'.includes(tk.s))) { lines.push(cur); cur = []; w = 0; } cur.push(tk); w += ww; }; // 「。」などが、行の先頭に1つだけ残らないように
@@ -3357,7 +3357,7 @@
   /* ---------- クレジット(設定から) ---------- */
   const CREDITS = [
     ['開発', 'Akihito Abe\nAnthropic Claude Code Sonnet 5.5 / Gemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
-    ['音声(あなたの掛け声など / 麻雀先生の声)', 'VOICEVOX:ずんだもん(あなたの掛け声など)\nVOICEVOX:春歌ナナ(麻雀先生の声)'],
+    ['音声(あなたの声・ナレーション / 麻雀先生の声)', 'VOICEVOX:ずんだもん(あなたの声・ナレーション)\nVOICEVOX:春歌ナナ(麻雀先生の声)'],
     ['音声(CPUの掛け声)', 'Open JTalk(pyopenjtalk)。音響モデル: Mei (MMDAgent Example Characters) CC BY 3.0'],
     ['ビデオ', '「7人孫爺の健康麻雀教室」(麻雀の勉強の動画・サムネイル)'],
     ['BGM・画像', '制作者が用意(生成)したものです。対戦相手は、歴史上の人物をモチーフにしています。'],
@@ -3459,7 +3459,7 @@
   function creditLayout() { // 組みかたは、1回だけ計算して 使いまわす(毎回 計算すると 実機で数秒かかる)。ホームが出てしばらくしたら、先に計算しておく
     if (S._credBest) return S._credBest; let best = null;
     for (const sz of [32, 30, 28, 26, 24, 22, 20, 18]) { // 入りきる いちばん大きな字で
-      const items = CREDITS.map((c) => ({ h: c[0], lines: richWrap(c[1], sz, 770) })); const hh = items.reduce((a, it) => a + Math.round((sz - 4) * 1.25) + richH(it.lines, sz) + 2, 0); best = { sz, items }; if (hh <= 352) break;
+      const items = CREDITS.map((c) => ({ h: c[0], lines: richWrap(c[1], sz, 770, true) })); const hh = items.reduce((a, it) => a + Math.round((sz - 4) * 1.25) + richH(it.lines, sz) + 2, 0); best = { sz, items }; if (hh <= 352) break;
     }
     return (S._credBest = best);
   }
