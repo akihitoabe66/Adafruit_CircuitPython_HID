@@ -804,10 +804,10 @@
     hmHImg('card_' + kind + '_' + (sel ? 's' : 'n') + '.webp', x, y, HM_HW, HM_HH, 18);
     if (sel && pressing()) rrect(x, y, HM_HW, HM_HH, 26, WHITE, 90);
     hmHomeIcon(i, x, y, sel);
-    const red = i === 0 && !sel; // 「麻雀をはじめる」は ふだん朱色(選ぶと 他と同じ 黄色): 白い文字・うす色の線
-    const dc = sel ? [176, 118, 12] : red ? [255, 214, 196] : HOME_COL[i], sz = sel ? 32 : 30;
+    const blue = i === 0 && !sel; // 「麻雀をはじめる」は ふだん 水色(選ぶと 他と同じ 黄色): 線は 青みがかった灰色
+    const dc = sel ? [176, 118, 12] : blue ? [84, 124, 164] : HOME_COL[i], sz = sel ? 32 : 30;
     fill(x + 112, y + 16, 2, HM_HH - 32, dc, 200); // 区切り線
-    text(label, x + 232, y + Math.round((HM_HH - sz) / 2) - 1, HM_HB * sz, red ? [255, 255, 255] : [44, 34, 20], 1);
+    text(label, x + 232, y + Math.round((HM_HH - sz) / 2) - 1, HM_HB * sz, [44, 34, 20], 1);
     hmChevron(x + HM_HW - 34, y + HM_HH / 2, sel ? [150, 96, 8] : dc, 11);
   }
   function hmHomeSetCard(label, sel) { // 設定: 少し せまく 下に
