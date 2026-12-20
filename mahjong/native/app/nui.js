@@ -801,23 +801,23 @@
   }
   function hmHomeCard(i, label, sel) {
     const kind = ['play', 'quiz', 'study'][i], x = HM_HX, y = HM_HY[i];
-    hmHImg('card_' + kind + '_' + (sel ? 's' : 'n') + '.webp', x, y, HM_HW, HM_HH, 18);
+    if (sel) { rrect(x - 14, y - 9, HM_HW + 28, HM_HH + 18, 34, [16, 14, 12], 255); rrect(x - 11, y - 6, HM_HW + 22, HM_HH + 12, 32, [255, 255, 255], 255); hmHImg('card_' + kind + '_s.webp', x - 9, y - 4, HM_HW + 18, HM_HH + 8, 18); } else hmHImg('card_' + kind + '_n.webp', x, y, HM_HW, HM_HH, 18);
     if (sel && pressing()) rrect(x, y, HM_HW, HM_HH, 26, WHITE, 90);
     hmHomeIcon(i, x, y, sel);
     const pink = i === 0 && !sel; // 「麻雀をはじめる」は ふだん 桜色(選ぶと 他と同じ 黄色): 線は くすんだ ばら色
     const dc = sel ? [176, 118, 12] : pink ? [172, 96, 112] : HOME_COL[i], sz = sel ? 32 : 30;
     fill(x + 112, y + 16, 2, HM_HH - 32, dc, 200); // 区切り線
-    text(label, x + 232, y + Math.round((HM_HH - sz) / 2) - 1, HM_HB * sz, [44, 34, 20], 1);
+    if (sel) { const ox = 2; [[-ox, 0], [ox, 0], [0, -ox], [0, ox], [-ox, -ox], [ox, ox], [-ox, ox], [ox, -ox]].forEach((d) => text(label, x + 232 + d[0], y + Math.round((HM_HH - sz) / 2) - 1 + d[1], HM_HB * sz, [20, 16, 12], 1)); text(label, x + 232, y + Math.round((HM_HH - sz) / 2) - 1, HM_HB * sz, [255, 255, 255], 1); } else text(label, x + 232, y + Math.round((HM_HH - sz) / 2) - 1, HM_HB * sz, [44, 34, 20], 1);
     hmChevron(x + HM_HW - 34, y + HM_HH / 2, sel ? [150, 96, 8] : dc, 11);
   }
   function hmHomeSetCard(label, sel) { // 設定: 少し せまく 下に
     const x = HM_HSX, y = HM_HSY;
-    hmHImg('card_set_' + (sel ? 's' : 'n') + '.webp', x, y, HM_HSW, HM_HSH, 18);
+    if (sel) { rrect(x - 11, y - 8, HM_HSW + 22, HM_HSH + 16, 24, [16, 14, 12], 255); rrect(x - 8, y - 5, HM_HSW + 16, HM_HSH + 10, 22, [255, 255, 255], 255); hmHImg('card_set_s.webp', x - 6, y - 3, HM_HSW + 12, HM_HSH + 6, 18); } else hmHImg('card_set_n.webp', x, y, HM_HSW, HM_HSH, 18);
     if (sel && pressing()) rrect(x, y, HM_HSW, HM_HSH, 16, WHITE, 90);
     hmHIcon('gear', x + 28, y + Math.round((HM_HSH - HM_HIC.gear[1]) / 2));
     const dc = sel ? [176, 118, 12] : [150, 132, 104], sz = sel ? 28 : 26;
     fill(x + 78, y + 10, 2, HM_HSH - 20, dc, 200);
-    text(label, x + 190, y + Math.round((HM_HSH - sz) / 2) - 1, HM_HB * sz, [44, 34, 20], 1);
+    if (sel) { const ox = 2; [[-ox, 0], [ox, 0], [0, -ox], [0, ox], [-ox, -ox], [ox, ox], [-ox, ox], [ox, -ox]].forEach((d) => text(label, x + 190 + d[0], y + Math.round((HM_HSH - sz) / 2) - 1 + d[1], HM_HB * sz, [20, 16, 12], 1)); text(label, x + 190, y + Math.round((HM_HSH - sz) / 2) - 1, HM_HB * sz, [255, 255, 255], 1); } else text(label, x + 190, y + Math.round((HM_HSH - sz) / 2) - 1, HM_HB * sz, [44, 34, 20], 1);
     hmChevron(x + HM_HSW - 28, y + HM_HSH / 2, sel ? [150, 96, 8] : dc, 8);
   }
   function hmHomePill(n, sel) { // n: 0=現在:段位 1=成績・記録 2=ゲーム終了 3=あなたの診断(HOME_BOTTOM の番号と同じ。 それぞれ 別々に えらべる)
@@ -2918,6 +2918,7 @@
   window.__startLearn = (reset) => { if (reset) { try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } } S.mode = 'menu'; startLearn(); }; // 試験用
   window.__mapView = (d) => startMapView(d); // 試験用
   window.__padGuide = (on) => { S.padGuide = on !== false; dirty(); return true; }; window.__padMini = (on) => { S.padMini = on !== false; S.padMiniT = __now(); dirty(); return true; }; // 試験用: 無線コントローラーの案内を すぐ出す
+  window.__startVideo = () => startVideo(); // 試験用
   window.__startMap = (a, b, c, ms) => { if (ms != null) S.mapSet = ms; S.mode = 'menu'; startMap({ from: a || 0, to: b || 3, congrats: !!c }, () => { S.mode = 'menu'; dirty(); }); }; window.__startDiag = () => startDiag(); window.__startVideo = () => startVideo(); window.__startStudy = () => startStudy(); window.__startDict = () => startDict(); window.__startLearn = () => startLearn(); window.__startHow = () => startHow(); window.__startStats = () => { S.statsPg = 0; S.mode = 'stats'; dirty(); }; window.__startQuiz = (k) => startQuiz({ title: '試験', gens: () => [MJ.Drill[k || 'genDef']], n: 3, onEnd: () => { S.mode = 'menu'; dirty(); } }); window.__stopGame = () => stopGame(); window.__resumeLatest = () => { const l = slotRead(); if (l.length) startGame(l[0].v.snap); return l.length ? l[0].v.snap : null; }; window.__startRoster = () => { S.statsPg = 0; S.mode = 'stats'; S.ros = { sel: 0 }; dirty(); }; window.__metMark = (a) => metMark(a); window.__startCert = (d0, d1) => { const rk = { dan: MJ.DAN_NAME(d1), from: d0, to: d1, promoted: true }; startCert(rk, () => { S.mode = 'menu'; dirty(); }); }; window.__learnOpen = (a, b) => { const L = S.learn; if (L) learnOpen(a, b); }; window.__startRank = () => { S.mode = 'menu'; S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; dirty(); }; window.__startSlots = () => { S.slots = []; S.slotIdx = 0; S.mode = 'slots'; dirty(); }; // 試験用
   window.__kyokuBanner = (text, oras) => { if (S.game) { S.banner = { text, t0: __now(), oras: !!oras }; dirty(); } }; // 試験用: 局のはじめの大きな文字(オーラスの印つき)
   window.__dbgBanner = (seat, text) => { if (S.game) { S.banner = { call: true, text, p: S.game.players[seat], t0: __now() - 1000 }; dirty(); } }; // 試験用
@@ -2955,10 +2956,12 @@
     try { NSND.music(''); snd.musicVol(vVol()); } catch (e) { /* ignore */ }
     // 先に「よみこみ中…」の画面を出してから、動画を開く(開くあいだ、画面が止まるので、一覧のまま固まって見えないように)
     const now0 = __now(); V.sel = i; V.view = 'play'; V.tFirst = 0; V.p = { f, i, dur: (V.d.dur && V.d.dur[f.name]) || 0, ui: now0 + 2500, paused: false, end: false, hk: '', hkT: 0, step: 0, toast: '', toastT: 0, save: now0, st: [from || 0, 0, 0, 0, 0], sig: '', loading: true }; dirty();
+    const myP = V.p; // この再生の ぶん(待っているあいだに 戻る→もう一度 決定 としても、古い方は やめる)
     setTimeout(() => {
-      if (!S.vid || S.vid.p !== V.p || S.mode !== 'video') return; // 待っているあいだに、戻る を押していたら やめる
+      if (S.vid !== V || V.p !== myP || V.view !== 'play' || S.mode !== 'video') return; // 待っているあいだに、戻る を押していたら やめる
       const tv0 = __now(); tl('vopen ' + f.path); try { petBump('vw'); } catch (e) { /* ignore */ } const r = __vopen(f.path, from || 0); tl('vopen-done ' + Math.round(__now() - tv0) + 'ms'); S.vid.tOpen = __now(); S.vid.frameLogged = false; S.vid.lateLogged = false; if (__now() - tv0 >= 500) evlog('video-open', __now() - tv0, f.name + (from ? ' 途中から' : '')); /* 遅いときだけ */
-      if (!r) { V.view = 'list'; V.p = null; V.err = 'ひらけませんでした(この機械では動画が使えないかもしれません)'; try { NSND.home(); } catch (e) { /* ignore */ } dirty(); return; }
+      if (!r) { if (V.p !== myP) return; V.view = 'list'; V.p = null; V.err = 'ひらけませんでした(この機械では動画が使えないかもしれません)'; try { NSND.home(); } catch (e) { /* ignore */ } dirty(); return; }
+      if (S.vid !== V || V.p !== myP || S.mode !== 'video') { try { __vclose(); } catch (e) { /* ignore */ } return; } // 開いているあいだに 閉じられていたら、開いた動画も 閉じる(画面は一覧なのに 動画だけ 出る、を防ぐ)
       const now = __now(), p = V.p; p.loading = false; p.dur = r.dur || 0; p.ui = now + 2500; p.save = now; p.st = [from || 0, r.dur || 0, 0, 0, 0];
       V.d.last = f.name; (V.d.dur = V.d.dur || {})[f.name] = r.dur || 0; vSave(); dirty();
     }, 120);
