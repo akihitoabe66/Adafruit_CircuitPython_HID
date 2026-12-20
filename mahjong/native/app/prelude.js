@@ -25,5 +25,5 @@ function __runTimers(now) {
   if (!due.length) return;
   __timers = __timers.filter(function (t) { return t.at > now; });
   due.sort(function (a, b) { return a.at - b.at; });
-  due.forEach(function (t) { if (t.every) { t.at = now + t.every; __timers.push(t); } try { t.f(); } catch (e) { print('timer err ' + (e && e.stack || e)); } });
+  due.forEach(function (t) { if (t.every) { t.at = now + t.every; __timers.push(t); } var t0 = __now(); try { t.f(); } catch (e) { print('timer err ' + (e && e.stack || e)); } var dt = __now() - t0; if (dt >= 200 && typeof __onSlowTimer === 'function') { try { __onSlowTimer(dt, t.f); } catch (e2) { /* ignore */ } } }); /* 1つの処理が 0.2秒以上かかったら知らせる(記録用) */
 }

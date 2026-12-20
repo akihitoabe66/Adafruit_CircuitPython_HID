@@ -977,7 +977,7 @@
     S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
@@ -2264,7 +2264,7 @@
     L('全問正解  ' + pf.n + '回目' + (pf.name ? '    称号: ' + pf.name : ''));
     if (pf.newTitle) L('「' + pf.newTitle + '」に なったのだ！', YEL, 22); else if (pf.next) L('次の称号「' + pf.next + '」まで あと ' + pf.left + '回', GR, 19);
     { const step = Math.min(27, Math.floor(178 / Math.max(1, lines.length - 1))); lines.forEach((l, i) => text(l[0], 60, 232 + i * step, l[2] || 21, l[1] || WHITE)); }
-    tFace('ok', 'qe' + q.total + q.ok, SW - 250, 238, 180);
+    tFace('okL', 'qe' + q.total + q.ok, SW - 250, 238, 180);
     if (t >= 0.28 && t < 0.58) fill(0, 0, SW, SH, [255, 255, 255], Math.round(120 * (1 - (t - 0.28) / 0.3))); // ドンの瞬間の 白いひかり
     dirty(); // 星は この画面を出ているあいだ ずっと またたく(大きさは 3通りだけなので、文字の絵は 作りなおさない)
   }
@@ -2290,14 +2290,14 @@
       const e = q.lvq[q.lvi] || {}; quizFrame('級の認定', '', '', '決定ボタンで すすむ'); panel(150, 80, SW - 300, 270, 16, [10, 50, 36], [255, 220, 40], 5, 245);
       text(e.t === 'lv' ? 'あなたは' : e.t === 'sh' ? 'おめでとう' : '師範の星', SW / 2, 110, 26, [210, 225, 205], 1); text(e.t === 'lv' ? e.name : e.t === 'sh' ? '師範' : '★ ' + e.n + ' 個', SW / 2, 160, 84, YEL, 1);
       text('になりました', SW / 2, 270, 26, WHITE, 1);
-      text('経験値 ' + (e.t === 'lv' ? '+3' : e.t === 'sh' ? '+5' : '+1') + ' 点', SW / 2, 308, 22, [255, 190, 150], 1); tFace('ok', 'lv' + q.lvi, SW - 230, 250, 150); return;
+      text('経験値 ' + (e.t === 'lv' ? '+3' : e.t === 'sh' ? '+5' : '+1') + ' 点', SW / 2, 308, 22, [255, 190, 150], 1); tFace('okL', 'lv' + q.lvi, SW - 230, 250, 150); return;
     }
     if (q.phase === 'fail') { quizFrame(q.title, '', '', ''); text('問題を作れませんでした', SW / 2, 180, 26, WHITE, 1); text('決定ボタンで もう一度', SW / 2, 230, 20, GREY, 1); return; }
     if (q.phase === 'end') {
       if (q.pf) { drawQuizPerfect(q); return; }
       const pass = q.ok >= Math.ceil(q.total * 0.8);
       quizFrame(q.title, '', '', '決定ボタンで すすむ'); text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 150, 44, WHITE, 1);
-      tFace(pass ? 'ok' : 'cheer', 'qe' + q.total + q.ok, SW - 240, 250, 170);
+      tFace(pass ? 'okL' : 'cheerL', 'qe' + q.total + q.ok, SW - 240, 250, 170);
       if (q.rank) { const I = qlInfo(qlLoad().c), ns = (q.ev || []).length; text('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''), 60, 296, 22, WHITE); text(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', 60, 332, 22, [210, 225, 205]);
         if (ns) text((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', 60, 368, 22, YEL); if (q.xp) text('経験値 +' + q.xp + ' 点', 60, 400, 22, [255, 190, 150]); }
       text(q.onEnd && q.learn ? (pass ? '合格! 「おぼえた」に しました' : 'またチャレンジしましょう') : (q.ok >= q.total * 0.8 ? 'すばらしい! 本格派ですね' : q.ok >= q.total * 0.5 ? 'よくできました' : 'またチャレンジしましょう'), SW / 2, 240, 24, [255, 190, 150], 1);
@@ -2309,7 +2309,7 @@
       quizFrame(p.title || q.title, '第 ' + q.n + ' 問', '正解 ' + q.ok, '決定ボタンで 次の問題へ');
       rrect(36, 62, 120, 44, 12, r === 'ok' ? QRED : r === 'near' ? [210, 140, 20] : [100, 110, 100]); text(r === 'ok' ? '正解' : r === 'near' ? 'おしい' : q.res.alt ? 'ちがうよ' : 'ハズレ', 96, 70, 28, WHITE, 1);
       if (q.evNow) text(q.evNow, 176, 70, 26, YEL); else text(r === 'ok' ? 'よくできました!' : r === 'near' ? 'あと一歩です' : '解説を読んで、覚えましょう', 176, 70, 26, col);
-      tFace(r === 'ok' ? 'ok' : r === 'near' ? 'cheer' : 'pass', 'r' + q.n + (q.title || ''), SW - 118, 52, 78); // 麻雀先生
+      tFace(r === 'ok' ? 'okL' : r === 'near' ? 'cheerL' : 'passL', 'r' + q.n + (q.title || ''), SW - 118, 52, 78); // 麻雀先生
       panel(24, 132, SW - 48, 258, 14, [6, 28, 18], [140, 190, 130], 3, 235); rrect(44, 118, 86, 30, 14, [60, 130, 60]); text('解説', 87, 123, 20, WHITE, 1);
       gfx.clip(30, 138, SW - 60, 246); richDraw(q.rlines.slice(q.scroll), 48, 148, q.rsz, WHITE, 0); gfx.clip();
       if (q.rh > 236) text((q.scroll > 0 ? '▲ ' : '') + '▼ つづき', SW - 30, 398, 18, GREY, 2);
@@ -2317,7 +2317,7 @@
     }
     const stat = () => { // 動かない部分(枠・先生・問題文・河・上がり牌・鳴き牌)は 1枚の絵にしておき、カーソルが動いたときは 牌の列だけ 描きなおす(Pi では 全部描きなおすと 間に合わず、連打が 詰まって 加速していた)
       quizFrame(p.title || q.title, '第 ' + q.n + ' 問', '正解 ' + q.ok, p.kind === 'tile' ? '◀ ▶ で牌をえらんで 決定ボタン(▲ 左はし ▼ 右はし)' : '◀ ▶ ▲ ▼ で えらんで 決定ボタン');
-    tFace('advice', 'q' + q.n + (q.title || ''), SW - 196, 3, 44);
+    tFace('adviceL', 'q' + q.n + (q.title || ''), SW - 196, 3, 44);
     richDraw(q.head, 30, 54, q.hsz, WHITE, 0);
     if (q.rv) drawQRiver(q);
       const n0 = q.disp.length, x00 = Math.round((SW - (n0 * 48 + (p.win ? 62 : 0))) / 2), HY0 = 342;
@@ -2776,7 +2776,7 @@
     if (pgN === 0 && L.gdv !== 0) { L.gdv = 0; setTimeout(() => { try { if (S.mode === 'learn' && S.learn === L && L.view === 'read' && L.step < 0 && L.page === 0 && NSND.has('v:gd_0')) NSND.speakSoft(['v:gd_0']); } catch (e) { /* ignore */ } }, 500); } else if (pgN !== 0) L.gdv = pgN; // 「目標と進めかた」の1ページめを 開いたとき、ふきだし1行目の声(v:gd_0)
     quizFrame(st.t, '', (pgN + 1) + ' / ' + st.pages.length, pgN < st.pages.length - 1 ? '◀ ▶ でページをめくる    戻る: 地図へ' : '決定ボタンで 地図へ    ◀ 前のページ    戻る: 地図へ');
     const by = guideBubble(L, GD_SAY[pgN] || []);
-    const bob = Math.round(Math.sin(t * 2.2) * 4); tFace(GD_MOOD[pgN] || 'advice', 'gd' + pgN, SW - 260, 196 + bob, 250);
+    const bob = Math.round(Math.sin(t * 2.2) * 4); tFace((GD_MOOD[pgN] || 'advice') + 'L', 'gd' + pgN, SW - 260, 196 + bob, 250);
     const stg = (n) => STEPS.map((x, i) => ({ x, i })).filter((o) => o.x.stage === n);
     if (pgN === 0) { // 階段: 第1段階(低い・緑)と 第2段階(高い・赤茶)。 駒は 旗の となりに
       const base = 418, H1 = 104, H2 = 152, T1 = base - H1, T2 = base - H2, hop = Math.round(Math.sin(t * 3) * 2);
@@ -3293,7 +3293,7 @@
       ax.forEach((a, i) => { const q = pt(i, 100, R + 26); text(a.name, Math.round(q[0]), Math.round(q[1]) - 11, 19, a.v == null ? [150, 165, 155] : WHITE, 1); });
       const best = have.slice().sort((x, y) => y.v - x.v)[0], worst = have.slice().sort((x, y) => x.v - y.v)[0], tip = { '攻撃力': '役づくりを 意識しましょう。', '守備力': '危ない牌を 見分けましょう。', '洞察力': '待ちや 押し引きの クイズが おすすめです。', '牌効率': '牌効率の クイズが おすすめです。', '計算力': 'クイズで 練習しましょう!', '打点力': 'ドラや 役を ねらってみましょう。' };
       const say = have.length >= 3 ? (best.name + 'が 得意です。\nいちばん のばせるのは「' + worst.name + '」。' + tip[worst.name]) : 'まだ 記録が すくないです。麻雀を遊んだり、クイズを解くと、強さが 見えてきます。';
-      tFace(sg.total == null ? 'advice' : sg.total >= 80 ? 'cheer' : sg.total >= 60 ? 'ok' : 'advice', 'dg0' + (sg.total || 0), 716, 52, 72);
+      tFace(sg.total == null ? 'adviceL' : sg.total >= 80 ? 'cheerL' : sg.total >= 60 ? 'okL' : 'adviceL', 'dg0' + (sg.total || 0), 716, 52, 72);
       const DEX = ['総合: 下の6つの力の平均です。\n60点で「ふつうに打てる」、80点以上で「じょうず」です。', '攻撃力: 対局で、上がれた割合です。\n上がる局が多いほど、高くなります。', '守備力: 他の人に振り込まなかった割合です。\n振り込みが少ないほど、高くなります。', '洞察力: 危ない牌を避けられたか、と、待ちや押し引きのクイズの正解率です。\n相手の手を読む力です。', '牌効率: 上がりに近づく牌を切れたか、と、何を切るかのクイズの正解率です。\n手を早く完成させる力です。', '計算力: 点数計算のクイズの正解率です。\n飜と符から、点数を出す力です。', '打点力: 上がったときの、平均の点数です。\n大きな手で上がれるほど、高くなります。'];
       const exp = FI >= 0 ? DEX[FI] + (FI >= 1 && ax[FI - 1].v == null ? '\n(まだ データが たりません)' : '') : null;
       const ck = exp || say, f = (D.fc = D.fc || {})[ck] || (D.fc[ck] = fitRich(ck, [18, 17, 16], 186, 190)), bh = f.h + 26; panel(606, 132, 212, bh, 12, CREAM, GREEN, 3, 255); richDraw(f.lines, 618, 144, f.sz, INK, 0);
@@ -4077,7 +4077,10 @@
 
   /* ---------- メインループから ---------- */
   let nextAuto = 0, lastSave = 0, nextSide = 0, coachShots = 0;
+  window.__onSlowTimer = (dt, f) => { try { evlog('slow-timer', dt, String(f).replace(/\s+/g, ' ').slice(0, 70) + ' | ' + perfCtx()); } catch (e) { /* ignore */ } }; // タイマーの1つが 0.2秒以上かかったとき、どの処理かを記録(ホームに戻るのが遅い原因さがし)
+  { const k0 = window.__key; window.__key = function (k) { const t0 = __now(); S.lastWhat = 'key ' + k; try { return k0(k); } finally { const dt = __now() - t0; if (dt >= 200) evlog('key-slow', dt, k + ' | ' + perfCtx()); } }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
+    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('frame-gap', now - S.lastFr0, perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
     __runTimers(now);
     { const fdt = S.lastFr ? Math.min(now - S.lastFr, 200) : 0; S.lastFr = now; if (S.menuP && fdt > 0) Object.keys(S.bub || {}).forEach((k) => { S.bub[k].until += fdt; }); } // メニューが開いている間は、吹き出しの表示時間も 止める
     if (S.tlDirty && now - (S.tlLast || 0) > 4000) { S.tlLast = now; S.tlDirty = false; try { localStorage.setItem('mj_tl', S.tl.join('|')); } catch (e) { /* ignore */ } }
