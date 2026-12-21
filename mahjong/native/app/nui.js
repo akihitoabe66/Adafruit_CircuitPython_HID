@@ -485,7 +485,8 @@
     d.seq = S.drawSeq; d.last = { n: ns[0], ns, fly, sorted, lift, st: t - DEAL_LIFT, wall: true, sr: tiles >> 1, half: tiles & 1 };
     return d.last;
   }
-  const lay = (i, key, fn) => { const c = S.lay[i]; if (!c || c.key !== key) { gfx.layerBegin(i); fn(); gfx.layerEnd(); S.lay[i] = { key }; } }; // 絵を、画面に出さずに、キャッシュの面に描いておく(先に用意するとき)
+  { const gi = gfx.image; if (typeof gi === 'function') gfx.image = function (...a) { if (!S._dg) return gi.apply(gfx, a); const t0 = __now(); const r = gi.apply(gfx, a); const d = __now() - t0; if (d >= 60) (S.imT || (S.imT = [])).push(String(a[0]).split('/').slice(-2).join('/') + ':' + Math.round(d)); return r; }; } // 絵1枚を出すのに 0.06秒以上かかったら、その絵の名前を記録(配牌で1.8秒かかる原因さがし)
+  const lay = (i, key, fn) => { const c = S.lay[i]; if (!c || c.key !== key) { const lt0 = __now(); gfx.layerBegin(i); fn(); gfx.layerEnd(); S.lay[i] = { key }; const ldt = __now() - lt0; if (ldt >= 100) (S.lyT || (S.lyT = [])).push(i + ':' + Math.round(ldt)); } }; // 絵を、画面に出さずに、キャッシュの面に描いておく(先に用意するとき)
   const cached = (i, key, fn) => { lay(i, key, fn); gfx.layer(i); };
   /* ---------- 裏ドラ確認のアニメ(王牌の7本のうえに かさねて描く) ---------- */
   const URA_T = { start: 0.5, slide: 0.28, hold1: 0.6, hold2: 0.5, lift: 0.12, drop: 0.11, gap: 0.45, end: 2.2 }; // 秒
@@ -4234,7 +4235,7 @@
     else if (S.mode === 'diag' && S.diag) t += ' p' + S.diag.pg + ' f' + S.diag.fi; else if (S.mode === 'study' && S.study) t += ' sel' + S.study.sel;
     else if (S.mode === 'learn' && S.learn) t += ' ' + S.learn.view + ' sel' + S.learn.sel; else if (S.mode === 'video' && S.vid) t += ' ' + S.vid.view + ' sel' + S.vid.sel; else if (S.mode === 'dict' && S.dict) t += ' ' + S.dict.view + ' foc' + S.dict.foc;
     else if (S.mode === 'stats') t += S.ros ? ' 対戦相手' : ' 成績'; else if (S.mode === 'quiz' && S.quiz) t += ' ' + S.quiz.phase;
-    if (S.rankScr) t += ' 段位'; if (S.map) t += ' 地図'; if (S.cert) t += ' 認定証'; if (S.reveal) t += ' 登場'; if (S.rankP) t += ' 順位'; if (S.end) t += ' 終局'; if (S.menuP) t += ' メニュー';
+    if (S.lyT && S.lyT.length) t += ' 層作り[' + S.lyT.join(' ') + 'ms]'; if (S.imT && S.imT.length) t += ' 絵[' + S.imT.slice(0, 6).join(' ') + 'ms]'; if (S.rankScr) t += ' 段位'; if (S.map) t += ' 地図'; if (S.cert) t += ' 認定証'; if (S.reveal) t += ' 登場'; if (S.rankP) t += ' 順位'; if (S.end) t += ' 終局'; if (S.menuP) t += ' メニュー';
     return t;
   };
   /* ---------- 熱・電源の警告(本体の温度と「電圧低下」の印を見はる。 OLEDと同じ しきい値: 75C 注意 / 82C 危険) ---------- */
@@ -4335,7 +4336,7 @@
     text('ゲームは 止めてあります。 冷えると 自動で もどります', SW / 2, 400, 22, [255, 214, 190], 1);
   }
   window.__draw = function () {
-    S.drawSeq = (S.drawSeq || 0) + 1;
+    S.drawSeq = (S.drawSeq || 0) + 1; S.lyT = null; S.imT = null;
     const t0 = __now(); const r = drawBody(); try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
     if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); if (S.mode !== 'boot') evlog('slow-draw', dt, perfCtx()); /* 起動中は 画像や文字を はじめて 用意するので 重いのは ふつう(記録しない) */ } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
     if (dt >= 100 && S.mode === 'game' && S.self && t0 - (S.lastKeyT || 0) < 800 && t0 - (S.klAt || 0) > 8000) { S.klAt = t0; evlog('key-lag', dt, (S.partialKey ? '手牌だけ' : '全体') + ' ' + perfCtx()); } // 牌を選んでいる最中に 重い描きが あったら 記録(ボタンが 遅れる 原因さがし)
