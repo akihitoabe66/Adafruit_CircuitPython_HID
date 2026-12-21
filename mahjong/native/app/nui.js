@@ -977,7 +977,7 @@
     S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)', 'mem-at': '空きメモリ(MB)' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
@@ -1175,7 +1175,7 @@
       if (o.mix > 0) gfx.imageRotTop(A, o.x, cy, o.sz, o.sz, Math.round(255 * o.mix), o.ang);
     });
   }
-  const CD_SZ = gfx.bold ? -112 : 112, CD_COL = [255, 226, 160]; // 親決めの数字の色: 夕焼けの背景の上で、ほんのり見える金色
+  const CD_SZ = gfx.bold ? -112 : 112, CD_COL = [255, 255, 255]; // 親決めの数字の色: 白
   function drawDice() {
     const d = S.dice, g = S.game, now = __now();
     const dtf = d._ln ? now - d._ln : 0; d._ln = now; { const cl = (d.vstr || 0) < 1200 ? Math.min(dtf, 50) : dtf; d.vstr = (d.vstr || 0) + (dtf - cl); d.vt = (d.vt || 0) + cl; } // 動きの時計: 1コマが重くても、50msぶんしか進めない(最初の数コマが飛んで、いきなり終わりに見えるのを防ぐ)
@@ -1448,7 +1448,7 @@
   }
   function drawMap() {
     const M = S.map;
-    if (!M.ld) { M.ld = 1; /* 最初の一枚は軽く: 押したらすぐ反応させ、重い最初のコマは次に回す */ fill(0, 0, SW, SH, [20, 30, 44], 255); text('じゅんび中…', SW / 2, SH / 2 - 14, 30, [240, 232, 210], 'center'); dirty(); return; }
+    if (!M.ld) { M.ld = 1; /* 最初の一枚は軽く: 押したらすぐ反応させ、重い最初のコマは次に回す */ fill(0, 0, SW, SH, [20, 30, 44], 255); text('準備中…', SW / 2, SH / 2 - 14, 30, [240, 232, 210], 1); dirty(); return; }
     if (M.ld === 1) { M.ld = 2; try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70) gfx.free(1); } catch (e) {} M.tf = __now(); }
     { const nw = __now(); if (!M.n) { M.n = 1; M.t0 = nw; M.f0 = nw; } else if (M.n === 1) { M.n = 2; if (nw - M.f0 > 400) M.t0 = nw - 150; } } /* 時計は、最初に描いたときから数える(最初の1コマが重くて止まっても、歩きだしてしまわないように) */
     mapTick(M); const t = __now() - M.t0, arrived = t >= M.endT, ease = Math.min(1, t / MAP_T.slide), eo = 1 - Math.pow(1 - ease, 3), CL = M.closing ? __now() - M.closing.t0 : -1, ox = CL >= 0 ? Math.round(Math.pow(Math.max(0, Math.min(1, (CL - 300) / 1400)), 3) * (SW - MAP_V.x0 + 40)) : Math.round((1 - eo) * (SW - MAP_V.x0 + 40)); // 巻物は 右から入ってくる(対局前の地図が終わるときは 右へ閉じる: 0.3秒後から 1.4秒、海は 0.9秒後から 1.3秒かけて 透明に)
@@ -1691,7 +1691,7 @@
     }
     const bx = Math.round(531 * K), by = Math.round(506 * K) + 6, bw = Math.round(350 * K), bh = Math.round(46 * K);
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
-    if (f.next) { const pt = comma(f.s.pt - f.base) + ' / ' + comma(f.next_pt - f.base); at(706 + 2, 529 + 2, 26, pt, [20, 12, 4]); at(706, 529, 26, pt, [222, 198, 150]); } // 暗い棒の上でも 金の棒の上でも 読めるように: 淡い茶色の字 + 暗いかげ(白すぎない)
+    if (f.next) { const pt = comma(f.s.pt - f.base) + ' / ' + comma(f.next_pt - f.base); [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].forEach((o) => text(pt, Math.round(706 * K) + o[0], Math.round(529 * K) + 6 - Math.round(Math.round(32 * K) / 2) + o[1], Math.round(32 * K), [0, 0, 0], 1)); at(706, 529, 32, pt, [255, 255, 255]); } // 暗い棒の上でも 明るい黄色の棒の上でも 読めるように: 白い字 + 黒いふち取り
     { const bl = ['◀ もどる', '地図を見る'], bwid = [150, 170]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.up ? -1 : (S.rankScr.idx || 0); bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
     if (f.i >= 1 && !S.cert) { // 左上に 小さな認定証。 ▲で えらんで 決定 → 大きく ひらく
       const on = !!S.rankScr.up, W = RK_CERT.w, H = Math.round(W * 468 / 334), X = RK_CERT.x, Y = RK_CERT.y;
@@ -2564,7 +2564,7 @@
   function drawShow(L) {
     const sh = L.show, W = storyW();
     if (sh.wait) { // 1ページめの文字を 作りおわるまで(0.1秒ずつ。 そのあいだも 画面は 動き、音も止まらない)
-      if (!warmSlice(W, 100, W.endOf[0])) { showBg(true); text('はじめの おはなし', SW / 2, 8, 28, YEL, 1); tFace('greetL', 'sh0', SW - 260, 196, 250); text('じゅんび中…', SW / 2, SH - 29, 20, [210, 225, 205], 1); dirty(); return; }
+      if (!warmSlice(W, 100, W.endOf[0])) { showBg(true); text('はじめの おはなし', SW / 2, 8, 28, YEL, 1); tFace('greetL', 'sh0', SW - 260, 196, 250); text('準備中…', SW / 2, SH - 29, 20, [210, 225, 205], 1); dirty(); return; }
       sh.wait = false; sh.t0 = __now(); showVoice(sh, 0);
     }
     if (sh.pend != null && warmSlice(W, 100, W.endOf[sh.pend])) { const n = sh.pend; sh.pend = null; showGo(sh, n); } // つぎのページの文字が できた
@@ -2586,7 +2586,7 @@
       tFace(pb ? ps.mood2 : ps.mood, 'sh' + sh.prev.i + (pb ? 'b' : ''), SW - 260 + ox - SW, 196 + Math.round(Math.sin(pel * 2.2) * 4), 250);
       tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), SW - 260 + ox, 196 + bob, 250);
     } else tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob - Math.round(hopY), 250);
-    if (sh.pend != null) { if (__now() - (sh.pendT || 0) > 700) text('じゅんび中…', SW / 2, SH - 58, 20, YEL, 1); } // 一瞬だけ 待つときは 文字を出さない(出たり消えたりして 点滅して 見える)。  つぎのページの文字を 作っているあいだ
+    if (sh.pend != null) { if (__now() - (sh.pendT || 0) > 700) text('準備中…', SW / 2, SH - 58, 20, YEL, 1); } // 一瞬だけ 待つときは 文字を出さない(出たり消えたりして 点滅して 見える)。  つぎのページの文字を 作っているあいだ
     else if (ready && !sh.prev) warmSlice(W, 40); // 読んでいるあいだ(動きが おわって 止まっているとき)に、つぎのページ以降の文字を 少しずつ 先に作る
     dirty(); // 動いているあいだは ずっと 描きなおす
   }
@@ -3995,7 +3995,7 @@
     },
     gameEnd(g, f) { if (g.practice) { NSND.sfx('end'); return new Promise((done) => { S.end = Object.assign({}, f, { rk: null, done }); }); } // 練習対局: 記録・順位・認定証なし
  try { __slotlist().forEach((q) => __slotdel(q)); } catch (e) { /* ignore */ } try { if (g.length !== 'single' && (g.handCount || 0) >= 4) metMark(g.players.map((p) => p.char && p.char.id)); } catch (e) { /* ignore */ } /* 列伝に出るのは、4局以上 最後まで対局した相手だけ */ try { const mine0 = f.results.find((x) => x.p.isHuman); if (mine0) { const crush = mine0.rank === 1 && f.order && f.order[1] && mine0.p.score - f.order[1].score >= MJ.Rank.CRUSH.gap && NSND.has('v:end_crush'), ks = crush ? ['v:end_crush'] /* 2位と2万点以上の差: 「やったー圧勝!」 */ : mine0.rank === 1 ? ['v:end_win1', '.', 'v:end_win2'] : g.tenka ? ['v:end_lose1', '.', 'v:end_lose2'] /* 天下分け目で 1位になれなかった: 負けた声 */ : (mine0.rank === 3 && S.prevRank === 4) ? ['v:end_close1', '.', 'v:end_close2'] : mine0.rank === 4 ? ['v:end_lose1', '.', 'v:end_lose2'] : null; if (ks && ks.every((k) => k === '.' || NSND.has(k))) setTimeout(() => { try { NSND.speak(ks); } catch (e) { /* ignore */ } }, 900); } } catch (e) { /* ignore */ } /* 対局終了の声: 1位=勝った!やったね! / 4位から3位に逆転=ふぅ、あぶない / 4位=負けた、ざんねん */ NSND.sfx('end'); try { const mk = f.results.find((x) => x.p.isHuman); const rk0 = mk ? mk.rank : 2; setTimeout(() => { try { NSND.endBgm(g.tenka && rk0 !== 1 ? 4 : rk0); } catch (e) { /* ignore */ } }, 700); } catch (e) { /* ignore */ } /* 順位の画面の曲(最後の局で 曲が切りかわっていなければ ここで切りかえる) */ // 対局が終わったら、自動セーブは消す(終わった対局が「つづきから」に出ないように)
- try { const mine = f.results.find((x) => x.p.isHuman); setMood((g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[mine ? mine.rank : 2] || 'normal'); /* 天下分け目は 1位だけが 永世名人: 2位以下は、笑顔にしない */ } catch (e) { /* ignore */ } let rk = null; try { rk = MJ.Rank.record(g, f); } catch (e) { print('rank err ' + e); } return new Promise((done) => { S.end = Object.assign({}, f, { rk, tenka: !!g.tenka, done: () => { const go0 = () => { try { NSND.stopSpeak(true); /* 結果・経験値の画面の しゃべりが 残っていたら、あなたの段位の画面に 変わるときに 止める */ NSND.home(); } catch (e) { /* ignore */ } S.rankScr = { rk, done }; dirty(); }; /* はじめて 対局を 最後まで終えたら(無段のあいだ)、一度だけ、旅のはじまり(熊本の地図)を出す */ const go = (g.length !== 'single' && !introSeen() && (!rk || (rk.from || 0) === 0) && !(rk && rk.promoted && (introMark() || true))) ? () => { introMark(); S.mode = 'menu'; try { startMap({ from: 0, to: 0, intro: true }, go0); } catch (e) { go0(); } } : go0; /* 結果の曲のまま あなたの段位の画面に来ない(ホームの曲に) */ if (rk && rk.promoted) startCert(rk, go); else go(); } }); }); },
+ try { const mine = f.results.find((x) => x.p.isHuman); setMood((g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[mine ? mine.rank : 2] || 'normal'); /* 天下分け目は 1位だけが 永世名人: 2位以下は、笑顔にしない */ } catch (e) { /* ignore */ } let rk = null; try { rk = MJ.Rank.record(g, f); } catch (e) { print('rank err ' + e); } return new Promise((done) => { S.end = Object.assign({}, f, { rk, tenka: !!g.tenka, done: () => { const go0 = () => { try { NSND.stopSpeak(true); /* 結果・経験値の画面の しゃべりが 残っていたら、あなたの段位の画面に 変わるときに 止める */ NSND.home(); } catch (e) { /* ignore */ } memEase('段位の画面', 9999); S.rankScr = { rk, done }; dirty(); }; /* はじめて 対局を 最後まで終えたら(無段のあいだ)、一度だけ、旅のはじまり(熊本の地図)を出す */ const go = (g.length !== 'single' && !introSeen() && (!rk || (rk.from || 0) === 0) && !(rk && rk.promoted && (introMark() || true))) ? () => { introMark(); S.mode = 'menu'; try { startMap({ from: 0, to: 0, intro: true }, go0); } catch (e) { go0(); } } : go0; /* 結果の曲のまま あなたの段位の画面に来ない(ホームの曲に) */ if (rk && rk.promoted) startCert(rk, go); else go(); } }); }); },
   };
 
   const AI_T = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]; // js/chars.js の mk() と同じ
@@ -4070,6 +4070,7 @@
         i++; setTimeout(st, 220); }; setTimeout(st, 7000); } } catch (e) { /* ignore */ }
     try { if (typeof gfx.dry === 'function' && gfx.bold && !g.fast) { /* 「ポン」「ロン」などの大きな文字(影3枚+白ぶち+色)を、対局のはじめのうちに下ごしらえ(はじめて出すとき止まらないように) */ const Lw = []; [['リーチ', [225, 36, 28]], ['ロン', [230, 0, 18]], ['ツモ', [230, 0, 18]], ['ポン', [196, 139, 255]], ['チー', [196, 139, 255]], ['カン', [196, 139, 255]]].forEach((w) => { [[30, 56, 46], [14, 30, 24], [0, 0, 0], [255, 255, 255], w[1]].forEach((c) => Lw.push([w[0], c])); }); let j = 0; const sw = () => { if (j >= Lw.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.deal || S.dice || S.banner || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(sw, 300); return; } gfx.dry(1); try { gfx.text(Lw[j][0], 0, 0, -76, Lw[j][1][0], Lw[j][1][1], Lw[j][1][2], 0); } catch (e) { /* ignore */ } gfx.dry(0); j++; setTimeout(sw, 200); }; setTimeout(sw, 9000); } } catch (e) { /* ignore */ }
     try { await g.run(); } catch (e) { print('GAME ERR ' + (e && e.stack || e)); }
+    memEase('ゲーム終了', 9999);
     S.game = null; S.mode = 'menu'; S.side = S.coach = null; S.menuIdx = 0; S.homeBot = false; NSND.home(); S.self = S.react = S.result = S.end = S.saveP = null; dirty();
     if (__auto) __quit();
   }
@@ -4288,6 +4289,8 @@
       S.lyTrimAt = now; const k = gfx.free(1); if (k) { S.lay = []; evlog('mem-free', 0, '先に層を捨てた ' + k + '枚 avail=' + Math.round(av) + ' ' + perfCtx()); dirty(); }
     } catch (e) { /* ignore */ }
   }, 5000);
+  const memEase = (tag, lim) => { try { if (typeof gfx.mem !== 'function' || typeof gfx.free !== 'function') return; const av = gfx.mem()[1]; evlog('mem-at', av, tag + ' ' + perfCtx()); if (av < (lim || 80)) { const k = gfx.free(1); if (k) S.lay = []; if (av < 40) gfx.free(2); } } catch (e) { /* ignore */ } }; // 対局が終わったとき・段位の画面に来たとき: もう使わない画面の絵(層)を先に捨てて、ホームに戻るときの メモリ不足(15秒止まる)を防ぐ。 そのときの空きメモリも記録
+  window.__memEase = memEase; // 試験用
   const memLow = () => { try { if (typeof gfx.mem === 'function') { const m = gfx.mem(); return m[1] < 45; } } catch (e) { /* ignore */ } return false; };
   setInterval(() => {
     try {
