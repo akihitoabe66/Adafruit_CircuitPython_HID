@@ -1516,7 +1516,7 @@
     else if (M.here) { if (uiOn) contPill(SW / 2, 6, 'Aボタンで スキップ'); } // 対局の前の地図: 自動で進む。 Aで すぐ進める
     else if (arrived && t - M.endT > 600) contPill(SW / 2, 6); // 説明を読んだあと、決定ボタンで進む(自動では進まない)
     if (M.ask) { const d = M.from, tr = d < M.cur, nm = MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国'), ai = M.ask.idx; fill(0, 0, SW, SH, [0, 0, 0], 110); panel(196, 96, 440, 232, 14, [252, 246, 228], [120, 84, 40], 4, 250); text(MAP_DAN[d] + '  ' + nm, 416, 106, fitSz(MAP_DAN[d] + '  ' + nm, 26, 400, 16), [150, 30, 20], 1); text(tr ? 'そのころの 相手と 戦います。' : 'いまの 段位の 相手と 戦います。', 416, 150, 20, [60, 40, 20], 1); text(tr ? 'ポイントは 半分。4位でも へりません。' : 'ポイントは ふつうに もらえます。', 416, 182, 18, [90, 66, 40], 1); if (tr) text('昇段は、いまの段位の街で。', 416, 208, 18, [90, 66, 40], 1); ['この街で ' + (tr ? '修行する' : '対戦する'), 'やめる'].forEach((l, i) => { const w = i ? 170 : 230, x2 = i ? 452 : 206, sel = ai === i; panel(x2, 252, w, 50, 10, sel ? YEL : [235, 235, 225], sel ? [160, 110, 0] : [110, 110, 110], sel ? 4 : 2, 255); text(l, x2 + w / 2, 267, 22, BLACK, 1); }); }
-    if (M.tf) { try { evlog('map-first', __now() - M.tf, 'avail=' + (gfx.mem ? gfx.mem()[1] : '?')); } catch (e) {} M.tf = 0; }
+    if (M.tf) { try { evlog('scene', __now() - M.tf, '地図の最初のコマ avail=' + (gfx.mem ? gfx.mem()[1] : '?')); } catch (e) {} M.tf = 0; }
     if (arrived && !M.fin) { M.fin = true; if (!M.view && !M.intro) NSND.sfx('start', 0.7); }
     dirty();
   }
@@ -1563,7 +1563,7 @@
       }
       if (k === 'left' || k === 'right') { const d = Math.max(0, Math.min(M.maxd, M.sel + (k === 'left' ? -1 : 1))); if (d !== M.sel) { NSND.sfx('select', 0.5); M.sel = d; } dirty(); return; }
       if (k === 'ok') { if (M.sel !== M.from) mapGo(M, M.sel); else { M.ask = { idx: 0 }; NSND.sfx('select', 0.5); } dirty(); return; }
-      if (k === 'back') { S.map = null; try { NSND.mapOff(); NSND.home(); } catch (e) { /* ignore */ } M.then(); } // 成績の画面から 見ていた地図を とじる: ホームの曲にもどす
+      if (k === 'back') { S.map = null; try { if (!NSND.mapOff()) NSND.home(); } catch (e) { /* ignore */ } S.mapViewed = true; S.pfHold = __now() + 8000; pfDrop(['map']); M.then(); } // 成績の画面から 見ていた地図を とじる: ホームの曲にもどす
       dirty(); return;
     } if (M.here) { if (k === 'ok' || k === 'back') mapClose(M); return; } /* 対局前の地図: どのボタンでも すぐ閉じる */
     if (k === 'ok' || k === 'back') { if (!arrived) { M.t0 = __now() - M.endT - 1; dirty(); return; } if (t < M.endT + 600) return; M.hdone = true; S.map = null; try { NSND.stopSpeak(true); NSND.mapOff(); } catch (e) { /* ignore */ } M.then(); } dirty(); }
@@ -3271,7 +3271,7 @@
     const D = S.diag;
     if (D.wait) { // 最初の絵の文字を 作りおわるまで: 0.1秒ずつ作って、そのあいだも 画面を動かす(一度に作ると 画面も音も 止まる)
       if (!diagWarmSlice(D, 100, 1)) { quizFrame('あなたの診断', '', '', ''); text('しらべています…', SW / 2, 214, 30, WHITE, 1); dirty(); return; }
-      D.wait = false; const tot = __now() - (D.t0 || __now()); if (tot >= 300) { tl('diag-open ' + Math.round(tot) + 'ms data ' + Math.round(D.tData || 0)); evlog('diag-open', tot, 'data ' + Math.round(D.tData || 0) + 'ms'); } // 開くまでに 0.3秒以上かかったら 記録
+      D.wait = false; const tot = __now() - (D.t0 || __now()); if (tot >= 300) { tl('diag-open ' + Math.round(tot) + 'ms data ' + Math.round(D.tData || 0)); evlog('slow-draw', tot, '診断を開く data ' + Math.round(D.tData || 0) + 'ms'); } // 開くまでに 0.3秒以上かかったら 記録
     }
     if (!D.bg) diagWarmBg(D);
     if (typeof gfx.layerBegin !== 'function') { drawDiagBody(); } else cached(diagSlot(D), 'dg' + D.pg + ':' + (D.pg === 0 ? diagFi(D) : D.pg === 2 ? (D.sub ? 's' + (D.dc || 0) : 'a') : 0) + (S.bbf && D.pg !== 2 ? 'b' : ''), drawDiagBody);
@@ -3537,7 +3537,7 @@
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
     if (S.reveal) { revealKey(k); return; }
-    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'left') { if ((r.idx || 0) > 0) { r.idx--; r.up = false; } } else if (k === 'right') { if ((r.idx || 0) < 1) { r.idx = (r.idx || 0) + 1; r.up = false; } } /* ▼: もとの ボタンへ / ◀ ▶: もとの ボタンの 左・右へ(はしの ボタンからは それより 先へ 行かない) */ else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 2); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; r.done(); } else if (k === 'ok') { startMapView(); } return; } /* 段位の画面は もどる / 地図を見る の2つだけ。 成績・対戦相手は ホームの「成績・記録」から */
+    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'left') { if ((r.idx || 0) > 0) { r.idx--; r.up = false; } } else if (k === 'right') { if ((r.idx || 0) < 1) { r.idx = (r.idx || 0) + 1; r.up = false; } } /* ▼: もとの ボタンへ / ◀ ▶: もとの ボタンの 左・右へ(はしの ボタンからは それより 先へ 行かない) */ else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 2); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } else if (k === 'ok') { startMapView(); } return; } /* 段位の画面は もどる / 地図を見る の2つだけ。 成績・対戦相手は ホームの「成績・記録」から */
     if (k === 'menu' && !S.menuP) { openMenu(); return; } // スタート+セレクト長押し
     if (S.menuP) {
       const items = menuItems();
@@ -3701,7 +3701,7 @@
         else if (k === 'down') { if (bi < 2) S.homeBotIdx = bi + 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } } // 上の段から 下の段へ。いちばん下から下: 「麻雀をはじめる」へ
         else if (k === 'up') { if (bi >= 2) S.homeBotIdx = bi - 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } }
         else if (k === 'back') { /* ホームでBボタンは、何もしない(まちがって 終了しないように) */ }
-        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakSoft(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.rankScr = null; S.statsPrev = 'menu'; S.mode = 'stats'; S.statsPg = 0; S.ros = null; S.rosFrom = null; } /* ホームの「成績・記録」から: 段位の画面を とばして、そのまま 成績の画面へ(もどると ホーム) */ else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakSoft(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
+        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { pfEase(); S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakSoft(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.rankScr = null; S.statsPrev = 'menu'; S.mode = 'stats'; S.statsPg = 0; S.ros = null; S.rosFrom = null; } /* ホームの「成績・記録」から: 段位の画面を とばして、そのまま 成績の画面へ(もどると ホーム) */ else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakSoft(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
         return;
       }
       if (k === 'up') { const j = firstOn(items, S.menuIdx - 1, -1); S.menuIdx = j < S.menuIdx ? j : firstOn(items, items.length - 1, -1); } // いちばん上から上: いちばん下(設定)へ
@@ -4079,10 +4079,10 @@
 
   /* ---------- メインループから ---------- */
   let nextAuto = 0, lastSave = 0, nextSide = 0, coachShots = 0;
-  window.__onSlowTimer = (dt, f) => { try { evlog('slow-timer', dt, String(f).replace(/\s+/g, ' ').slice(0, 70) + ' | ' + perfCtx()); } catch (e) { /* ignore */ } }; // タイマーの1つが 0.2秒以上かかったとき、どの処理かを記録(ホームに戻るのが遅い原因さがし)
-  { const k0 = window.__key; window.__key = function (k) { const t0 = __now(); S.lastWhat = 'key ' + k; try { return k0(k); } finally { const dt = __now() - t0; if (dt >= 200) evlog('key-slow', dt, k + ' | ' + perfCtx()); } }; } // ボタンの処理に 0.2秒以上かかったら記録
+  window.__onSlowTimer = (dt, f) => { try { evlog('slow-draw', dt, 'タイマー: ' + String(f).replace(/\s+/g, ' ').slice(0, 70) + ' | ' + perfCtx()); } catch (e) { /* ignore */ } }; // タイマーの1つが 0.2秒以上かかったとき、どの処理かを記録(ホームに戻るのが遅い原因さがし)
+  { const k0 = window.__key; window.__key = function (k) { const t0 = __now(); S.lastWhat = 'key ' + k; try { return k0(k); } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); } }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
-    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('frame-gap', now - S.lastFr0, perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
+    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
     __runTimers(now);
     { const fdt = S.lastFr ? Math.min(now - S.lastFr, 200) : 0; S.lastFr = now; if (S.menuP && fdt > 0) Object.keys(S.bub || {}).forEach((k) => { S.bub[k].until += fdt; }); } // メニューが開いている間は、吹き出しの表示時間も 止める
     if (S.tlDirty && now - (S.tlLast || 0) > 4000) { S.tlLast = now; S.tlDirty = false; try { localStorage.setItem('mj_tl', S.tl.join('|')); } catch (e) { /* ignore */ } }
@@ -4258,16 +4258,19 @@
     } catch (e) { /* ignore */ }
   }, 200);
   /* ---------- 大きな絵の先読みと片づけ: 起動のときには読まず、使う場面の少し前(ホームで待っているとき・対局の終わり)に、1枚ずつ読む。 使い終わって20秒たったら、メモリから捨てる ---------- */
+  const pfBusy = () => !!(S.rankScr || S.map || S.cert || S.reveal || S.end || S.rankP); // 段位の画面・地図・認定証・対局の終わりのあいだは、ホーム用の大きな絵(ビデオの一覧・クレジット)を 読みこまない
+  const pfDrop = (ks) => { try { ks.forEach((k) => { const g = PF[k]; if (!g) return; gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; }); } catch (e) { /* ignore */ } }; // 使わない大きな絵を、すぐ メモリから捨てる(段位の画面→地図→ホームの15秒止まり対策: 絵の読みこみ・メモリの取り合いを 画面を移るあいだ しない)
+  const pfEase = () => { S.mapViewed = false; pfDrop(['video', 'credits']); };
   const PF = {
-    video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' },
-    credits: { pre: 'img/credits.webp', files: () => ['img/credits.webp'], need: () => S.mode === 'credits', soon: () => S.mode === 'menu' },
-    map: { pre: 'img/map/', files: () => gfx.ls('img/map', '.webp'), need: () => !!S.map, soon: () => !!(S.end || S.rankScr || S.cert || S.reveal) },
+    video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' && !pfBusy() },
+    credits: { pre: 'img/credits.webp', files: () => ['img/credits.webp'], need: () => S.mode === 'credits', soon: () => S.mode === 'menu' && !pfBusy() },
+    map: { pre: 'img/map/', files: () => gfx.ls('img/map', '.webp'), need: () => !!S.map, soon: () => !!(S.end || S.cert || S.reveal || (S.rankScr && S.rankScr.rk && !S.mapViewed)) },
     cert: { pre: 'img/cert', files: () => { let cur = 1; try { cur = Math.max(S.cert && S.cert.rk ? (S.cert.rk.to || 1) : 1, MJ.Rank.info().i || 1); } catch (e) { /* ignore */ } const ds = [cur]; for (let d = cur + 1; d >= 1; d--) if (d !== cur) ds.push(d); return ['img/cert_stamp.webp', 'img/cert.webp'].concat(ds.filter((d) => d >= 1 && d <= 11).map(certFace)); }, /* いまの段位の顔を先に、あとは ひとつ上の段位(昇段のとき)と、これまでの段位の顔 */ need: () => !!S.cert, soon: () => !!(S.end || S.rankScr || S.map) },
   };
   setInterval(() => {
     const tk0 = __now(); let tkWhat = ''; // この見はりが 長く止まったら、 何をしていたか events.log に 残す(ホームで ボタンが 数秒 反応しない、の原因さがし)
     try {
-      if (typeof gfx.ls !== 'function' || S.heatStop) return; const now = __now(); let loadedOne = false;
+      if (typeof gfx.ls !== 'function' || S.heatStop) return; const now = __now(); if (now < (S.pfHold || 0)) return; /* 段位の画面・地図から ホームに戻った直後(8秒): 先読み・診断の仕込みなど、裏の仕事を ぜんぶ 休む */ let loadedOne = false;
       const playing = S.mode === 'game' && S.game && !S.end && !S.result && !S.rankScr && !S.cert && !S.reveal && !S.map; // 麻雀を打っているあいだ(自分の番も CPUの番も): 絵の先読み・片づけは ぜんぶ休む(音の途切れ・ボタンの遅れの もと)
       const idle = now - (S.lastKeyT || 0) > 700 && !playing && S.mode !== 'boot';
       let av = 999; try { av = gfx.mem()[1]; } catch (e) { /* ignore */ }
@@ -4279,7 +4282,7 @@
         if (want && !g.done) { g.used = g.used || now; if (idle && av >= (k === 'video' && S.mode === 'video' ? 38 : 55) && !loadedOne && (now - (S.readyT || 0) > 25000 || now - (S.pfT || 0) > 450)) { /* 起動して25秒は、先読みを ゆっくり(0.45秒に1枚): 起動の直後は SDカードが いそがしく、曲の読みこみと ぶつかって 音が止まる */ if (!g.q) g.q = g.files().slice(); if (k === 'video' && S.mode === 'video' && S.vid && S.vid.files) { const pos = (q) => { const i = S.vid.files.findIndex((x) => x.png === q); return i < 0 ? 999 : Math.abs(i - S.vid.sel); }; g.q.sort((x, y) => pos(x) - pos(y)); } /* ビデオの一覧のあいだは、カーソルの近くの絵から先に読む(空きが少なくても 読む): カーソルを動かすたびに 絵を読み込むと、ボタンが引っかかる */ const f = g.q.shift(); if (f) { tkWhat = 'preload ' + f; gfx.preload(f); loadedOne = true; S.pfT = now; } if (!g.q.length) { g.done = true; g.q = null; } } }
         else if (g.done && !want && idle && now - (g.used || 0) > 20000) { tkWhat = 'unload ' + g.pre; gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; } // 使い終わった絵は、メモリから捨てる
       });
-    } catch (e) { /* ignore */ } finally { const dt = __now() - tk0; if (dt >= 250) { tl('slow-tick ' + Math.round(dt) + 'ms ' + (tkWhat || '?') + ' ' + perfCtx()); evlog('slow-tick', dt, (tkWhat || '?') + ' ' + perfCtx()); } }
+    } catch (e) { /* ignore */ } finally { const dt = __now() - tk0; if (dt >= 250) { tl('slow-tick ' + Math.round(dt) + 'ms ' + (tkWhat || '?') + ' ' + perfCtx()); evlog('slow-draw', dt, '見はり: ' + (tkWhat || '?') + ' ' + perfCtx()); } }
   }, 90);
   /* ---------- メモリ不足の見はり: 空きが少なくなったら、画面のキャッシュ(層)→文字の絵、の順に捨てる(足りなくなると、本体ごと固まる) ---------- */
   setInterval(() => { // 層(画面の絵のキャッシュ)が たまりすぎる前に、ホームなどで 手が止まっているときに 先に捨てる(いざ足りなくなって 対局中に まとめて捨てると 音が途切れる)
@@ -4290,7 +4293,7 @@
       S.lyTrimAt = now; const k = gfx.free(1); if (k) { S.lay = []; evlog('mem-free', 0, '先に層を捨てた ' + k + '枚 avail=' + Math.round(av) + ' ' + perfCtx()); dirty(); }
     } catch (e) { /* ignore */ }
   }, 5000);
-  const memEase = (tag, lim) => { try { if (typeof gfx.mem !== 'function' || typeof gfx.free !== 'function') return; const av = gfx.mem()[1]; evlog('mem-at', av, tag + ' ' + perfCtx()); if (av < (lim || 80)) { const k = gfx.free(1); if (k) S.lay = []; if (av < 40) gfx.free(2); } } catch (e) { /* ignore */ } }; // 対局が終わったとき・段位の画面に来たとき: もう使わない画面の絵(層)を先に捨てて、ホームに戻るときの メモリ不足(15秒止まる)を防ぐ。 そのときの空きメモリも記録
+  const memEase = (tag, lim) => { try { pfEase(); if (typeof gfx.mem !== 'function' || typeof gfx.free !== 'function') return; const av = gfx.mem()[1]; evlog('scene', av, '空きメモリ ' + Math.round(av) + 'MB (' + tag + ') ' + perfCtx()); if (av < (lim || 80)) { const k = gfx.free(1); if (k) S.lay = []; if (av < 40) gfx.free(2); } } catch (e) { /* ignore */ } }; // 対局が終わったとき・段位の画面に来たとき: もう使わない画面の絵(層)を先に捨てて、ホームに戻るときの メモリ不足(15秒止まる)を防ぐ。 そのときの空きメモリも記録
   window.__memEase = memEase; // 試験用
   const memLow = () => { try { if (typeof gfx.mem === 'function') { const m = gfx.mem(); return m[1] < 45; } } catch (e) { /* ignore */ } return false; };
   setInterval(() => {
@@ -4339,7 +4342,7 @@
     S.drawSeq = (S.drawSeq || 0) + 1; S.lyT = null; S.imT = null;
     const t0 = __now(); const r = drawBody(); try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
     if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); if (S.mode !== 'boot') evlog('slow-draw', dt, perfCtx()); /* 起動中は 画像や文字を はじめて 用意するので 重いのは ふつう(記録しない) */ } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
-    if (dt >= 100 && S.mode === 'game' && S.self && t0 - (S.lastKeyT || 0) < 800 && t0 - (S.klAt || 0) > 8000) { S.klAt = t0; evlog('key-lag', dt, (S.partialKey ? '手牌だけ' : '全体') + ' ' + perfCtx()); } // 牌を選んでいる最中に 重い描きが あったら 記録(ボタンが 遅れる 原因さがし)
+    if (dt >= 100 && S.mode === 'game' && S.self && t0 - (S.lastKeyT || 0) < 800 && t0 - (S.klAt || 0) > 8000) { S.klAt = t0; evlog('slow-draw', dt, 'ボタンの反応(牌): ' + (S.partialKey ? '手牌だけ' : '全体') + ' ' + perfCtx()); } // 牌を選んでいる最中に 重い描きが あったら 記録(ボタンが 遅れる 原因さがし)
     if (dt >= 80) { (perf.slow = perf.slow || []).unshift(Math.round(dt) + 'ms  ' + perfCtx()); perf.slow.length = Math.min(perf.slow.length, 4); }
     if (t0 - perf.t0 >= 1000) { if (perf.n > 0) { const av = perf.ms / perf.n; perf.o = { spd: Math.round(1000 / Math.max(1, av + 4)), draw: Math.round(av), max: Math.round(perf.mx || 0), key: perf.o ? perf.o.key : '' }; } else if (!perf.o) perf.o = {}; /* 描いた回数は、画面が動かないと減るので、「描ける速さ」(1コマの時間から出す)を出す。 描かなかった秒は、前の値のまま */ perf.shown = '描 ' + perf.n + '回/秒  平均' + (perf.ms / Math.max(1, perf.n)).toFixed(0) + 'ms  最大' + Math.round(perf.mx || 0) + 'ms'; perf.t0 = t0; perf.n = 0; perf.ms = 0; perf.mx = 0; try { const kl = typeof gfx.keyLat === 'function' ? gfx.keyLat() : null; if (kl && kl[2]) perf.key = '押してから画面 平均' + Math.round(kl[0]) + 'ms 最大' + Math.round(kl[1]) + 'ms(' + kl[2] + '回)'; if (kl && kl[2] && perf.o) perf.o.key = Math.round(kl[0]); } catch (e) { /* ignore */ } }
     if (perfOn() || (perf.flash || 0) > t0) { // 遅れの診断(写真に とれるように、左上に 大きめに)

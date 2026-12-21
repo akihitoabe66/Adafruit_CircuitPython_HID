@@ -26,7 +26,7 @@
     mapOn() { A._pcur = cur; A.scale = 1; A.music('audio/map.mp3'); }, // 昇段の地図の曲(終わったら、前の曲にもどす)
     revealOn() { A._rcur = cur; A.scale = 1; cur = ''; A.music(BLADE); }, // 新しい雀士が登場する画面: ノリが良く、わくわくする曲(blade_of_the_setting_sun)
     revealOff() { const q = A._rcur; A._rcur = null; if (q) { cur = ''; A.music(q); } },
-    mapOff() { const q = A._pcur; A._pcur = null; if (q) { cur = ''; A.music(q); } },
+    mapOff() { const q = A._pcur; A._pcur = null; if (q) { cur = ''; A.music(q); return true; } return false; }, // 前の曲にもどしたら true(もどす曲が無いときは false: 呼ぶ側が ホームの曲にする)
     quiz() { A.scale = 1; A.music('audio/quiz.mp3'); }, // 麻雀クイズの問題が出ているあいだの曲(終わったら home() で ホームの曲に もどす)
     home() { A._tenkaOras = false; A.holding = false; A._pend = null; A.scale = 1; A.music(HOME); },
     track() { return A.gtrack; }, // いま(または さいごに)流している対局の曲(セーブに入れて、つづきから再開したとき 同じ曲を 頭から流す)
