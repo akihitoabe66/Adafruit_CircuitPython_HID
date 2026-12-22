@@ -527,6 +527,15 @@
     dirty();
   }
   function winRvDone() { const W = S.winRv; if (!W) return; S.winRv = null; S.winRvHold = { ws: W.ws }; /* 裏ドラの確認のあいだも、開いた手牌を 見せたままにする(結果の画面が出るまで) */ dirty(); try { W.res(); } catch (e) { /* ignore */ } }
+  // 上がった人・放銃した人の札: 手牌を倒してから 裏ドラを見せるあいだ、結果の画面が出るまで、名前の板の横に出す(だれが上がったか、すぐ分かるように)
+  const WT_POS = { 0: [446, 292, 56, 22], 1: [576, 64, 64, 24], 2: [520, 4, 64, 24], 3: [68, 64, 64, 24] }; // 席ごとの [x, y, 幅, 高さ](0=自分 1=下家 2=対面 3=上家)。 自分は、河と下家の河の あいだ(名前の板のすぐ上)
+  function drawWinTags() {
+    const ws = S.winTag; if (!ws || !ws.length) return;
+    const tag = (p, s, c) => { const q = p && WT_POS[p.seat]; if (!q) return; const x = q[0] + (p.seat === 2 ? (p.flowers || []).length * 20 : 0), sz = q[3] - 5; rrect(x, q[1], q[2], q[3], q[3] / 2, c); text(s, x + q[2] / 2, q[1] + 2, -sz, WHITE, 1); };
+    const lose = [];
+    ws.forEach((w) => { tag(w.winner, w.tsumo ? 'ツモ!' : 'ロン!', w.tsumo ? [14, 128, 150] : [214, 48, 40]); if (!w.tsumo && w.loser && w.loser !== w.winner && lose.indexOf(w.loser) < 0) lose.push(w.loser); });
+    lose.forEach((p) => tag(p, '放銃', [40, 110, 190]));
+  }
   function uraDone() { const U = S.ura; if (!U) return; S.ura = null; dirty(); try { U.res(); } catch (e) { /* ignore */ } }
   function uraSkip() { // 決定ボタン: 「トンッ」と置かれたところまで すぐ進む。 もう一度 押すと 結果の画面へ
     const U = S.ura; if (!U) return;
@@ -598,13 +607,14 @@
     // 自分の手牌
     drawHand(g);
     // 吹き出し
-    if (S.result || S.deal || S.end) S.winRvHold = null; // 結果の画面・つぎの配牌・対局の終わりでは、開いた手牌を もう出さない
+    if (S.result || S.deal || S.end) { S.winRvHold = null; S.winTag = null; } // 結果の画面・つぎの配牌・対局の終わりでは、開いた手牌を もう出さない
     const rvS = S.winRv || S.winRvHold;
     if (rvS) { // CPUが上がった: 手牌を、伏せ牌の位置に、表にして 倒す(上がり牌は すこし はなして、黄色い枠)
       const POS = { 2: (i) => [265 + i * 17, 32], 3: (i) => [3, sideY0(P[3]) + i * 17], 1: (i) => [692, sideY0(P[1]) + i * 17] }, ROT = { 2: 180, 3: 90, 1: 270 };
       rvS.ws.forEach((w) => { const sd = w.winner.seat; if (!POS[sd]) return; const tl = w.view.concealed.slice(); tl.forEach((h, i) => { const q = POS[sd](i); tileR(h.t, q[0], q[1], 16, 24, h.red, false, ROT[sd]); });
         if (w.winTile) { const n = tl.length, q = POS[sd](n), dx = sd === 2 ? 8 : 0, dy = sd === 2 ? 0 : 8, x = q[0] + dx, y = q[1] + dy; if (w.winner.hand && w.winner.hand.length > n) fill(q[0], q[1], sd === 2 ? 16 : 24, sd === 2 ? 24 : 16, sd === 2 ? [24, 56, 46] : [32, 74, 60]); /* ツモ上がり: 手牌に入っていた ツモ牌の伏せ牌が、ずらした上がり牌の横に のこらないように、卓の色で かくす */ tileR(w.winTile.t, x, y, 16, 24, w.winTile.red, false, ROT[sd]); if (sd === 2) frame(x - 1, y - 1, 18, 26, YEL, 2); else frame(x - 1, y - 1, 26, 18, YEL, 2); } });
     }
+    drawWinTags();
     drawFly(); drawTeacher(g);
     const now = __now();
     const BUB = BUBP; // 上家・下家は、同じ高さ(麻雀先生の帯(y268〜)に かさならない高さ)。吹き出しは、いつも同じ大きさ(顔も、いつも同じ大きさ)
@@ -2933,7 +2943,7 @@
   window.__kyokuBanner = (text, oras) => { if (S.game) { S.banner = { text, t0: __now(), oras: !!oras }; dirty(); } }; // 試験用: 局のはじめの大きな文字(オーラスの印つき)
   window.__dbgBanner = (seat, text) => { if (S.game) { S.banner = { call: true, text, p: S.game.players[seat], t0: __now() - 1000 }; dirty(); } }; // 試験用
   globalThis.__ctx = () => { try { return JSON.stringify({ mode: S.mode, self: !!S.self, react: !!S.react, hint: !!S.hint, bub: Object.keys(S.bub || {}).join(','), banner: !!S.banner, full: !!S.full, coach: !!S.coach, fly: !!S.fly, deal: !!S.deal, dice: !!S.dice, ros: S.ros ? [S.ros.sel, (S.ros.pick || []).length, S.ros.menu ? S.ros.menu.idx : -1] : null, ryu: !!S.ryu, teacher: teacherOn(), cpu: MJ.cpuSpeed() }); } catch (e) { return 'ctx?'; } }; // 止まった(MJ_STALL)ときの、画面の状態の記録用
-  window.__winRvDemo = (sd) => { const g = S.game; if (!g) return false; const p = g.players[sd == null ? 2 : sd], tl = p.hand.slice().sort((a, b) => a.t - b.t); S.bub = {}; S.winRv = { ws: [{ winner: p, view: { concealed: tl.slice(0, 13) }, winTile: tl[13] || tl[0] }], t0: __now(), res() {} }; NSND.sfx('hand_open'); dirty(); return true; }; // 試験用: CPUの手牌を倒して見せる
+  window.__winRvDemo = (sd) => { const g = S.game; if (!g) return false; const p = g.players[sd == null ? 2 : sd], tl = p.hand.slice().sort((a, b) => a.t - b.t); S.bub = {}; S.winRv = { ws: [{ winner: p, view: { concealed: tl.slice(0, 13) }, winTile: tl[13] || tl[0] }], t0: __now(), res() {} }; S.winTag = [{ winner: p, loser: g.players[p.seat === 0 ? 1 : 0], tsumo: false }]; NSND.sfx('hand_open'); dirty(); return true; }; // 試験用: CPUの手牌を倒して見せる
   window.__riichiDemo = () => { const g = S.game; if (!g) return false; [1, 2, 3].forEach((i) => { g.players[i].riichi = true; }); dirty(); return true; }; // 試験用: 3人ともリーチの見えかた
   window.__endDemo = (rank, tk, delta, beat) => { // 試験用: 対局終了の画面を、すぐ出す(rank=あなたの順位 tk=天下分け目 delta=段位ポイント)
     const C = (id) => MJ.CHARS.find((c) => c.id === id), ids = [0, 1, 7, 4], sc = [25000, 32000, 28000, 15000]; const ps = ids.map((id, i) => ({ seat: i, name: i === 0 ? 'あなた' : C(id).short, char: C(id), isHuman: i === 0, score: sc[i], level: 0 }));
@@ -3846,6 +3856,7 @@
     },
     winReveal(g, wins) { // CPUが上がったとき: 手牌を「ダッ」と倒して見せる → 少し間 → (裏ドラ →) 結果の画面
       return Promise.resolve().then(() => new Promise((res) => {
+        S.winTag = wins;
         const ws = wins.filter((w) => !w.winner.isHuman && w.view && w.view.concealed); if (!ws.length) { res(); return; }
         S.bub = {}; S.sayQ = []; S.winRvHold = null; S.winRv = { ws, t0: __now(), res }; NSND.sfx('hand_open'); dirty(); setTimeout(() => { if (S.winRv && S.winRv.res === res) winRvDone(); }, 2400);
       }));
@@ -3926,6 +3937,7 @@
     uraReveal(g, wins) { // 裏ドラを見せる: ドラ表示牌が上へ出る → 下の牌が少し浮いて → トンッと置かれて表になる(左の列から順に)
       return new Promise((res) => {
         const n = Math.min(5, (g.doraInd || []).length, (g.uraAll || []).length); if (!n) { res(); return; }
+        if (wins && wins.length) S.winTag = wins; // 自分が上がったときは、ここで札を出す
         S.bub = {}; S.sayQ = []; // 裏ドラを見せるあいだは、セリフ(吹き出し)を出さない(重なって読めない・欠けて見える、をなくす)
         const cols = []; for (let k = 0; k < n; k++) cols.push(4 - k); cols.sort((x, y) => x - y); // 左の列から
         const items = []; let t = URA_T.start;
@@ -4047,7 +4059,7 @@
   function stopGame() { // ゲームを途中でやめて、ホームへ
     const g = S.game; if (!g) { S.mode = 'menu'; dirty(); return; }
     if (g.cp && !g.practice && !S.result && !S.end && !S.rankP && !S.rankScr) { try { slotWrite(Object.assign({}, g.cp.snap, { mid: g.cp })); } catch (e) { /* ignore */ } } // 局の途中でホームへ戻るときは、いまの局の途中をセーブ(つづきから、同じ牌・同じ番で再開できる)
-    S.ura = null; if (S.winRv) { const W = S.winRv; S.winRv = null; try { W.res(); } catch (e) { /* ignore */ } } g.stopped = true; S.winRvHold = null; if (S.cutin) { const C = S.cutin; S.cutin = null; try { C.res(); } catch (e) { /* ignore */ } } MJ.paused = false; if (globalThis.__menuHold) menuHold(false); S.tmsgShown = 0; S.side = S.coach = null;
+    S.ura = null; if (S.winRv) { const W = S.winRv; S.winRv = null; try { W.res(); } catch (e) { /* ignore */ } } g.stopped = true; S.winRvHold = null; S.winTag = null; if (S.cutin) { const C = S.cutin; S.cutin = null; try { C.res(); } catch (e) { /* ignore */ } } MJ.paused = false; if (globalThis.__menuHold) menuHold(false); S.tmsgShown = 0; S.side = S.coach = null;
     S.deal = null; S.banner = null; try { NSND.stopSpeak(true); } catch (e) { /* ignore */ } // 配牌・「東四局」の文字と、局の読み上げの声を、すぐ止める(ホームへ戻ったあとまで、配牌の画面や声が つづかないように)
     const s = S.self, r = S.react, rs = S.result, en = S.end, sp = S.saveP; if (S.rankP) { const q = S.rankP; S.rankP = null; q.done(); } if (S.map) { const q = S.map; S.map = null; try { NSND.mapOff(); } catch (e) { /* ignore */ } q.then(); } if (S.cert) { const q = S.cert; S.cert = null; q.then(); } if (S.reveal) { const q = S.reveal; S.reveal = null; q.then(); } if (S.rankScr) { const q = S.rankScr; S.rankScr = null; q.done(); }
     S.self = S.react = S.result = S.end = S.saveP = null;
