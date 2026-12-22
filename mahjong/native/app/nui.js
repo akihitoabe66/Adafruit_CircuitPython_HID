@@ -1469,13 +1469,13 @@
   function drawMap() {
     const M = S.map;
     if (!M.ld) { M.ld = 1; /* 最初の一枚は軽く: 押したらすぐ反応させ、重い最初のコマは次に回す */ fill(0, 0, SW, SH, [20, 30, 44], 255); text('準備中…', SW / 2, SH / 2 - 14, 30, [240, 232, 210], 1); dirty(); return; }
-    if (M.ld === 1) { M.ld = 2; try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70 && gfx.free(1)) S.lay = []; /* 層を捨てたら、「描きずみ」の記録も消す。 消さないと、ホームなどが 何も描かれず、前の画面(段位)が 残ったままになる */ } catch (e) {} M.tf = __now(); }
+    if (M.ld === 1) { M.ld = 2; const f0 = __now(); try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70 && gfx.free(1)) S.lay = []; /* 層を捨てたら、「描きずみ」の記録も消す。 消さないと、ホームなどが 何も描かれず、前の画面(段位)が 残ったままになる */ } catch (e) {} M.tf = __now(); M.lap = [M.tf - f0]; /* 最初のコマの 時間の内訳(何に 時間がかかるかの 調査) */ }
     { const nw = __now(); if (!M.n) { M.n = 1; M.t0 = nw; M.f0 = nw; } else if (M.n === 1) { M.n = 2; if (nw - M.f0 > 400) M.t0 = nw - 150; } } /* 時計は、最初に描いたときから数える(最初の1コマが重くて止まっても、歩きだしてしまわないように) */
     mapTick(M); const t = __now() - M.t0, arrived = t >= M.endT, ease = Math.min(1, t / MAP_T.slide), eo = 1 - Math.pow(1 - ease, 3), CL = M.closing ? __now() - M.closing.t0 : -1, ox = CL >= 0 ? Math.round(Math.pow(Math.max(0, Math.min(1, (CL - 300) / 1400)), 3) * (SW - MAP_V.x0 + 40)) : Math.round((1 - eo) * (SW - MAP_V.x0 + 40)); // 巻物は 右から入ってくる(対局前の地図が終わるときは 右へ閉じる: 0.3秒後から 1.4秒、海は 0.9秒後から 1.3秒かけて 透明に)
     if (CL >= 2200) { S.map = null; dirty(); return; }
     const uiOn = CL < 0;
-    drawWater(__now(), CL < 0 ? 255 : Math.round(255 * (1 - Math.max(0, Math.min(1, (CL - 900) / 1300)))));
-    gfx.image('img/map/scroll2.webp', MAP_V.x0 + ox, MAP_V.y0, Math.round(MAP_V.w), Math.round(MAP_V.h), 255);
+    drawWater(__now(), CL < 0 ? 255 : Math.round(255 * (1 - Math.max(0, Math.min(1, (CL - 900) / 1300))))); if (M.tf) M.lap.push(__now());
+    gfx.image('img/map/scroll2.webp', MAP_V.x0 + ox, MAP_V.y0, Math.round(MAP_V.w), Math.round(MAP_V.h), 255); if (M.tf) M.lap.push(__now());
     const shift = (q) => [q[0] + ox, q[1]];
     // いまの位置(歩いている途中か、段位に着いたあと)
     let pos = mapStop(M.from, M.L), walking = false, curDan = M.from, stepIdx = -1, face = M.sf || 1;
@@ -1535,7 +1535,7 @@
     else if (M.here) { if (uiOn) contPill(SW / 2, 6, 'Aボタンで スキップ'); } // 対局の前の地図: 自動で進む。 Aで すぐ進める
     else if (arrived && t - M.endT > 600) contPill(SW / 2, 6); // 説明を読んだあと、決定ボタンで進む(自動では進まない)
     if (M.ask) { const d = M.from, tr = d < M.cur, nm = MAP_SETS[M.ms].place[d].replace('伊勢国(伊勢)', '伊勢国'), ai = M.ask.idx; fill(0, 0, SW, SH, [0, 0, 0], 110); panel(196, 96, 440, 232, 14, [252, 246, 228], [120, 84, 40], 4, 250); text(MAP_DAN[d] + '  ' + nm, 416, 106, fitSz(MAP_DAN[d] + '  ' + nm, 26, 400, 16), [150, 30, 20], 1); text(tr ? 'そのころの 相手と 戦います。' : 'いまの 段位の 相手と 戦います。', 416, 150, 20, [60, 40, 20], 1); text(tr ? 'ポイントは 半分。4位でも へりません。' : 'ポイントは ふつうに もらえます。', 416, 182, 18, [90, 66, 40], 1); if (tr) text('昇段は、いまの段位の街で。', 416, 208, 18, [90, 66, 40], 1); ['この街で ' + (tr ? '修行する' : '対戦する'), 'やめる'].forEach((l, i) => { const w = i ? 170 : 230, x2 = i ? 452 : 206, sel = ai === i; panel(x2, 252, w, 50, 10, sel ? YEL : [235, 235, 225], sel ? [160, 110, 0] : [110, 110, 110], sel ? 4 : 2, 255); text(l, x2 + w / 2, 267, 22, BLACK, 1); }); }
-    if (M.tf) { try { evlog('scene', __now() - M.tf, '地図の最初のコマ avail=' + (gfx.mem ? gfx.mem()[1] : '?')); } catch (e) {} M.tf = 0; }
+    if (M.tf) { try { const nw = __now(), [fr, t1, t2] = M.lap, R = Math.round; evlog('scene', nw - M.tf, '地図の最初のコマ MAP1 free=' + R(fr) + ' sea=' + R(t1 - M.tf) + ' scroll=' + R(t2 - t1) + ' rest=' + R(nw - t2) + ' avail=' + (gfx.mem ? R(gfx.mem()[1]) : '?')); /* 画面(コマンド画面)は 日本語が 読めないので、 数字の見出しは 英字 */ } catch (e) {} M.tf = 0; }
     if (arrived && !M.fin) { M.fin = true; if (!M.view && !M.intro) NSND.sfx('start', 0.7); }
     dirty();
   }
