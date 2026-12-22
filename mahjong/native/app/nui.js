@@ -3587,7 +3587,7 @@
     if (S.dice) {
       const d = S.dice;
       if (d.hold) return; // 決戦のカットインのあいだは、サイコロの画面を 見せるだけ(キーは 受けない)
-      if (k === 'ok') { const now = __now(), total = d.a + d.b; if (!d.revealT) { d.started = true; d.rolling = false; d.settled = true; d.t1 = now - 700 - (total - 1) * 380 - 1; } else if (now - d.revealT > 700 && !d.fin) { d.fin = true; const r = S.dice; S.dice = null; r.done(d.target); } } // Aボタン: サイコロを飛ばして、親が決まった画面へ。そこでもう一度で、先へ
+      if (k === 'ok') { const now = __now(), total = d.a + d.b; if (!d.revealT) { if (!d.skipped) { d.skipped = true; /* 飛ばすのは1回だけ(押すたびに 時計が戻ると、連打のあいだ ずっと先へ進めない) */ d.started = true; d.rolling = false; d.settled = true; d.t1 = now - 700 - (total - 1) * 380 - 1; } } else if (now - d.revealT > 700 && !d.fin) { d.fin = true; const r = S.dice; S.dice = null; r.done(d.target); } } // Aボタン: サイコロを飛ばして、親が決まった画面へ。そこでもう一度で、先へ
       return;
     }
     if (S.mode === 'stats') {
