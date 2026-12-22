@@ -67,10 +67,11 @@
     stopSpeak(now) { token++; A._entEnd = 0; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
     klen(k) { return yk && yk[k] ? snd.len('audio/yk/' + yk[k]) || 0 : 0; }, // 録音(キー)の長さ(秒)
     /* 'y:ツモ' などの並び(null は短い間)を、録音をつなげて鳴らす。 BGMは読み上げの間だけ小さくする */
-    speakSoft(keys, cb) { // 「次の声が来たら止めてよい声」: コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声・級の認定の声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
-      A._entEnd = 0; const d = A.speak(keys, cb); A._entEnd = __now() + (d || 0) * 1000; return d;
+    speakSoft(keys, cb, gain) { // 「次の声が来たら止めてよい声」: コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声・級の認定の声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
+      A._entEnd = 0; const d = A.speak(keys, cb, undefined, gain); A._entEnd = __now() + (d || 0) * 1000; return d;
     },
-    speak(keys, cb, lead) {
+    speak(keys, cb, lead, gain) { // gain: この声だけ 大きく(読み上げの音量の 何倍か。 上限1)
+      const rv = () => Math.min(1, V.read * (gain || 1));
       if (A._entEnd) { const live = __now() < A._entEnd; A._entEnd = 0; if (live && typeof snd.stopAll === 'function') snd.stopAll(); } // 入口の声が まだ鳴っているなら 止める
       const id = ++token, lead0 = lead == null ? 0.05 : lead, known = keys.filter((k) => !k || k === '+' || k === '.' || yk[k]);
       const segs = []; let extra = 0, plus = false;
@@ -86,11 +87,11 @@
       const run = (i) => {
         if (i >= segs.length) { if (cb) setTimeout(cb, 0); return; }
         const sg = segs[i];
-        const go = () => { if (id !== token) return; if (globalThis.__menuHold) { setTimeout(go, 100); return; } /* メニューが開いている間は、次の声を鳴らさない */ snd.play(sg.p, V.read); if (i + 1 < segs.length) run(i + 1); else if (cb) setTimeout(cb, (sg.len + 0.07) * 1000); };
+        const go = () => { if (id !== token) return; if (globalThis.__menuHold) { setTimeout(go, 100); return; } /* メニューが開いている間は、次の声を鳴らさない */ snd.play(sg.p, rv()); if (i + 1 < segs.length) run(i + 1); else if (cb) setTimeout(cb, (sg.len + 0.07) * 1000); };
         setTimeout(go, sg.wait * 1000);
       };
       if (typeof snd.playAt === 'function') { // 実機版: 声の時刻を、音の側(別スレッドの時計)に 予約する。 画面の描きが重くて JSのタイマーが おくれても、声の間が あかない
-        snd.cancelAt(); let tt = 0; segs.forEach((sg) => { tt += sg.wait; snd.playAt(sg.p, V.read, Math.round(tt * 1000)); });
+        snd.cancelAt(); let tt = 0; segs.forEach((sg) => { tt += sg.wait; snd.playAt(sg.p, rv(), Math.round(tt * 1000)); });
         if (segs.length) { if (cb) setTimeout(cb, (tt + segs[segs.length - 1].len + 0.07) * 1000); } else if (cb) setTimeout(cb, lead0 * 1000);
       } else if (segs.length) run(0); else if (cb) setTimeout(cb, lead0 * 1000);
       /* 声のたびに、BGMの音量を 上げ下げしない(新しい声は はっきり聞こえる。音量の切りかえで、BGMがガサガサするのを防ぐ) */
