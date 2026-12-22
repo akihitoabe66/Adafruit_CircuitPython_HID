@@ -997,12 +997,12 @@
     S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)', 'mem-at': '空きメモリ(MB)', 'js-error': 'JSのエラー', 'tex-fail': '絵が作れなかった' };
+  const LOG_JP = { 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)', 'mem-at': '空きメモリ(MB)', 'js-error': 'JSのエラー', 'disp-warn': '表示の警告', 'sys-warn': '本体の警告', 'tex-fail': '絵が作れなかった' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
     let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
-    const out = []; t.split('\n').forEach((ln) => { const m0 = /^(?:(\d\d\/\d\d \d\d:\d\d:\d\d) )?up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln), m = m0 && [m0[0], m0[2], m0[3], m0[4], m0[5]]; if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start' || m[2] === 'js-error' || m[2] === 'tex-fail', t: m0[1] || logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
+    const out = []; t.split('\n').forEach((ln) => { const m0 = /^(?:(\d\d\/\d\d \d\d:\d\d:\d\d) )?up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln), m = m0 && [m0[0], m0[2], m0[3], m0[4], m0[5]]; if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn', t: m0[1] || logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
     return out.reverse();
   }
   function drawLogs() {
@@ -4105,7 +4105,8 @@
     const k0 = window.__key; window.__key = function (k) {
       const t0 = __now(); S.lastWhat = 'key ' + k; S.kn = (S.kn || 0) + 1; S.kLast = k; S.kT = t0; const was = scrName();
       if (was && (k === 'ok' || k === 'back')) evlog('scene', 0, '押した ' + k + ' (' + was + ') 前のコマから ' + Math.round(t0 - (S.lastFr0 || t0)) + 'ms' + (S.locked ? ' ロック中' : '') + ' | ' + perfCtx()); // 止まったとき: ボタンが いつ届いたか(記録の時刻)
-      try { return k0(k); } catch (e) { errLog('ボタン処理', e); S.dirty = true; } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); const is = scrName(); if (was && was !== is) { S.swAt = __now(); evlog('scene', dt, '画面を切りかえた: ' + was + '→' + (is || S.mode) + ' (ボタンの処理 ' + Math.round(dt) + 'ms)'); } }
+      else if (!was && S.mode === 'menu' && S.leftAt && t0 - S.leftAt < 90000) evlog('scene', 0, '押した ' + k + ' (ホーム ' + (S.homeBot ? '下' + S.homeBotIdx : '右' + S.menuIdx) + ')'); // 地図・段位から もどった あと 90秒: ボタンが 届いたかを 残す
+      try { return k0(k); } catch (e) { errLog('ボタン処理', e); S.dirty = true; } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); const is = scrName(); if (was && was !== is) { S.swAt = S.leftAt = __now(); evlog('scene', dt, '画面を切りかえた: ' + was + '→' + (is || S.mode) + ' (ボタンの処理 ' + Math.round(dt) + 'ms)'); try { const km = gfx.mem(); evlog('scene', 0, '  空き ' + Math.round(km[1]) + 'MB 画面用 ' + (km[6] >= 0 ? Math.round(km[6]) : '?') + 'MB 絵' + km[4] + '枚'); } catch (e) { /* ignore */ } } }
     }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
     if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
@@ -4345,8 +4346,8 @@
   window.__homeRewarm = () => homeRewarm(); // 試験用
   function drawKeyDbg() { // 記録中(調べる用)のとき、段位の画面・地図の右下に「最後のボタンから何秒」を出す。 止まったとき、 数字が増えつづけていれば 画面は 生きていて、 ボタンが 届いていない / 止まっていれば 画面が 止まっている、と 見分けられる
     if (!S._dg || !(S.rankScr || S.map)) return; const now = __now(); if (now - (S.kdT || 0) > 200) { S.kdT = now; try { S.kdMem = gfx.mem(); } catch (e) { /* ignore */ } dirty(); }
-    gfx.view(0, 0); const km = S.kdMem; const t = '入力' + (S.kn || 0) + '回 最後:' + (S.kLast || '-') + ' ' + (S.kn ? ((now - (S.kT || now)) / 1000).toFixed(1) : '-') + '秒前 描' + (S.drawSeq || 0) + (km ? ' 絵' + (km[4] != null ? km[4] : '?') + ' 空' + Math.round(km[1]) : '');
-    fill(SW - 470, 0, 470, 24, [0, 0, 0], 170); text(t, SW - 464, 2, 17, YEL, 0);
+    gfx.view(0, 0); const km = S.kdMem; const t = '入力' + (S.kn || 0) + '回 最後:' + (S.kLast || '-') + ' ' + (S.kn ? ((now - (S.kT || now)) / 1000).toFixed(1) : '-') + '秒前 描' + (S.drawSeq || 0) + (km ? ' 絵' + (km[4] != null ? km[4] : '?') + ' 空' + Math.round(km[1]) + (km[6] >= 0 ? ' 画' + Math.round(km[6]) : '') : '');
+    fill(SW - 520, 0, 520, 24, [0, 0, 0], 170); text(t, SW - 514, 2, 17, YEL, 0);
   }
   function drawBye() { // ゲームを終了しているあいだ(声のあと・画面を閉じるまで): 画面の中央に 太い帯。 最後の1コマが 画面に のこるので、閉じおわるまで 見えている
     if (!S.bye) return; gfx.view(0, 0); const y = Math.round(SH / 2 - 56);
