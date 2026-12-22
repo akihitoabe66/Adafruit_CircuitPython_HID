@@ -1469,7 +1469,7 @@
   function drawMap() {
     const M = S.map;
     if (!M.ld) { M.ld = 1; /* 最初の一枚は軽く: 押したらすぐ反応させ、重い最初のコマは次に回す */ fill(0, 0, SW, SH, [20, 30, 44], 255); text('準備中…', SW / 2, SH / 2 - 14, 30, [240, 232, 210], 1); dirty(); return; }
-    if (M.ld === 1) { M.ld = 2; try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70) gfx.free(1); } catch (e) {} M.tf = __now(); }
+    if (M.ld === 1) { M.ld = 2; try { const m = gfx.mem && gfx.mem(); if (m && m[1] < 70 && gfx.free(1)) S.lay = []; /* 層を捨てたら、「描きずみ」の記録も消す。 消さないと、ホームなどが 何も描かれず、前の画面(段位)が 残ったままになる */ } catch (e) {} M.tf = __now(); }
     { const nw = __now(); if (!M.n) { M.n = 1; M.t0 = nw; M.f0 = nw; } else if (M.n === 1) { M.n = 2; if (nw - M.f0 > 400) M.t0 = nw - 150; } } /* 時計は、最初に描いたときから数える(最初の1コマが重くて止まっても、歩きだしてしまわないように) */
     mapTick(M); const t = __now() - M.t0, arrived = t >= M.endT, ease = Math.min(1, t / MAP_T.slide), eo = 1 - Math.pow(1 - ease, 3), CL = M.closing ? __now() - M.closing.t0 : -1, ox = CL >= 0 ? Math.round(Math.pow(Math.max(0, Math.min(1, (CL - 300) / 1400)), 3) * (SW - MAP_V.x0 + 40)) : Math.round((1 - eo) * (SW - MAP_V.x0 + 40)); // 巻物は 右から入ってくる(対局前の地図が終わるときは 右へ閉じる: 0.3秒後から 1.4秒、海は 0.9秒後から 1.3秒かけて 透明に)
     if (CL >= 2200) { S.map = null; dirty(); return; }
