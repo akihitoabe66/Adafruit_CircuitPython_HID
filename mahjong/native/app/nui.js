@@ -309,16 +309,17 @@
     const P = g.players, swOf = (p) => (g.seatWindOf ? g.seatWindOf(p) : p.seat), ord = P.slice().sort((a, b) => b.score - a.score || swOf(a) - swOf(b)), me = P[0], myr = ord.indexOf(me) + 1, n = P.length, free = bot - top, num = (n) => n.toLocaleString('en-US');
     const circ = (x, cy, d, i, isMe) => { rrect(x, cy - d / 2, d, d, d / 2, isMe ? [190, 110, 0] : i === 0 ? [240, 190, 40] : [90, 120, 105]); text(String(i + 1), x + d / 2, cty(cy, d - 5), d - 5, i === 0 && !isMe ? INK : WHITE, 1); };
     const scol = (p, isMe) => (isMe ? INK : p.score >= 25000 ? YEL : [235, 235, 235]);
+    const box = (y, h) => panel(722, y, 108, h, 10, [6, 44, 26], [200, 215, 200], 2, 235); // 右の列いっぱい(幅108)にして、字を大きく
     if (free >= 8 + n * 52) { // 1人2行(1行め=順位・名前 / 2行め=東南西北の色札・持ち点)
-      const rh = 52, ph = 8 + n * rh, y0 = top + Math.round((free - ph) / 2); panel(726, y0, 100, ph, 10, [6, 44, 26], [200, 215, 200], 2, 235);
-      ord.forEach((p, i) => { const y = y0 + 4 + i * rh, isMe = p === me, w = swOf(p), nm = isMe ? 'あなた' : p.name; if (isMe) rrect(729, y, 94, rh - 2, 6, [255, 214, 50]); if (i) fill(734, y - 1, 84, 1, [70, 110, 90]); circ(732, y + 12, 18, i, isMe); text(nm, 754, cty(y + 12.5, 14), fitSz(nm, 14, 66, 10), isMe ? INK : WHITE); rrect(732, y + 27, 18, 18, 5, WIND_BG[w]); text(WIND[w], 741, cty(y + 36.5, 13), 13, WHITE, 1); text(num(p.score), 820, cty(y + 36.5, 20), 20, scol(p, isMe), 2); });
+      const rh = 52, ph = 8 + n * rh, y0 = top + Math.round((free - ph) / 2); box(y0, ph);
+      ord.forEach((p, i) => { const y = y0 + 4 + i * rh, isMe = p === me, w = swOf(p), nm = isMe ? 'あなた' : p.name; if (isMe) rrect(724, y, 104, rh - 2, 6, [255, 214, 50]); if (i) fill(730, y - 1, 92, 1, [70, 110, 90]); circ(727, y + 13, 21, i, isMe); text(nm, 752, cty(y + 13.5, 17), fitSz(nm, 17, 75, 13), isMe ? INK : WHITE); rrect(727, y + 28, 21, 21, 5, WIND_BG[w]); text(WIND[w], 737.5, cty(y + 38.5, 15), 15, WHITE, 1); text(num(p.score), 826, cty(y + 38.5, 25), fitSz(num(p.score), 25, 74, 18), scol(p, isMe), 2); });
     } else if (free >= 8 + n * 18) { // 1人1行(名前なし)。 下づめ
-      const rh = Math.max(18, Math.min(27, Math.floor((free - 8) / n))), ph = 8 + n * rh, y0 = bot - ph, bd = Math.min(18, rh - 4), fs = rh >= 24 ? 14 : 13; panel(726, y0, 100, ph, 10, [6, 44, 26], [200, 215, 200], 2, 235);
-      ord.forEach((p, i) => { const y = y0 + 4 + i * rh, isMe = p === me, w = swOf(p), cy = y + rh / 2; if (isMe) rrect(729, y, 94, rh - 1, 6, [255, 214, 50]); circ(732, cy + 0.5, bd, i, isMe); rrect(732 + bd + 3, cy - bd / 2 + 0.5, bd, bd, 5, WIND_BG[w]); text(WIND[w], 732 + bd + 3 + bd / 2, cty(cy + 0.5, bd - 6), bd - 6, WHITE, 1); text(num(p.score), 820, cty(cy + 0.5, fs), fs, scol(p, isMe), 2); });
+      const rh = Math.max(18, Math.min(28, Math.floor((free - 8) / n))), ph = 8 + n * rh, y0 = bot - ph, bd = Math.min(19, rh - 3); box(y0, ph);
+      ord.forEach((p, i) => { const y = y0 + 4 + i * rh, isMe = p === me, w = swOf(p), cy = y + rh / 2; if (isMe) rrect(724, y, 104, rh - 1, 6, [255, 214, 50]); circ(726, cy + 0.5, bd, i, isMe); rrect(726 + bd + 2, cy - bd / 2 + 0.5, bd, bd, 5, WIND_BG[w]); text(WIND[w], 726 + bd + 2 + bd / 2, cty(cy + 0.5, bd - 5), bd - 5, WHITE, 1); text(num(p.score), 827, cty(cy + 0.5, 20), fitSz(num(p.score), 20, 59, 14), scol(p, isMe), 2); });
     } else if (free >= 36) { // 細い帯: 順位と、ひとつ上の人との差
-      const ph = Math.min(44, free), y0 = bot - ph, up = myr > 1 ? ord[myr - 2].score - me.score : 0; panel(726, y0, 100, ph, 10, [6, 44, 26], [200, 215, 200], 2, 235);
-      text(String(myr), 741, cty(y0 + ph / 2, 26), 26, YEL, 1); text('位', 758, cty(y0 + ph / 2 + 3, 13), 13, WHITE, 1);
-      if (myr > 1) { text('上の人まで', 795, y0 + 4, 10, [200, 215, 200], 1); text(num(up), 795, cty(y0 + ph / 2 + 6, 17), 17, [255, 160, 130], 1); } else text('トップ!', 795, cty(y0 + ph / 2, 15), 15, [140, 230, 160], 1);
+      const ph = Math.min(48, free), y0 = bot - ph, up = myr > 1 ? ord[myr - 2].score - me.score : 0; box(y0, ph);
+      text(myr + '位', 743, cty(y0 + ph / 2, 24), 24, YEL, 1);
+      if (myr > 1) { text('上の人まで', 795, y0 + 4, 13, [200, 215, 200], 1); text(num(up), 795, cty(y0 + ph / 2 + 8, 21), 21, [255, 170, 140], 1); } else text('トップ!', 794, cty(y0 + ph / 2, 18), 18, [140, 230, 160], 1);
     }
   }
   function drawSide(g) {
