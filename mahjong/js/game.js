@@ -539,7 +539,7 @@
         else if (q.isHuman) d = { act: 'pass' };
         else { if (this.ui) await sleep(0); d = MJ.AI.chooseReact(this, q, o); }
         if (this.stopped) return { type: 'none' };
-        if (o.ron && d.act !== 'ron') { q.tempFuriten = true; if (q.riichi) q.riichiFuriten = true; }
+        if ((o.ron && d.act !== 'ron') || o.ronBlock === 'noyaku') { q.tempFuriten = true; if (q.riichi) q.riichiFuriten = true; } // 当たり牌を見逃した(役がなくて上がれない場合も)ら、次に自分が打つまでフリテン
         decs.push({ q, d, o });
       }
       const rons = decs.filter((x) => x.d.act === 'ron');

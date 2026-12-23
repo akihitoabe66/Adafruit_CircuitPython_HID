@@ -735,7 +735,7 @@
       if (ld) { { const tn = MJ.tileName(ld.tile.t); panel(8, 326, 182, 50, 6, [6, 44, 26], [90, 140, 110], 2, 235); tile(ld.tile.t, 14, 335, 26, 33, ld.tile.red); text(who + ' の', 46, 332, fitSz(who + ' の', 16, 138, 11), [200, 225, 205]); text(tn, 46, 351, fitSz(tn, 20, 138, 14), WHITE); /* 2行の字を、板の上下の まんなかに */ } } // ボタン(x=196〜)に かくれないよう、名前と牌を 2行にして、せまい枠に収める
       const nb = r.btns.length, bgap = nb <= 3 ? 14 : 8, bww = nb <= 3 ? 124 : Math.floor((516 - (nb - 1) * bgap) / nb); // 4つ以上(カン・ポン・チー・見送る)でも、右の端(x=712)に はみ出さない
       let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 332, bww, 44, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn()); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
-      if (r.note) text(r.note, 246, 340, 20, YEL);
+      if (r.note && !r.pick) { panel(8, 266, 182, 58, 6, [10, 30, 22], YEL, 2, 245); r.note.replace('(', ' (').split(' ').forEach((s, i) => text(s, 18, 273 + i * 25, 20, YEL)); } // 上がれない理由は、ボタンに重ねない(黄色の ボタンの上の 黄色の字は 読めない)
       if (r.pick) { // チーの組み合わせ
         const n = r.chis.length, gw = 118, pw = 150 + n * (gw + 8) + 6; panel(8, 268, pw, 58, 6, [10, 30, 22], [90, 140, 110], 2, 240); text('チーの組み合わせ', 18, 286, 18, YEL);
         r.chis.forEach((c, i) => { const gx = 150 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1); if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx === i) starBadge(gx + gw - 8, 272);
@@ -3825,6 +3825,7 @@
       else if (k === 'back' && s.rm) { s.rm = false; }
       else if (k === 'back' && s.row === 0) { openMenu(); }
       else if (k === 'ok') {
+        if (__now() - (s.t0 || 0) < 500) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
         if (s.row === 0) { const live = myTiles(s.p), h = live[s.idx] || tiles[s.idx]; if (h && allowed(s, h)) { const gp = s.p.drawn ? tiles.length - 1 : -1; S.curIdx = null; S.pick = [handX(s.idx, s.idx === gp), HY - 8]; S.self = null; try { recordDiscard(S.game, s.p, h); } catch (e) { /* ignore */ } s.res({ act: s.rm ? 'riichi' : 'discard', tile: h }); } }
         else {
           const b = s.btns[s.idx];
@@ -3913,7 +3914,7 @@
         opts.kakan.forEach((t) => btns.push({ label: '加カン ' + MJ.tileName(t), act: 'kakan', t }));
         S.side = null; S.coach = null;
         tl('self-start'); S.hint = null; if (teacherOn() && !p.riichi && !g.fast) { const ta = __now(); try { S.hint = teacherAdvice(g, p, opts); } catch (e) { print('teacher err ' + e); } tl('advice ' + Math.round(__now() - ta) + 'ms'); }
-        S.self = { p, opts, st: st || {}, res, tiles, btns, rm: false, back: (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1), row: (opts.tsumo || btns.some((b) => b.act === 'riichi')) ? 1 : 0, idx: opts.tsumo ? 0 : btns.some((b) => b.act === 'riichi') ? btns.findIndex((b) => b.act === 'riichi') : (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1) };
+        S.self = { p, opts, t0: __now(), st: st || {}, res, tiles, btns, rm: false, back: (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1), row: (opts.tsumo || btns.some((b) => b.act === 'riichi')) ? 1 : 0, idx: opts.tsumo ? 0 : btns.some((b) => b.act === 'riichi') ? btns.findIndex((b) => b.act === 'riichi') : (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1) };
         dirty();
       });
     },
@@ -3930,7 +3931,7 @@
         let rec = null; if (teacherOn() && !g.fast && !g.watching) { const ta = __now(); try { rec = MJ.Coach.reactBrief(g, q, o); } catch (e) { print('react brief err ' + e); } tl('react-brief ' + Math.round(__now() - ta) + 'ms'); } // 麻雀先生のおすすめ(鳴く/見送る)を、ボタンに ★ で出す
         const sk = rec ? (rec.rec === 'ron' ? 'ロン' : rec.rec === 'pass' ? '見送る' : rec.rec === 'call' ? rec.kind : '') : ''; btns.forEach((b) => { b.star = !!sk && b.label === sk; });
         S.side = null;
-        S.react = { t0: __now(), res, btns, chis: o.chi, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
+        S.react = { t0: __now(), res, btns, chis: o.chi, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock === 'noyaku' ? '役がないので ロンできません' : o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
         dirty();
       });
     },
@@ -4301,7 +4302,7 @@
       const playing = S.mode === 'game' && S.game && !S.end && !S.result && !S.rankScr && !S.cert && !S.reveal && !S.map; // 麻雀を打っているあいだ(自分の番も CPUの番も): 絵の先読み・片づけは ぜんぶ休む(音の途切れ・ボタンの遅れの もと)
       const idle = now - (S.lastKeyT || 0) > 700 && !playing && S.mode !== 'boot';
       let av = 999; try { av = gfx.mem()[1]; } catch (e) { /* ignore */ }
-      if (S.mode === 'menu') { if (now - (S.lastKeyT || 0) > (S.homeBot && S.homeBotIdx === 3 ? 250 : 1500) && av >= 55 && !loadedOne && !S.heatStop && !(S.rankScr || S.map || S.cert || S.reveal || S.confirmQ || S.end || S.rankP || S.menuP)) tkWhat = 'diagPre'; diagPre(); /* ホームで手が止まっているとき(「あなたの診断」に合わせているときは、すぐ)、診断の文字を先に作る */ } else if (S.dpre || S.dpTried) { S.dpre = null; S.dpTried = false; }
+      if (S.mode === 'menu') { if (now - (S.lastKeyT || 0) > (S.homeBot && S.homeBotIdx === 3 ? 250 : 1500) && av >= 55 && !loadedOne && !S.heatStop && !(S.rankScr || S.map || S.cert || S.reveal || S.confirmQ || S.end || S.rankP || S.menuP)) { tkWhat = 'diagPre'; diagPre(); } /* ホームで手が止まっているとき(「あなたの診断」に合わせているときは、すぐ)、診断の文字を先に作る */ } else if (S.dpre || S.dpTried) { S.dpre = null; S.dpTried = false; }
       if ((S.mode === 'study' || (S.mode === 'learn' && S.learn && S.learn.view === 'map')) && now - (S.lastKeyT || 0) > 500 && av >= 55 && !loadedOne && !S.heatStop) { tkWhat = 'story/learn'; if (S.mode !== 'learn' || learnPre()) storyPre(); } // 麻雀の勉強の 一覧で 手が止まっているとき、「はじめの おはなし」の文字を 先に作る
       Object.keys(PF).forEach((k) => {
         const g = PF[k], want = g.need() || g.soon();
