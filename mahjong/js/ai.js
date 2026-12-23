@@ -620,6 +620,15 @@
       }
     }
 
+    // 加カン: 4枚目を 手から出しても 手が遠くならない時だけ(暗カンと同じく、強さ3以上で リーチ者がいない時)
+    if (opts.kakan && opts.kakan.length && lv >= 3 && !opps.length) {
+      for (const t of opts.kakan) {
+        const c2 = an.c.slice();
+        c2[t] -= 1;
+        if (MJ.shanten(c2, an.f) <= minSh) return { act: 'kakan', t };
+      }
+    }
+
     if (opps.length && lv >= 4 && !(opts.riichi && opts.riichi.length && false)) { // 強いCPUは、押す・半押し・回すを決めて打つ
       const tt = A.traitType(A.traits(p)), stc = A.stance(game, p, an, tt === 'balance' ? undefined : tt);
       if (stc && stc.pick) {

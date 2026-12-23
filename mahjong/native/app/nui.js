@@ -229,7 +229,7 @@
     p.discards.forEach((d, i) => {
       if (S.fly && S.fly.d === d && __now() < S.fly.t0 + S.fly.dur) return; // 飛んでいる間は、河には描かない
       const q = riverPos(p.seat, i, p);
-      const isLast = g.lastDiscard && g.lastDiscard.d === d && !(g.turn === 0 && !S.react && g.lastDiscard.by !== 0); // 自分の番になったら、直前の捨て牌の枠は消す
+      const isLast = g.lastDiscard && g.lastDiscard.d === d && !(S.react && S.react.src) && !(g.turn === 0 && !S.react && g.lastDiscard.by !== 0); // 自分の番になったら、直前の捨て牌の枠は消す
       tileR(d.tile.t, q.x, q.y, RW, RH, d.tile.red, d.called, q.rot);
       if (isLast || d.riichi) fr.push([q, isLast, !!d.riichi]);
     });
@@ -732,8 +732,8 @@
       if (s.rm) { rrect(190, 296, 340, 30, 6, [0, 0, 0], 200); text('リーチする牌をえらんで決定', 360, 302, 19, YEL, 1); }
     }
     if (S.react) {
-      const r = S.react; const ld = g.lastDiscard; const who = ld ? g.players[ld.by].name : '';
-      if (ld) { { const tn = MJ.tileName(ld.tile.t); panel(8, 326, 182, 50, 6, [6, 44, 26], [90, 140, 110], 2, 235); tile(ld.tile.t, 14, 335, 26, 33, ld.tile.red); text(who + ' の', 46, 332, fitSz(who + ' の', 16, 138, 11), [200, 225, 205]); text(tn, 46, 351, fitSz(tn, 20, 138, 14), WHITE); /* 2行の字を、板の上下の まんなかに */ } } // ボタン(x=196〜)に かくれないよう、名前と牌を 2行にして、せまい枠に収める
+      const r = S.react; const ld = r.src || g.lastDiscard; const who = ld ? g.players[ld.by].name : ''; // src: 槍槓のときは、捨て牌ではなく 加カンの牌
+      if (ld) { { const tn = MJ.tileName(ld.tile.t); panel(8, 326, 182, 50, 6, [6, 44, 26], [90, 140, 110], 2, 235); tile(ld.tile.t, 14, 335, 26, 33, ld.tile.red); const wl = who + (r.src ? ' の カン' : ' の'); text(wl, 46, 332, fitSz(wl, 16, 138, 11), [200, 225, 205]); text(tn, 46, 351, fitSz(tn, 20, 138, 14), WHITE); /* 2行の字を、板の上下の まんなかに */ } } // ボタン(x=196〜)に かくれないよう、名前と牌を 2行にして、せまい枠に収める
       const nb = r.btns.length, bgap = nb <= 3 ? 14 : 8, bww = nb <= 3 ? 124 : Math.floor((516 - (nb - 1) * bgap) / nb); // 4つ以上(カン・ポン・チー・見送る)でも、右の端(x=712)に はみ出さない
       let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 332, bww, 44, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn()); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
       if (r.note && !r.pick) { panel(8, 266, 182, 58, 6, [10, 30, 22], YEL, 2, 245); r.note.replace('(', ' (').split(' ').forEach((s, i) => text(s, 18, 273 + i * 25, 20, YEL)); } // 上がれない理由は、ボタンに重ねない(黄色の ボタンの上の 黄色の字は 読めない)
@@ -3932,7 +3932,7 @@
         let rec = null; if (teacherOn() && !g.fast && !g.watching) { const ta = __now(); try { rec = MJ.Coach.reactBrief(g, q, o); } catch (e) { print('react brief err ' + e); } tl('react-brief ' + Math.round(__now() - ta) + 'ms'); } // 麻雀先生のおすすめ(鳴く/見送る)を、ボタンに ★ で出す
         const sk = rec ? (rec.rec === 'ron' ? 'ロン' : rec.rec === 'pass' ? '見送る' : rec.rec === 'call' ? rec.kind : '') : ''; btns.forEach((b) => { b.star = !!sk && b.label === sk; });
         S.side = null;
-        S.react = { t0: __now(), res, btns, chis: o.chi, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock === 'noyaku' ? '役がないので ロンできません' : o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
+        S.react = { t0: __now(), res, btns, chis: o.chi, src: o.chankan ? { tile: o.tile, by: o.from } : null, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock === 'noyaku' ? '役がないので ロンできません' : o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
         dirty();
       });
     },

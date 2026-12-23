@@ -216,12 +216,13 @@
 
   /* 共通(役牌・タンヤオ・染め手など) */
   function commonYaku(ctx, all, menzen, y) {
-    if (ctx.riichi) y.push({ n: 'リーチ', h: 1 });
+    if (ctx.riichi) y.push(ctx.doubleRiichi ? { n: 'ダブルリーチ', h: 2 } : { n: 'リーチ', h: 1 });
     if (ctx.ippatsu && MJ.RULES.ippatsu) y.push({ n: '一発', h: 1 });
     if (ctx.tsumo && menzen) y.push({ n: '門前清自摸和', h: 1 });
     if (ctx.haitei) y.push({ n: '海底摸月', h: 1 });
     if (ctx.houtei) y.push({ n: '河底撈魚', h: 1 });
     if (ctx.rinshan) y.push({ n: '嶺上開花', h: 1 });
+    if (ctx.chankan) y.push({ n: '槍槓', h: 1 });
     let hasYao = false, onlyYao = true;
     const suits = new Set();
     let honors = 0;

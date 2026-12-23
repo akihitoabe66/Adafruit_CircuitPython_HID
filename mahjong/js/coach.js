@@ -742,6 +742,9 @@
     if (!lr) return C.reviewText(res.review);
     const t = lr.t, W = lr.winners[0];
     const many = lr.winners.length > 1 ? `(ほか${lr.winners.length - 1}人も同時にロン)` : '';
+    if (lr.chankan) { // 加カンした牌を ロンされた(槍槓): 捨て牌の話は しない
+      return `<div class="cc bad rv"><div class="cc-h">🔎 振り返り: なぜロンされたのか(槍槓)</div><div class="cc-b"><div class="rv-h">① 何が起きたか</div><p>ポンした牌に4枚目を足すのが<b>加カン</b>です。その牌は、他の人が<b>ロン</b>できます(<b>槍槓=チャンカン</b>という役)。今回は<b>${W.name}</b>${many}に、あなたが加カンした${ic(t)}<b>${tn(t)}</b>で上がられました。</p><div class="rv-h">② 次はこうしよう</div><ul class="cc-ul"><li>リーチしている人や、テンパイしていそうな人がいる時は、<b>加カンを控える</b>のが安全です。</li><li>相手が前に捨てた牌(現物)と同じ牌なら、その人にはロンされません。</li></ul></div></div>`;
+    }
     const wn = W.kind === 'chiitoi' ? '七対子のタンキ(単騎)' : W.kind === 'kokushi' || (W.yaku || []).some((y) => /国士/.test(y)) ? '国士無双' : (WAITN[W.wait] || '').replace(/\(.*\)/, '');
     const dg = lr.danger || {};
     const tag = (dg.tag || '').replace(/\(.*\)/, '');

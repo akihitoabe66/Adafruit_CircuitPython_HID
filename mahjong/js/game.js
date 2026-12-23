@@ -99,7 +99,7 @@
         players: this.players.map((p) => ({
           hand: ids(p.hand), flowers: ids(p.flowers), drawn: id(p.drawn), melds: p.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: ids(m.tiles), from: m.from, called: id(m.called), live: m.live })),
           discards: p.discards.map((d) => ({ tile: d.tile.id, riichi: !!d.riichi, called: !!d.called, seq: d.seq })),
-          riichi: !!p.riichi, riichiPending: !!p.riichiPending, riichiSeq: p.riichiSeq, ippatsu: !!p.ippatsu, tempFuriten: !!p.tempFuriten, riichiFuriten: !!p.riichiFuriten, kuikae: (p.kuikae || []).slice(), score: p.score,
+          riichi: !!p.riichi, riichiPending: !!p.riichiPending, riichiSeq: p.riichiSeq, ippatsu: !!p.ippatsu, doubleRiichi: !!p.doubleRiichi, tempFuriten: !!p.tempFuriten, riichiFuriten: !!p.riichiFuriten, kuikae: (p.kuikae || []).slice(), score: p.score,
         })),
       };
     }
@@ -116,7 +116,7 @@
         p.melds = q.melds.map((m) => ({ kind: m.kind, t: m.t, tiles: mkA(m.tiles), from: m.from, called: mk(m.called), live: m.live }));
         p.discards = q.discards.map((d) => ({ tile: mk(d.tile), riichi: d.riichi, called: d.called, seq: d.seq }));
         p.discardTypes = new Set(p.discards.map((d) => d.tile.t));
-        p.riichi = q.riichi; p.riichiPending = q.riichiPending; p.riichiSeq = q.riichiSeq; p.ippatsu = q.ippatsu; p.tempFuriten = q.tempFuriten; p.riichiFuriten = q.riichiFuriten; p.kuikae = q.kuikae || []; p.score = q.score; p.lastSay = '';
+        p.riichi = q.riichi; p.riichiPending = q.riichiPending; p.riichiSeq = q.riichiSeq; p.ippatsu = q.ippatsu; p.doubleRiichi = !!q.doubleRiichi; p.tempFuriten = q.tempFuriten; p.riichiFuriten = q.riichiFuriten; p.kuikae = q.kuikae || []; p.score = q.score; p.lastSay = '';
         this.sortHand(p);
       });
       if (c.lastDiscard) { const pl = this.players[c.lastDiscard.by], d = pl && pl.discards.find((x) => x.seq === c.lastDiscard.seq); if (d) this.lastDiscard = { tile: d.tile, by: c.lastDiscard.by, d }; }
@@ -160,6 +160,7 @@
         p.riichiPending = false;
         p.riichiSeq = -1;
         p.ippatsu = false;
+        p.doubleRiichi = false;
         p.tempFuriten = false;
         p.riichiFuriten = false;
         p.kuikae = [];
@@ -210,7 +211,8 @@
       for (const m of p.melds) for (const h of m.tiles) if (h.red) aka++;
       if (!tsumo) { counts[tile.t]++; if (tile.red) aka++; }
       return Object.assign({
-        counts, melds: p.melds, winTile: tile.t, tsumo, riichi: p.riichi, ippatsu: p.ippatsu,
+        counts, melds: p.melds, winTile: tile.t, tsumo, riichi: p.riichi, ippatsu: p.ippatsu, doubleRiichi: !!(p.riichi && p.doubleRiichi),
+        chankan: !tsumo && !!this.robbing && this.robbing === tile, // 加カンされた牌でのロン(槍槓)
         roundWind: this.roundWind, seatWind: this.seatWindOf(p),
         haitei: tsumo && this.live.length === 0 && !extra.rinshan,
         houtei: !tsumo && this.live.length === 0,
@@ -364,7 +366,8 @@
           if (this.stopped) return { type: 'draw', dealerTenpai: false };
           if (act.act === 'tsumo') return this.winTsumo(p, opts.tsumo, rinshan);
           if (act.act === 'ankan' || act.act === 'kakan') {
-            await this.doKan(p, act);
+            const robbed = await this.doKan(p, act);
+            if (robbed) return robbed;
             rinshan = true;
             this.sync();
             continue;
@@ -397,12 +400,39 @@
       }
       p.drawn = null;
       if (this.ui && MJ.Banter && MJ.Banter.kan) MJ.Banter.kan(this, p);
-      this.kans++; (this.kanSeats || (this.kanSeats = [])).push(p.seat);
-      for (const q of this.players) q.ippatsu = false;
       this.sortHand(p);
       this.sync();
       await this.banner(p, 'カン');
+      if (act.act === 'kakan') { const r = await this.chankan(p, act.t); if (r) return r; } // 加カンの牌は、ロン(槍槓)できる
+      this.kans++; (this.kanSeats || (this.kanSeats = [])).push(p.seat);
+      for (const q of this.players) q.ippatsu = false; // カンが 成立してから 一発を消す(槍槓のときは、一発が残る)
       this.drawRinshan(p);
+      return null;
+    }
+
+    /* 槍槓: 加カンで足した牌を、ほかの人が ロンできる。 ロンがあれば 局の結果を返す(カンは不成立で ポンに戻る)。 なければ null */
+    async chankan(p, t) {
+      const m = p.melds.find((x) => x.kind === 'kakan' && x.t === t), tile = m.tiles[m.tiles.length - 1];
+      this.robbing = tile; this.reacting = true;
+      try {
+        const decs = [];
+        for (let k = 1; k <= 3; k++) {
+          const q = this.players[(p.seat + k) % 4];
+          const o = this.reactOptions(q, p, tile, true);
+          if (!o.ron && !o.ronBlock) continue;
+          let d = { act: 'pass' };
+          if (q.isHuman) d = await this.ui.askReact(this, q, o);
+          else if (o.ron) { if (this.ui) await sleep(0); d = MJ.AI.chooseReact(this, q, o); }
+          if (this.stopped) return { type: 'draw', dealerTenpai: false };
+          if (o.ron && d.act !== 'ron') { q.tempFuriten = true; if (q.riichi) q.riichiFuriten = true; }
+          decs.push({ q, d });
+        }
+        const rq = decs.filter((x) => x.d.act === 'ron').map((x) => x.q);
+        if (!rq.length) return null;
+        m.tiles.pop(); m.kind = 'pon';
+        if (rq.length >= 3 && MJ.RULES.doubleRon && MJ.RULES.sanchahou) return await this.abortDraw('三家和');
+        return await this.winRon(p, tile, MJ.RULES.doubleRon ? rq : [rq[0]]);
+      } finally { this.robbing = null; this.reacting = false; }
     }
 
     async doDiscard(p, tile, riichi) {
@@ -425,6 +455,7 @@
       if (this.ui && MJ.Banter && !riichi) MJ.Banter.discard(this, p, tile);
       if (riichi) {
         p.riichiPending = true;
+        p.doubleRiichi = p.discards.length === 1 && this.players.every((q) => !q.melds.length); // 最初の捨て牌で、だれも鳴いていなければ ダブルリーチ
         this.sync();
         this.speak(p, 'riichi');
         await this.banner(p, 'リーチ');
@@ -481,7 +512,7 @@
     }
 
     /* ---------- 他家の反応 ---------- */
-    reactOptions(q, p, tile) {
+    reactOptions(q, p, tile, robbing) {
       const o = { tile, from: p.seat, ron: null, ronBlock: null, pon: false, kan: false, chi: [] };
       const f = q.melds.length;
       const c = MJ.toCounts(q.hand);
@@ -495,6 +526,7 @@
         else o.ron = res;
       }
       c[t]--;
+      if (robbing) { o.chankan = true; return o; } // 加カンの牌は ロンだけ
       if (q.riichi || this.live.length === 0) return o;
       const canDiscardAfter = (removeTypes, forbid) => {
         const cc = c.slice();
@@ -664,14 +696,15 @@
         wins.push(w);
       }
       if (!from.isHuman) this.speak(from, 'lose');
-      const review = from.isHuman && this.humanReview && this.humanReview.t === tile.t ? this.humanReview : null;
+      const robbed = this.robbing === tile; // 加カンした牌を ロンされた(捨て牌ではない)
+      const review = !robbed && from.isHuman && this.humanReview && this.humanReview.t === tile.t ? this.humanReview : null;
       let loseReview = null;
       if (from.isHuman) {
         const w0 = wins[0];
         let dg = null;
         try { dg = MJ.AI.danger1(this, MJ.AI.visible(this, from), tile.t, w0.winner, MJ.AI.safeSet(this, w0.winner), 2); } catch (e) { dg = null; }
         loseReview = {
-          t: tile.t, tile, danger: review ? review.danger : dg, safer: review ? review.safer : [], log: (this.humanLog || []).slice(),
+          chankan: robbed, t: tile.t, tile, danger: review ? review.danger : dg, safer: review ? review.safer : [], log: (this.humanLog || []).slice(),
           dora: this.doraInd.some((d) => MJ.doraOf(d.t) === tile.t), red: !!tile.red,
           winners: wins.map((w) => ({ name: w.winner.name, wait: w.res.wait, kind: w.res.kind, riichi: w.winner.riichi, dealer: w.winner.seat === this.dealer, han: w.res.han, yaku: w.res.yaku.map((y) => y.n), melds: w.winner.melds.map((m) => ({ kind: m.kind, t: m.t })), river: w.winner.discards.map((d) => d.tile.t), yakuhai: MJ.AI.isYakuhaiFor(this, w.winner, tile.t) })),
         };

@@ -59,7 +59,7 @@
     if (won) {
       const ys = won.res.yaku.map((y) => y.n).filter((n) => DORA.indexOf(n) < 0), han = hanOf(won), pts = Math.max(0, r.delta[me.seat] || 0);
       P.winHan = num(P.winHan) + han;
-      if (ys.length && ys.every((n) => n === 'リーチ')) P.winRo = num(P.winRo) + 1;
+      if (ys.length && ys.every((n) => n === 'リーチ' || n === 'ダブルリーチ')) P.winRo = num(P.winRo) + 1;
       if (!me.riichi && !open) P.winDama = num(P.winDama) + 1;
       if (han >= 5) P.winBig = num(P.winBig) + 1;
       if (open) { P.winCall = num(P.winCall) + 1; P.winCallPts = num(P.winCallPts) + pts; } else { P.winMen = num(P.winMen) + 1; P.winMenPts = num(P.winMenPts) + pts; }
