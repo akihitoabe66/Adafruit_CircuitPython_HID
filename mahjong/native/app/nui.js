@@ -465,7 +465,7 @@
     if (d.seq === S.drawSeq && d.last) return d.last; // 1コマの中で、何度よばれても同じ答え
     { // 重い1コマ(読み込みなど)があっても、アニメが飛ばないよう、時計を最大50msしか進めない。はじめは、描きが安定するまで少し待つ(最長1.5秒)
       const nw = __now(); if (!d.c0) d.c0 = nw;
-      if (d._ln) { const dt = nw - d._ln, ex = dt - 50; d.calm = dt < 80 ? (d.calm || 0) + 1 : 0; if (ex > 0 && (d.str || 0) < 700) { const e2 = Math.min(ex, 700 - (d.str || 0)); d.str = (d.str || 0) + e2; d.t0 += e2; if (d.gt) for (let i = 0; i < d.gt.length; i++) d.gt[i] += e2; } } // 時計を止める量は、合計700msまで(それ以上 重いときは、実際の時間どおりに 進める。進まないまま 固まって見えないように)
+      if (d._ln) { const dt = nw - d._ln, ex = Math.min(dt - 50, nw - d.t0); /* 帯や読み上げを 待つあいだ(描かない時間)は、数えない: 予定の始まりより あとの 分だけ */ d.calm = dt < 80 ? (d.calm || 0) + 1 : 0; if (ex > 0 && (d.str || 0) < 4000) { const e2 = Math.min(ex, 4000 - (d.str || 0)); d.str = (d.str || 0) + e2; d.t0 += e2; if (d.gt) for (let i = 0; i < d.gt.length; i++) d.gt[i] += e2; } } // 時計を止める量は、合計4秒まで(実機で 3.2秒 止まることがあり、前の 0.7秒では 配牌の動きが ほとんど 飛んで、急に 牌が そろって見えた。 それ以上 重いときは、実際の時間どおりに 進める)
       d._ln = nw; if (!d.go) { if (nw >= d.t0 - 60 && (d.calm || 0) < 4 && nw - d.c0 < 1500) d.t0 = nw + 60; else d.go = true; }
     }
     const t = __now() - d.t0; if (t >= DEAL_END && d.groups >= 16 && __now() - d.gt[15] > FLY_MS) { S.deal = null; NSND.release(); return ALL; }
@@ -3889,7 +3889,7 @@
       const bms = sb ? 300 : vlen ? Math.max(2200, Math.round(vlen * 1000) + 700) : 900; // 読み上げが終わって、少し画面を見せてから、配牌
       S.winRvHold = null; S.deal = { t0: __now() + bms, step: 0, perm: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].sort(() => Math.random() - 0.5), flip: (() => { const f = {}; for (let n = 0; n < 4; n++) f[Math.floor(Math.random() * 13)] = 1; return f; })() };
       setTimeout(() => { S.banner = null; dirty(); }, bms); dirty();
-      return sleepG(g, bms + DEAL_END + 80);
+      return sleepG(g, bms + DEAL_END + 80).then(() => new Promise((res) => { /* 画面が止まると 配牌の動きは 後ろへ ずれる: 動きが 終わるまで 対局を 先へ 進めない(最長6秒。 何かで 描かれないときも 先へ進む) */ const w0 = __now(), poll = () => { if (!S.deal || S.game !== g || g.stopped) return res(); if (__now() - w0 > 6000) { S.deal = null; NSND.release(); dirty(); return res(); } setTimeout(poll, 50); }; poll(); }));
     },
     padHand() {},
     dice(g, first) { if (g.fast) return Promise.resolve(null); tl('dice-start'); return new Promise((done) => { const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6), hold = !!(g.tenka && first);
