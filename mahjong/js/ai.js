@@ -350,12 +350,12 @@
     for (const m of melds) { if (m.t >= 27) honors += 3; else suitCnt[(m.t / 9) | 0] += 3; }
     const total = suitCnt[0] + suitCnt[1] + suitCnt[2] + honors;
     const top = Math.max(...suitCnt);
-    if (top + honors >= total - 1) return { ok: true, why: '一色手(混一色)で役になる形' };
+    if (top + honors >= total - 1) return { ok: true, why: honors ? '一色手(混一色)で役になる形' : '一色手(清一色)で役になる形' };
     return { ok: false, why: '鳴いても役がありません(役なし=上がれない)' };
   };
 
   /* 鳴きの効果を評価 */
-  A.callEval = function (game, p, kind, t, use) {
+  A.callEval = function (game, p, kind, t, use, full) {
     const f = p.melds.length;
     const c = MJ.toCounts(p.hand);
     const before = MJ.shanten(c, f);
@@ -366,13 +366,13 @@
     else { c2[use[0]]--; c2[use[1]]--; newMeld = { kind: 'chi', t: Math.min(use[0], use[1], t) }; }
     const after = MJ.shanten(c2, f + 1);
     const yk = A.hasYakuAfterCall(game, p, newMeld, c2);
-    const plan = A.callPlan(game, p, kind, t, use, c2, newMeld, before);
+    const plan = A.callPlan(game, p, kind, t, use, c2, newMeld, before, full);
     return { before, after, yaku: yk, menzen: p.melds.every((m) => m.kind === 'ankan'), plan };
   };
 
   /* 鳴いたあとに切る牌まで読む: いちばん進む切り方(フリテンは避ける)と、そのときの役・待ちの枚数を返す。
      食い替え(鳴いた牌・同じ形の牌をすぐ切ること)は禁止なので候補から外す */
-  A.callPlan = function (game, p, kind, t, use, c2, newMeld, before) {
+  A.callPlan = function (game, p, kind, t, use, c2, newMeld, before, full) {
     const f1 = p.melds.length + 1;
     const vis = A.visible ? A.visible(game, p) : null;
     const left = (w) => Math.max(0, 4 - (vis ? vis[w] : 0));
@@ -395,7 +395,7 @@
       } else if (sh > 0) {
         for (let w = 0; w < 34; w++) { if (c3[w] >= 4) continue; c3[w]++; if (MJ.shanten(c3, f1) < sh) wl += left(w); c3[w]--; }
       }
-      const yk = A.yakuStrict(game, p, newMeld, c3);
+      const yk = A.yakuStrict(game, p, newMeld, c3, full);
       const rec = { d, sh, waits, furiten, wl, yaku: yk };
       const score = -sh * 100 + (furiten ? -60 : 0) + (yk.level === 'sure' ? 20 : yk.level === 'maybe' ? 0 : -50) + wl;
       rec.score = score;
@@ -404,16 +404,17 @@
     return best;
   };
   /* 鳴いて切ったあとの手で、役が成立するか(sure=確実 / maybe=あと1枚で成立 / none=ない) */
-  A.yakuStrict = function (game, p, newMeld, c3) {
+  A.yakuStrict = function (game, p, newMeld, c3, full) { // full: 麻雀先生用。「タンヤオまであと少し」より、確実な 一色手を 先に見る(CPUは 今までどおり)
     const melds = p.melds.concat([newMeld]);
     for (const m of melds) if (m.kind !== 'chi' && isYakuhaiFor(game, p, m.t)) return { level: 'sure', why: `役牌(${MJ.tileName(m.t)})のポンで役あり` };
     for (let t = 27; t < 34; t++) if (c3[t] >= 3 && isYakuhaiFor(game, p, t)) return { level: 'sure', why: '役牌の刻子で役あり' };
     let yao = 0;
     for (let t = 0; t < 34; t++) if (MJ.isYaochu(t)) yao += c3[t];
     const meldYao = melds.some((m) => (m.kind === 'chi' ? m.t % 9 === 0 || m.t % 9 === 6 : MJ.isYaochu(m.t)));
+    let maybe = null;
     if (MJ.RULES.kuitan && !meldYao) {
       if (yao === 0) return { level: 'sure', why: 'タンヤオで役あり' };
-      if (yao <= 2) return { level: 'maybe', why: `么九牌があと${yao}枚。切ればタンヤオ` };
+      if (yao <= 2) { maybe = { level: 'maybe', why: `么九牌があと${yao}枚。切ればタンヤオ` }; if (!full) return maybe; }
     }
     const suitCnt = [0, 0, 0]; let honors = 0;
     for (let t = 0; t < 27; t++) suitCnt[(t / 9) | 0] += c3[t];
@@ -422,7 +423,7 @@
     const total = suitCnt[0] + suitCnt[1] + suitCnt[2] + honors;
     const top = Math.max(...suitCnt);
     if (top + honors >= total) return { level: 'sure', why: honors && top ? '混一色で役あり' : '清一色で役あり' };
-    return { level: 'none', why: '鳴くと役がありません' };
+    return maybe || { level: 'none', why: '鳴くと役がありません' };
   };
 
   /* ---- 先読みの下ごしらえ(裏で少しずつ): 自分の番が終わったあと、次に引く牌ごとの「シャンテン・受け入れ」を、あらかじめ計算しておく。
@@ -495,10 +496,10 @@
       else { kind = 'mid'; why = '手は悪くありません。役を残しながら、危険の少ない牌(スジ・字牌)を切りましょう。'; }
     } else if (minSh === 2) {
       if (opps.length === 1 && (dora >= 2 || yaku) && !dealerRiichi) { kind = 'mid'; why = '手は少し遠いですが、役・ドラがあります。危険の少ない牌で、様子を見ましょう。'; }
-      else { kind = 'fold'; why = '手が遠いので、安全な牌で回しましょう。'; }
+      else { kind = 'fold'; why = '手が遠いので、安全な牌で降りましょう。'; }
     } else { kind = 'fold'; why = '手が遠いので、安全な牌で降りましょう。'; }
     const pick = A.stancePick(kind, an.evals);
-    return { kind, why, pick, label: kind === 'push' ? '押す' : kind === 'mid' ? '半押し' : '回す(降り)' };
+    return { kind, why, pick, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : '降りる' };
   };
 
 
@@ -543,8 +544,8 @@
       ? `この牌を切って前に出ます。上がれる見込みは約${pc(top.pw)}%、ロンされる危険は約${pc(top.pd)}%で、前に出る価値があります。`
       : kind === 'mid'
         ? `手を少し崩して、危険の少ない牌を選びます。上がれる見込みは約${pc(top.pw)}%、ロンされる危険は約${pc(top.pd)}%です。`
-        : `いまの手で前に出ても、上がれる見込みは小さく(最も良い形でも約${pc(Math.max(...out.filter((o) => o.e.sh === minSh).map((o) => o.pw)))}%)、ロンされる危険が大きいです。安全な牌で回しましょう。`;
-    return { kind, why, pick: pk, label: kind === 'push' ? '押す' : kind === 'mid' ? '半押し' : '回す(降り)', ev: true, pw: top.pw, pd: top.pd, rank: R.rank, notes: [] };
+        : `いまの手で前に出ても、上がれる見込みは小さく(最も良い形でも約${pc(Math.max(...out.filter((o) => o.e.sh === minSh).map((o) => o.pw)))}%)、ロンされる危険が大きいです。安全な牌で降りましょう。`;
+    return { kind, why, pick: pk, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : '降りる', ev: true, pw: top.pw, pd: top.pd, rank: R.rank, notes: [] };
   };
 
   /* 順位・点差・残り枚数(押し引きの材料) */
@@ -555,7 +556,7 @@
     const third = sc[order[2]], second = sc[order[1]], top = sc[order[0]], last = sc[order[3]];
     return { rank, gap3: rank === 4 ? third - me : 0, leadOver2: rank === 1 ? me - second : 0, behindTop: top - me, live: game.live.length, oras: game.isOras ? game.isOras() : false };
   };
-  const KI = { fold: 0, mid: 1, push: 2 }, KN = ['fold', 'mid', 'push'], KL = ['回す(降り)', '半押し', '押す'];
+  const KI = { fold: 0, mid: 1, push: 2 }, KN = ['fold', 'mid', 'push'], KL = ['降りる', '回し打ち', '押す'];
   /* 先生のタイプ(defense=守備 / balance=バランス / attack=攻撃)と、順位・残り枚数を考えた「押し引き」。リーチ者がいないときは null */
   A.stance = function (game, p, an, type) {
     if ((p.v2 !== undefined ? p.v2 : A.V2 !== false) && MJ.AI_TABLE && an.opps.length) { const ev = A.evStance(game, p, an, type); if (ev) return ev; }
@@ -575,11 +576,44 @@
     if (an.minSh >= 3 && R.live >= 20 && k > 1) k = 1;
     k = Math.max(0, Math.min(2, k));
     const pt = p.patch !== undefined ? p.patch : A.PATCH; // 実験: 手がテンパイでないとき、危ない牌を押さない
-    if (pt >= 1 && an.minSh >= 1 && k === 2) k = 1;
+    let held = false; // まだテンパイでないので、「押す」を 1段下げた
+    if (pt >= 1 && an.minSh >= 1 && k === 2) { k = 1; held = true; }
     if (pt >= 2 && an.minSh >= 2 && k === 1) k = 0;
     const kind = KN[k];
     const pick = kind === base.kind ? base.pick : A.stancePick(kind, an.evals);
-    return { kind, why: notes.length ? notes.join('') + (kind === base.kind ? base.why : '') : why, pick, label: KL[k], rank: R.rank, notes };
+    // 理由の文は、決めた構えと ★の牌に合わせる(「半押し」なのに「押しましょう」などを出さない)
+    const WHY = ['安全な牌で、守りを優先しましょう。', '危険の少ない牌を選びながら、手を残しましょう。', '前に出て、手を進めましょう。'];
+    let text = kind === base.kind ? notes.join('') + why : held ? 'まだテンパイではないので、' + WHY[k] : (notes.join('') || WHY[k]);
+    if (an.minSh === 0 && pick && pick.sh > 0 && kind !== 'fold') text = an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku) ? '今のテンパイは 役がないので 上がれません。崩して、役のある形を目指しましょう。' : '今のテンパイは 上がりにくいので、崩して 作り直しましょう。';
+    return { kind, why: text, pick, label: KL[k], rank: R.rank, notes };
+  };
+
+  /* ---- 麻雀先生と 麻雀クイズで 共通の 押し引き(CPUの 打ち方は 変えない) ----
+     打ち比べ(意見が分かれた場面を 何度も 打ち直し)で 決めた。 基本は 先生の構え。 ただし「テンパイ・あと1歩で、先生は回し打ち、下の見積もりは押し」の場面は、
+     押した方が 1局で 平均 約1,200点 多く残ったので、押すにする。 */
+  A.pushEV = function (game, p, an) { // 上がれる見込み×打点 − ロンされる見込み×失う点(おおまかな見積もり)
+    const sh = an.minSh, e = A.byEff(an.evals.filter((x) => x.sh === sh))[0]; if (!e) return null;
+    const up = (x) => Math.ceil(x / 100) * 100, mult = p.seat === game.dealer ? 6 : 4, dng = e.danger ? e.danger.score : 0;
+    const doraT = game.doraInd.map((d) => MJ.doraOf(d.t));
+    const doraN = p.hand.concat(...p.melds.map((m) => m.tiles || [])).reduce((a, h) => a + (h.red ? 1 : 0) + doraT.filter((d) => d === h.t).length, 0);
+    let left = 0, value = 0;
+    if (sh === 0) {
+      const c = an.c.slice(); c[e.t]--;
+      const info = A.tenpaiValue(game, p, c, p.melds.length, p.melds.length === 0);
+      if (info && info.best && info.best.res) { left = info.left; value = up(info.best.res.basic * mult); }
+    } else { left = e.ukeire.n; value = up(MJ.basicPoints(1 + doraN, 30) * mult); }
+    const win = sh === 0 ? Math.min(70, left * 5.5) : sh === 1 ? Math.min(35, left * 0.9) : sh === 2 ? Math.min(15, left * 0.3) : 3;
+    const risk = sh === 0 ? 1.2 : sh === 1 ? 2.2 : 3.2;
+    const oppDealer = game.players.some((q) => q !== p && q.riichi && q.seat === game.dealer);
+    return { ev: (win / 100) * value - (dng / 100) * (oppDealer ? 7700 : 5200) * risk, win, value, left, e };
+  };
+  A.advisePush = function (game, p, an) { // リーチ者がいないときは null
+    const st = A.stance(game, p, an, p.coachType || 'balance'); if (!st) return null;
+    if (st.kind === 'mid' && an.minSh <= 1 && !(game.live && game.live.length <= 8)) { // 山が残りわずかのときは、先生の構えのまま
+      const v = A.pushEV(game, p, an);
+      if (v && v.ev > 400) return Object.assign({}, st, { kind: 'push', pick: A.stancePick('push', an.evals), label: '押す', notes: [], why: (an.minSh === 0 ? 'テンパイです。' : 'あと1歩です。') + '上がれる見込みと打点が、ロンされる危険より 大きいので、押して勝負しましょう。' });
+    }
+    return st;
   };
 
   /* 麻雀先生の言うとおりに打つプレイヤー(自動対戦で、先生のタイプの強さを測る用)。opt.saki=true: 先制ならリーチ(愚形でも) */
@@ -690,7 +724,7 @@
   };
 
   /* テンパイ時の待ち別の価値 (c: 13枚) riichiFlag: リーチ前提で評価するか */
-  A.tenpaiValue = function (game, p, c, f, riichiFlag, tsumo) {
+  A.tenpaiValue = function (game, p, c, f, riichiFlag, tsumo, dblRiichi) {
     const ws = MJ.waits(c, f);
     if (!ws.length) return null;
     const vis = A.visible(game, p);
@@ -703,7 +737,7 @@
       for (const m of p.melds) for (const h of m.tiles) if (h.red) aka++;
       const res = MJ.evaluate({
         counts: cc, melds: p.melds, winTile: w, tsumo: !!tsumo,
-        riichi: riichiFlag || p.riichi, ippatsu: false,
+        riichi: riichiFlag || p.riichi, doubleRiichi: !!(dblRiichi || (p.riichi && p.doubleRiichi)), ippatsu: false,
         roundWind: game.roundWind, seatWind: game.seatWindOf(p),
         dora: game.doraInd.map((d) => MJ.doraOf(d.t)), ura: [], aka,
       });

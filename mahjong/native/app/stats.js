@@ -31,13 +31,13 @@
     if (open.filter((m) => m.kind !== 'chi').length >= 2) return true;
     return false;
   };
-  /* 押し引き: リーチを受けたとき、先生(MJ.AI.stance)の「回す(降りる) / 半押し / 押す」と、実際に切った牌の危なさを くらべる。
-     k=先生の構え(0回す 1半押し 2押す) / a=実際に切った牌(0=いちばん安全な牌に近い 1=少し危ない 2=危ない牌を押した)。 リーチをかけた人が いないときは null
+  /* 押し引き: リーチを受けたとき、先生(MJ.AI.advisePush)の「降りる / 回し打ち / 押す」と、実際に切った牌の危なさを くらべる。
+     k=先生の構え(0降りる 1回し打ち 2押す) / a=実際に切った牌(0=いちばん安全な牌に近い 1=少し危ない 2=危ない牌を押した)。 リーチをかけた人が いないときは null
      先生の構えに、2つ足す: 親番で 子のリーチが まだ序盤(山40枚以上)・自分がテンパイか あと1歩 → 押す(勝負どころ) / 山が20枚以下で、まだテンパイでない → 降り寄り(手が遠いなら 降りる) */
   const ohJudge = (g, p, an, h) => {
     try {
       const A = MJ.AI; if (!A || !A.stance || !an || !an.opps || !an.opps.length || !an.evals || !an.evals.length) return null;
-      const st = A.stance(g, p, an, 'balance'); if (!st) return null; const me = an.evals.find((e) => e.t === h.t); if (!me) return null;
+      const st = A.advisePush(g, p, an); if (!st) return null; const me = an.evals.find((e) => e.t === h.t); if (!me) return null;
       const dn = (e) => (e.danger ? e.danger.score : 0), my = dn(me), safest = Math.min.apply(null, an.evals.map(dn));
       const live = g.live ? g.live.length : 99, dl = p.seat === g.dealer, dr = an.opps.some((q) => q.seat === g.dealer), sh = an.minSh;
       let k = { fold: 0, mid: 1, push: 2 }[st.kind];

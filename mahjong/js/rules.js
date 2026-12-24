@@ -154,7 +154,7 @@
   };
   MJ.limitName = (han, basic, yakuman) => {
     if (yakuman) return yakuman > 1 ? `${yakuman}倍役満` : '役満';
-    if (han >= 13) return '数え役満';
+    if (han >= 13) return MJ.RULES.kazoe ? '数え役満' : '三倍満';
     if (han >= 11) return '三倍満';
     if (han >= 8) return '倍満';
     if (han >= 6) return '跳満';

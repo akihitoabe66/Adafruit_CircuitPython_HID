@@ -60,14 +60,14 @@
     const rii = g.players.filter((q) => q !== p && q.riichi); if (!rii.length) return null;
     const key = g.seq + ':' + p.hand.map((h) => h.id).join(',') + ':' + rii.length; if (S._dm && S._dm.key === key && S._dmw && !S._dmw.todo.length) return S._dm.map;
     // 計算は軽いので、手牌ぶん まとめて 1回で(印が、左から順に ぱたぱた出ない)
-    let w = S._dmw; if (!w || w.key !== key) { let vis = null; try { vis = MJ.AI.visible(g, p); } catch (e) { vis = null; } w = S._dmw = { key, map: {}, todo: [...new Set(p.hand.map((h) => h.t))], vis, ss: {} }; S._dm = { key, map: w.map, hc: g.handCount }; }
+    let w = S._dmw; if (!w || w.key !== key) { let vis = null; try { vis = MJ.AI.visible(g, p); } catch (e) { vis = null; } w = S._dmw = { key, map: {}, todo: [...new Set(p.hand.map((h) => h.t))], vis, ss: {} }; S._dm = { key, map: w.map, hc: g.handCount, rn: rii.length }; }
     while (w.todo.length && w.vis) { const t = w.todo.shift(); /* 1牌あたり 0.002ms ほど(測定)なので、全部まとめて計算する。 前は1コマに2種類ずつで、実機では 左から ぱたぱたと出ていた */ try { const A = MJ.AI; const per = rii.map((q) => A.danger1(g, w.vis, t, q, w.ss[q.name] || (w.ss[q.name] = A.safeSet(g, q)), 2)); const wo = per.reduce((m, x) => (x.score > m.score ? x : m), per[0]), sc = per.reduce((a, x) => a + x.score, 0), r = MJ.Coach.rate(sc); w.map[t] = { tag: DTAG(wo.tag), cls: r.cls }; } catch (e) { /* ignore */ } }
     if (w.todo.length && w.vis) dirty(); // まだ計算していない牌があるあいだは、次のコマも描く(印が、途中で止まって、カーソルを動かすまで出ない、をなくす)
     return w.map;
   }
   function staleMarks(g, p) { // 相手の番: 自分の番に計算した印を、そのまま使う(同じ局で、リーチをかけた人がいるあいだだけ)
     if (!teacherOn() || !dmarkOn() || !S._dm || !S._dm.map || S._dm.hc !== g.handCount || g.fast || S.deal) return null;
-    return g.players.some((q) => q !== p && q.riichi) ? S._dm.map : null;
+    return g.players.filter((q) => q !== p && q.riichi).length === S._dm.rn ? S._dm.map : null; // あとから 2人目がリーチしたら 出さない
   }
   const toggleTeacher = () => { try { localStorage.setItem('mj_teacher', teacherOn() ? '0' : '1'); } catch (e) { /* ignore */ } S.hint = null; S.waitKey = ''; if (teacherOn() && S.game && !S.game.watching) { S.tmsg = { text: 'おまかせください。おすすめの牌に ★ をつけます', until: __now() + 6000 }; setTimeout(dirty, 6100); } }; // あいさつは、はじめの1局めか、途中で先生を つけた直後だけ
   const speedLabel = () => 'CPUの速さ: ' + MJ.CPU_SPEED_JP[MJ.cpuSpeed()];
@@ -137,7 +137,7 @@
   /* 顔の向き: 右向きの人は下家(右の席)で、左向きの人は上家(左の席)で、左右反転する(正面向きと対面は、そのまま)。番号はキャラクターの番号 */
   const FACE_R = new Set([1, 2, 3, 10, 11, 23, 25, 26, 27, 29, 30]), FACE_L = new Set([4, 5, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 24, 28, 31, 32]); // 6・19は正面向き
   const faceFlip = (ch, seat) => !!ch && ((seat === 1 && FACE_R.has(ch.id)) || (seat === 3 && FACE_L.has(ch.id)));
-  const overlayOn = () => !!((S.result && S.result.tbl) || (S.cutin && S.dice) || S.menuP || S.soundP || S.teachQ || S.playQ || S.confirmQ || S.resetQ || S.saveP || S.side || S.coach); // 窓・メニューが開いている間は、顔(必ず手前に出る描き方)を、窓の下に描く
+  const overlayOn = () => !!((S.result && S.result.tbl) || (S.cutin && S.dice) || S.menuP || S.soundP || S.teachQ || S.playQ || S.confirmQ || S.resetQ || S.swapQ || S.saveP || S.side || S.coach); // 窓・メニューが開いている間は、顔(必ず手前に出る描き方)を、窓の下に描く
   const FSLV = [32, 48, 72, 96, 128];
   function fsm(src, t) { // 小さく描く顔は、あらかじめ きれいに縮めた絵(img/fs。 tools/make_face_small.py)を使う。 元の絵から 一気に縮めると 細かい模様が ちぎれて ざらざらに つぶれる
     if (typeof src !== 'string') return src; const m = /^img\/uk\/(chars\/face|zunda)\/([^/]+)$/.exec(src), lv = FSLV.find((v) => v >= t); return m && lv ? 'img/fs/' + lv + '/' + (m[1] === 'zunda' ? 'zunda' : 'face') + '/' + m[2] : src;
@@ -237,19 +237,32 @@
   }
   /* ---------- 麻雀先生(バランス型) ---------- */
   function teacherAdvice(g, p, opts) {
+    if (opts.tsumo) return { tsumo: true, tile: null, t: -1, sh: -1, n: 0, label: '', why: '', say: '', riichi: false, minSh: -1 }; // ツモで上がれる番は、捨てる牌を すすめない
     const A = MJ.AI; const ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 0.4; let an; try { an = A.analyze(g, p, { know: 2, deep: true, deepN: 6, budget: 60 }); } finally { MJ.AI_BUDGET = ob; } // 自分の番は、カーソルが引っかからないよう、短く
     if (!an.evals.length) return null;
-    const stc = an.opps.length ? A.stance(g, p, an, 'balance') : null;
+    const stc = an.opps.length ? A.advisePush(g, p, an) : null;
     const pick = stc && stc.pick ? stc.pick : A.byEff(an.evals)[0];
-    const rch = opts.riichi.includes(pick.t) && pick.sh === 0 && (stc ? (stc.kind === 'push' && A.wantRiichi(g, p, pick, an)) : A.wantRiichi(g, p, pick, an));
+    let note = ''; // テンパイでも 上がれない(上がりにくい)ときの ひとこと
+    if (pick.sh === 0) note = !(pick.wl > 0) ? 'あたり牌が もうありません。' : pick.furiten ? 'フリテンです(ツモだけ)。' : pick.noYaku ? '役がなく 上がれません。' : '';
+    const broke = an.minSh === 0 && pick.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku); // 役がないテンパイは くずす
+    const rch = !note && opts.riichi.includes(pick.t) && pick.sh === 0 && (stc ? (stc.kind === 'push' && A.wantRiichi(g, p, pick, an)) : A.wantRiichi(g, p, pick, an));
+    const dbl = rch && !p.discards.length && g.players.every((q) => !q.melds.length);
     let say = ''; // 初心者に分かるひとこと(リーチを受けているとき)
     if (stc) {
-      const tg = pick.danger ? pick.danger.tag : '', tn = MJ.tileName(pick.t), ip = an.opps.some((q) => q.ippatsu);
-      const tgJ = /^現物/.test(tg) ? '現物(相手が捨てた牌)なので 安全です' : /^全見え/.test(tg) ? '全部見えているので 安全です' : /^字牌/.test(tg) ? '字牌なので わりと安全です' : /^スジ/.test(tg) ? 'スジなので わりと安全です' : /^(半スジ|カベ|ワンチャンス)/.test(tg) ? 'あまり危なくない牌です' : tg ? 'すこし危ない牌ですが、これが いちばんマシです' : '';
-      const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。';
-      say = stc.kind === 'fold' ? head + (tgJ ? tn + 'は' + tgJ + '。' : '') + '今回は 安全に おりましょう。' : stc.kind === 'mid' ? head + (tgJ ? tn + 'は' + tgJ + '。' : '') + '危なくない牌を選んで、手を進めましょう。' : head + (pick.sh === 0 ? 'テンパイしています。' : 'まだ テンパイでは ありませんが、') + (stc.ev ? '上がれる見込みは 約' + Math.round(stc.pw * 100) + '%、 ロンされる危険は 約' + Math.round(stc.pd * 100) + '%。 前に出ましょう。' : (pick.sh === 0 && pick.wl ? '待ちは あと' + pick.wl + '枚、山は のこり' + g.live.length + '枚。 ' : '') + '手が整っているので、思い切って 勝負しましょう。');
+      const d = pick.danger, tg = d ? d.tag : '', tn = MJ.tileName(pick.t), ip = MJ.RULES.ippatsu && an.opps.some((q) => q.ippatsu), kw = /^字牌/.test(tg) ? '字牌' : /^スジ/.test(tg) ? 'スジ' : '';
+      // 言い方は、牌の上の札の色(緑・青・黄・赤)に合わせる(「わりと安全」なのに赤い札、をなくす)
+      const best = d && !an.evals.some((e) => e.danger && e.danger.score < d.score - 0.5);
+      const tgJ = !d ? '' : /^現物/.test(tg) ? '現物(相手が捨てた牌)なので 安全です' : /^全見え/.test(tg) ? '全部見えているので 安全です'
+        : d.cls === 'safe' || d.cls === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
+          : (d.cls === 'warn' ? 'すこし危ない牌です' : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
+      const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
+      if (stc.kind === 'fold') say = head + about + '今回は 安全に おりましょう。';
+      else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? '守りを優先して、いったん 手を戻します。' : '危なくない牌を選んで、手を進めましょう。');
+      else if (note) say = head + 'テンパイですが、' + note;
+      else if (an.minSh === 0 && pick.sh > 0) say = head + '今のテンパイは上がりにくいので、崩して 作り直します。';
+      else say = head + (pick.sh === 0 ? 'テンパイしています。' : 'まだ テンパイでは ありませんが、') + (stc.ev ? '上がれる見込みは 約' + Math.round(stc.pw * 100) + '%、 ロンされる危険は 約' + Math.round(stc.pd * 100) + '%。 前に出ましょう。' : (pick.sh === 0 && pick.wl ? '待ちは あと' + pick.wl + '枚、山は のこり' + g.live.length + '枚。 ' : '') + '手が整っているので、思い切って 勝負しましょう。');
     }
-    return { tile: pick.tile, t: pick.t, sh: pick.sh, n: pick.ukeire ? pick.ukeire.n : 0, label: stc ? stc.label : '', why: stc ? stc.why : '', say, riichi: rch, minSh: an.minSh };
+    return { tile: pick.tile, t: pick.t, sh: pick.sh, n: pick.ukeire ? pick.ukeire.n : 0, label: stc ? stc.label : '', why: stc ? stc.why : '', say, note, broke, riichi: rch, dbl, minSh: an.minSh };
   }
   function waitInfoOf(g) { // いまの手牌がテンパイなら、あたり牌と、見えていない残りの枚数
     if (S._wdemo) return S._wdemo; // 試験用: window.__waitDemo(n)
@@ -325,7 +338,7 @@
   function drawSide(g) {
     const f = S.side ? S.side.idx : -1; let topLim = 90; sdDemoTick();
     if (S.sdPend && !S.sd && !S.deal && !S.banner && !S.result && !S.cutin && !S.coach) { const k = S.sdPend; S.sdPend = null; sdPlay(k); }
-    sbtn(726, 6, 64, 32, [235, 120, 30], [160, 70, 10], [''], f === 0, 13); text('MENU', 765, 14, 15, WHITE, 1); [0, 1, 2].forEach((i) => fill(731, 15 + i * 5, 10, 2, WHITE));
+    sbtn(726, 6, 64, 32, [235, 120, 30], [160, 70, 10], [''], f === 0, 13); text('メニュー', 758, 14, 15, WHITE, 1);
     sbtn(796, 6, 30, 32, [50, 90, 160], [25, 50, 100], [''], f === 3, 13); fill(803, 17, 4, 10, WHITE); fill(807, 14, 3, 16, WHITE); fill(810, 11, 3, 22, WHITE); fill(816, 17, 2, 10, WHITE);
     if (g.tenka) { rrect(728, 92, 98, 22, 8, [190, 40, 40]); text('天下分け目', 777, 96, 14, WHITE, 1); } // 家康と黄門が そろった 一戦
     if (g.town != null && !g.practice) { rrect(728, 92, 98, 22, 8, [40, 110, 170]); text('修行の対局', 777, 96, 14, WHITE, 1); }
@@ -335,9 +348,9 @@
       const w = waitInfoOf(g);
       if (w) { // あたり牌: 4種類までは大きく(2列)、それより多いときだけ小さく(3列)
         const big = w.length <= 4, cols = big ? 2 : 3, rows = Math.ceil(w.length / cols), tw = big ? 38 : 28, th = big ? 50 : 38, pitch = big ? 46 : 32, rh = big ? 74 : 58, fs = big ? 16 : 14;
-        const ph = 34 + rows * rh + (w[0].fu ? 22 : 0); topLim = 88 + ph + 2; panel(726, 88, 100, ph, 10, [6, 44, 26], [255, 220, 40], 2, 235); text(w[0].plan ? '待ち(予定)' : 'あたり牌', 776, 92, w[0].plan ? 17 : 18, YEL, 1);
+        const ph = 34 + rows * rh + (w[0].fu ? 36 : 0); topLim = 88 + ph + 2; panel(726, 88, 100, ph, 10, [6, 44, 26], [255, 220, 40], 2, 235); text(w[0].plan ? '待ち(予定)' : 'あたり牌', 776, 92, w[0].plan ? 17 : 18, YEL, 1);
         w.forEach((x, i) => { const tx = 731 + (i % cols) * pitch + (big ? 2 : 0), ty = 118 + Math.floor(i / cols) * rh; tile(x.t, tx, ty, tw, th); text(big ? 'あと' + x.left : x.left + '枚', tx + tw / 2, ty + th + 2, fs, WHITE, 1); /* 5種類以上(小さい牌)は 3列で はばが せまいので「3枚」と みじかく(「あと3」が となりと かさなっていた) */ });
-        if (w[0].fu) text('フリテン', 776, 88 + ph - 24, 16, [255, 120, 100], 1); }
+        if (w[0].fu) { text('フリテン', 776, 88 + ph - 38, 16, [255, 120, 100], 1); text('ツモだけOK', 776, 88 + ph - 20, 14, [255, 200, 180], 1); } }
     }
     if (!g.watching && !S.sd) { const labels = g.tenka || (g.town != null && !g.practice) || g.practice; drawRankSide(g, topLim > 92 ? topLim + 2 : labels ? 118 : 92, 322 + (g.practice ? -30 : 0) - 6); } // 対局中の「いまの順位」
     if (g.watching) { drawWatchSide(g, topLim); return; } // 観戦: 解説・麻雀先生・手牌ボタンは なし。 かわりに 持ち点
@@ -352,7 +365,7 @@
     if (cur) out.push(cur); return out;
   }
   /* Edge版の解説(coach.js が作るカード)を、文字のカードに直して使う */
-  const htmlText = (h, names) => String(h).replace(/<span class="tile[^>]*>[\s\S]*?<\/svg><\/span>/g, '').replace(/⟦(\d+)⟧/g, (m0, n) => (names ? MJ.tileName(+n) : m0)).replace(/<br\s*\/?>/g, '\n').replace(/<li>/g, '\n・').replace(/<\/li>/g, '\n').replace(/<\/div>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+  const htmlText = (h, names) => String(h).replace(/<span class="tile[^>]*>[\s\S]*?<\/svg><\/span>/g, '').replace(/⟦(\d+)⟧/g, (m0, n) => (names ? MJ.tileName(+n) : m0)).replace(/<br\s*\/?>/g, '\n').replace(/<li>/g, '\n・').replace(/<\/li>/g, '\n').replace(/<div class="cc-s">/g, '\n').replace(/<\/div>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
   function parseCards(html) {
     const out = [], re = /<div class="cc(?: [^"]*)?"><div class="cc-h">([\s\S]*?)<\/div><div class="cc-b">([\s\S]*?)<\/div><\/div>(?=<div class="cc|\s*$)/g; let m;
     while ((m = re.exec(html))) out.push({ title: htmlText(m[1], true), text: htmlText(m[2]) });
@@ -362,7 +375,7 @@
   function buildCoach() {
     const g = S.game; if (!g) return [];
     try {
-      if (S.self) { const a = MJ.Coach.selfAdvice(g, S.self.p, S.self.opts, S.self.st || {}); return parseCards(a.html); }
+      if (S.self) { const h = S.hint && !S.hint.tsumo ? S.hint : null; const a = MJ.Coach.selfAdvice(g, S.self.p, S.self.opts, Object.assign({}, S.self.st, h ? { pickT: h.t, riichiRec: h.riichi } : null)); return parseCards(a.html); } // 解説の★と 手牌の下の★を そろえる
       if (S.react && S.reactArgs) return parseCards(MJ.Coach.reactAdvice(g, S.reactArgs.q, S.reactArgs.o));
     } catch (e) { print('coach err ' + (e && e.stack || e)); }
     return [];
@@ -390,14 +403,13 @@
     const cd = cards[c.tab];
     if (!cd.fit) { // 入りきる いちばん大きな字で(スクロールさせない)。最後まで入らないときだけ、小さな字で、スクロール
       for (const sz of [26, 24, 22, 20, 18]) {
-        const lines = []; wrapText(cd.title, sz + 2, 650).forEach((l) => lines.push({ t: l, h: 1 })); lines.push({ t: '', h: 0 }); wrapText(cd.text, sz, 650).forEach((l) => lines.push({ t: l, h: 0 }));
+        const lines = []; wrapText(cd.title, sz + 2, 650).forEach((l) => lines.push({ t: l, h: 1 })); lines.push({ t: '', h: 0 }); richWrap(cd.text, sz, 650, true).forEach((l) => lines.push({ r: l, h: 0 })); // 本文は 牌の絵(⟦番号⟧)入り
         const hh = lines.reduce((a2, l) => a2 + (l.h ? Math.round((sz + 2) * 1.4) : Math.round(sz * 1.4)), 0); cd.fit = { sz, lines, hh }; if (hh <= 352) break;
       }
     }
     const F = cd.fit, top = c.scroll || 0; let y = 54; gfx.clip(10, 50, 700, 330);
-    F.lines.slice(top).forEach((l) => { text(l.t, 28, y, l.h ? F.sz + 2 : F.sz, l.h ? YEL : WHITE); y += l.h ? Math.round((F.sz + 2) * 1.4) : Math.round(F.sz * 1.4); }); gfx.clip();
-    if (F.hh > 322) text((top > 0 ? '↑ ' : '') + '↓ つづき', 690, 384, 18, GREY, 2);
-    text('← → カードをえらぶ   ↑ ↓ 文章をうごかす   決定・もどる とじる', 360, 392, 18, GREY, 1);
+    F.lines.slice(top).forEach((l) => { if (l.r) richDraw([l.r], 28, y, F.sz, WHITE); else text(l.t, 28, y, l.h ? F.sz + 2 : F.sz, l.h ? YEL : WHITE); y += l.h ? Math.round((F.sz + 2) * 1.4) : Math.round(F.sz * 1.4); }); gfx.clip();
+    text(F.hh > 322 ? '← → カードをえらぶ   ↑ ↓ つづきを読む▼   決定・もどる とじる' : '← → カードをえらぶ     決定・もどる とじる', 360, 392, 18, GREY, 1); // 「つづき」を 別の場所に出すと「とじる」に重なる
   }
   const fitSz = (str, sz, maxw, min) => { while (sz > min && gfx.measure(str, sz) > maxw) sz--; return sz; }; // 幅に入るまで、字を小さくする
   function drawTeacher(g) {
@@ -406,17 +418,19 @@
      if (S.wnote && __now() < S.wnote.until && S.game && S.game.watching) { const w = S.wnote; panel(6, 262, 700, 74, 10, [6, 44, 26], [255, 220, 40], 2, 240); text('麻雀先生の解説', 18, 266, 16, YEL); text(w.a, 18, 286, fitSz(w.a, 21, 676, 15), WHITE); text(w.b, 18, 312, fitSz(w.b, 18, 676, 14), [200, 225, 205]); return; } // 観戦中: CPUが捨てた理由
      if ((!h || !s || s.row !== 0) && !S.react && S.tmsg && __now() < S.tmsg.until) { panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('advice', 'm' + S.tmsg.until, 12, 270, 60); text('麻雀先生', 80, 272, 16, YEL); text(S.tmsg.text, 80, 294, fitSz(S.tmsg.text, 21, 480, 16), WHITE); return; }
     if (!h || !s || s.row !== 0) return;
-    const l1 = '★ おすすめ: ' + MJ.tileName(h.t) + (h.riichi ? ' を切ってリーチ' : ' を切る');
+    if (h.tsumo) { panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'tsumo', 12, 270, 60); text('★ ツモで 上がれます!', 80, 272, 24, YEL); text('上の「ツモ」ボタンを 押しましょう。', 80, 301, 19, WHITE); return; }
+    const act = h.riichi ? (h.dbl ? ' を切ってダブルリーチ' : ' を切ってリーチ') : ' を切る';
+    const l1 = '★ おすすめ: ' + MJ.tileName(h.t) + act;
     if (h.say) { // リーチを受けているとき: 理由を 分かりやすく 2行で
       const wr = (str, sz, mw) => { const o = []; let c = ''; for (const ch of str) { if (gfx.measure(c + ch, sz) > mw) { o.push(c); c = ch; } else c += ch; } if (c) o.push(c); return o.slice(0, 3); };
       panel(6, 214, 566, 118, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'h' + h.t + (h.riichi ? 'r' : ''), 12, 220, 60);
       text(l1, 80, 218, fitSz(l1, 24, 484, 18), YEL); wr(h.say, 19, 484).forEach((ln, i) => text(ln, 80, 250 + i * 26, 19, WHITE));
       return;
     }
-    const l2 = (h.sh === 0 ? 'テンパイです' : 'あと' + h.sh + '歩で テンパイ') + (h.n && h.sh <= 1 ? '。 前に進める牌が あと' + h.n + '枚' : ''); // 数が大きすぎるとき(まだ遠いとき)は 出さない // むずかしい言葉(受け入れ)は使わない
+    const l2 = h.broke ? '役がないので、テンパイを くずします' : h.note ? 'テンパイですが、' + h.note : (h.sh === 0 ? 'テンパイです' : 'あと' + h.sh + '歩で テンパイ') + (h.n && h.sh <= 1 ? '。 前に進める牌が あと' + h.n + '枚' : ''); // 数が大きすぎるとき(まだ遠いとき)は 出さない // むずかしい言葉(受け入れ)は使わない
     panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'h' + h.t + (h.riichi ? 'r' : ''), 12, 270, 60);
     const run = (parts, x, y, sz, col) => { let cx = x; parts.forEach((q) => { text(q, cx, y, sz, col); cx += gfx.measure(q, sz); }); }; // 文章を部品に分けて描く: 毎回ちがう文字の並びを 1行まるごと作ると 実機で 重い(0.2秒ほど)。 部品なら、2回目から 作りおきを使える
-    const p1 = ['★ おすすめ: ', MJ.tileName(h.t), h.riichi ? ' を切ってリーチ' : ' を切る'], p2 = h.sh === 0 ? ['テンパイです'] : ['あと', String(h.sh), '歩で テンパイ'].concat(h.n && h.sh <= 1 ? ['。 前に進める牌が あと', String(h.n), '枚'] : []);
+    const p1 = ['★ おすすめ: ', MJ.tileName(h.t), act], p2 = h.broke ? ['役がないので、テンパイを くずします'] : h.note ? ['テンパイですが、', h.note] : h.sh === 0 ? ['テンパイです'] : ['あと', String(h.sh), '歩で テンパイ'].concat(h.n && h.sh <= 1 ? ['。 前に進める牌が あと', String(h.n), '枚'] : []);
     run(p1, 80, 272, fitSz(l1, 24, 484, 18), YEL); run(p2, 80, 301, fitSz(l2, 19, 484, 14), WHITE);
   }
 
@@ -667,6 +681,23 @@
   }
   function myTiles(p) { const hs = p.hand.filter((h) => h !== p.drawn); if (p.drawn) hs.push(p.drawn); return hs; }
   function allowed(s, h) { const p = s.p; if (p.riichi) return h === p.drawn; if (s.opts.forbid.includes(h.t)) return false; if (s.rm) return s.opts.riichi.includes(h.t); return true; }
+  function snapRm(s) { // リーチする牌を選ぶ間は、カーソルを 切れる牌の上に(暗い牌には 止めない)
+    if (!s || !s.rm || s.row !== 0) return; const tiles = s.tiles; if (tiles[s.idx] && allowed(s, tiles[s.idx])) return;
+    let best = -1; tiles.forEach((h, i) => { if (allowed(s, h) && (best < 0 || Math.abs(i - s.idx) < Math.abs(best - s.idx))) best = i; }); if (best >= 0) s.idx = best;
+  }
+  function discardAsk(s, h) { // 上がれる時・リーチできる時に 牌を切ろうとしたら、確かめる(上がりやリーチを うっかり逃さないように)
+    if (s.rm || s.p.riichi) return null;
+    if (s.opts.tsumo) return { h, title: 'ツモで上がれます。どうしますか?', items: ['ツモで上がる', MJ.tileName(h.t) + 'を切る(上がらない)', 'もどる'], acts: ['tsumo', 'discard', 'back'], idx: 0, note: '', t0: __now() };
+    if (!s.opts.riichi.includes(h.t)) return null;
+    const g = S.game, p = s.p; let note = '';
+    try { const c = MJ.toCounts(p.hand); c[h.t]--; const ws = MJ.waits(c, p.melds.length), vis = MJ.AI.visible(g, p); if (!ws.some((w) => vis[w] < 4)) note = 'あたり牌が もう残っていません'; else if (p.tempFuriten || p.riichiFuriten || ws.some((w) => p.discardTypes.has(w) || w === h.t)) note = 'フリテンなので、ツモでしか上がれません'; } catch (e) { note = ''; }
+    const advNo = !!(S.hint && !S.hint.tsumo && S.hint.t === h.t && !S.hint.riichi); // 麻雀先生が「リーチしない」と言っている牌
+    return { h, title: 'リーチを かけますか?', items: ['リーチする', 'リーチしないで切る', 'もどる'], acts: ['riichi', 'discard', 'back'], idx: note || advNo ? 1 : 0, note, t0: __now() };
+  }
+  function discardNow(s, h, act) {
+    const live = myTiles(s.p), i = Math.max(0, live.indexOf(h)), gp = s.p.drawn ? s.tiles.length - 1 : -1;
+    S.curIdx = null; S.pick = [handX(i, i === gp), HY - 8]; S.self = null; try { recordDiscard(S.game, s.p, h); } catch (e) { /* ignore */ } s.res({ act, tile: h });
+  }
   const b0w = (btns) => (btns.length >= 3 ? 150 : 170);
   function actBtn(x, y, w, h, label, sub, sel, pass, kind, subCol, star) { // 操作ボタン: 選んでいるものは黄色、ほかは白。リーチ・ツモは、色つきで目立たせる
     const kc = null; // リーチ・ツモも、ほかのボタンと同じ(選んでいる = 黄色 / ほか = 白)
@@ -688,6 +719,7 @@
     return need;
   }
   function drawHand(g) {
+    snapRm(S.self);
     const p = g.players[0]; const s = S.self; const hs = myTiles(p);
     const gapAt = p.drawn ? hs.length - 1 : -1; const DS = dealState(), shown = Math.min(hs.length, DS.n);
     let order = hs; if (!DS.sorted && S.deal && S.deal.perm) order = S.deal.perm.filter((j) => j < hs.length).map((j) => hs[j]); // 配られている間は、並び替える前の順で見せる
@@ -730,7 +762,7 @@
     if (s) {
       const bw = b0w(s.btns), tot = s.btns.length * bw + (s.btns.length - 1) * 14; let bx = Math.round(360 - tot / 2); // 雀卓の中央、自牌のすぐ上に、大きく出す
       s.btns.forEach((b, i) => { actBtn(bx, 332, bw, 44, b.label, b.sub || '', s.row === 1 && s.idx === i, false, b.act, b.subCol); bx += bw + 14; });
-      if (s.rm) { rrect(190, 296, 340, 30, 6, [0, 0, 0], 200); text('リーチする牌をえらんで決定', 360, 302, 19, YEL, 1); }
+      if (s.rm) { rrect(130, 296, 460, 30, 6, [0, 0, 0], 200); text('リーチする牌をえらんで決定(もどるで やめる)', 360, 302, 19, YEL, 1); }
     }
     if (S.react) {
       const r = S.react; const ld = r.src || g.lastDiscard; const who = ld ? g.players[ld.by].name : ''; // src: 槍槓のときは、捨て牌ではなく 加カンの牌
@@ -739,8 +771,8 @@
       let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 332, bww, 44, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn()); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
       if (r.note && !r.pick) { panel(8, 266, 182, 58, 6, [10, 30, 22], YEL, 2, 245); r.note.replace('(', ' (').split(' ').forEach((s, i) => text(s, 18, 273 + i * 25, 20, YEL)); } // 上がれない理由は、ボタンに重ねない(黄色の ボタンの上の 黄色の字は 読めない)
       if (r.pick) { // チーの組み合わせ
-        const n = r.chis.length, gw = 118, pw = 150 + n * (gw + 8) + 6; panel(8, 268, pw, 58, 6, [10, 30, 22], [90, 140, 110], 2, 240); text('チーの組み合わせ', 18, 286, 18, YEL);
-        r.chis.forEach((c, i) => { const gx = 150 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1); if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx === i) starBadge(gx + gw - 8, 272);
+        const n = r.chis.length, gw = 118, pw = 170 + n * (gw + 8) + 6; panel(8, 268, pw, 58, 6, [10, 30, 22], [90, 140, 110], 2, 240); text('チーの組み合わせ', 18, 286, 18, YEL);
+        r.chis.forEach((c, i) => { const gx = 170 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1); if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx === i) starBadge(gx + gw - 8, 272);
           ts.forEach((t, k) => { const tx = gx + 6 + k * 37; if (t === ld.tile.t) rrect(tx - 2, 276, 36, 43, 3, [255, 100, 150]); tile(t, tx, 278, 32, 40, t === ld.tile.t ? ld.tile.red : false); }); });
       }
     }
@@ -878,6 +910,12 @@
   const vsharpLv = () => 2; // ビデオのくっきりは いちばん強いまま(設定からは 消した)
   try { if (typeof __vsharp === 'function') __vsharp(vsharpLv()); } catch (e) { /* ignore */ }
   const swapOn = () => { try { const v = localStorage.getItem('mj_swapab'); return v === null ? true : v === '1'; } catch (e) { return true; } };
+  const setSwap = (on) => { try { localStorage.setItem('mj_swapab', on ? '1' : '0'); } catch (e) { /* ignore */ } try { __swapab(on ? 1 : 0); } catch (e) { /* ignore */ } };
+  const swapBack = () => { if (!S.swapQ) return; setSwap(S.swapQ.prev); S.swapQ = null; dirty(); };
+  const swapAsk = () => { // 決定ボタンを入れ替えたら「このままにするか」を聞く。 何もしないと10秒で もとに戻る(入れ替えて 操作が分からなくなるのを 防ぐ)
+    const prev = swapOn(); setSwap(!prev); const q = (S.swapQ = { idx: 0, prev, t0: __now() });
+    const step = () => { if (S.swapQ !== q) return; if (__now() - q.t0 >= 10000) { swapBack(); return; } dirty(); setTimeout(step, 250); }; setTimeout(step, 250);
+  };
   try { __swapab(swapOn() ? 1 : 0); } catch (e) { /* ignore */ }
   try { localStorage.setItem('mj_perf', '0'); } catch (e) { /* ignore */ } // 遅れの診断(テスト表示)は、起動のたびに オフにもどす(つけたままに しない)
   const perfOn = () => { try { const v = localStorage.getItem('mj_perf'); return v === '1' ? true : v === '0' ? false : !!globalThis.__perfEnv; } catch (e) { return false; } }; // 隠しコマンド・設定で切りかえたら、それを優先(MJ_PERF=1 で起動しても、オフにできる)
@@ -1778,7 +1816,7 @@
       const ws = rd.waits[i] || []; if (ws.length) { const wx = colW, nmax = Math.max(1, Math.min(8, Math.floor((790 - (wx + 40)) / 24))); text('待ち', wx, y + 6, 18, YEL); ws.slice(0, nmax).forEach((t, k) => tile(t, wx + 40 + k * 24, y, 22, 30)); } // 手牌が長い(カンなど)ときも、「待ち」が牌に かさならないよう、手牌の終わりの すぐ右から
       y += 36;
     });
-    text('テンパイの人が、ノーテンの人から合計3,000点を受け取ります', 60, 422, 15, GREY); if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
+    { const nt = r.tenpai.filter((t) => t).length, move = nt > 0 && nt < 4; text(move ? 'テンパイの人が、ノーテンの人から 合計3,000点を 受け取ります' : '点のやりとりは ありません', 60, 422, 17, WHITE); } if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
     if (!rd.reading) button(600, 414, 192, 38, '次へ', rd.sel === 4);
   }
   function drawResSay() { // 結果画面の上(見出しの右)に、上がった人・放銃した人のひとこと(小さな吹き出し)。 交代で出る
@@ -1817,9 +1855,9 @@
       v.melds.forEach((m) => { m.tiles.forEach((h) => { tile(h.t, x, y0 + 10, 28, 38, h.red); x += 30; }); x += 10; });
       // 役
       const ys = res.yaku; const col = ys.length > 6 ? 2 : 1, cw = col === 2 ? 270 : 470, x0 = col === 2 ? 60 : 110; // 右の縦に「早見表」「次へ」のボタンを おくので、役の欄は 左に よせる
-      ys.slice(0, 12).forEach((yk, i) => { const cx = x0 + Math.floor(i / 6) * (cw + 16), cy = 148 + (i % 6) * 32; fill(cx, cy + 28, cw, 1, [60, 90, 80]); text(yk.n, cx + 6, cy, 22, WHITE); text((yk.h || yk.han || '') + (res.yakuman ? '' : '飜'), cx + cw - 6, cy, 22, YEL, 2); });
+      ys.slice(0, 12).forEach((yk, i) => { const cx = x0 + Math.floor(i / 6) * (cw + 16), cy = 148 + (i % 6) * 32; fill(cx, cy + 28, cw, 1, [60, 90, 80]); const ynm = yk.n === '門前清自摸和' ? 'ツモ(門前清自摸和)' : yk.n; text(ynm, cx + 6, cy, fitSz(ynm, 22, cw - 60, 16), WHITE); text(res.yakuman ? '役満' : (yk.h || yk.han || '') + '飜', cx + cw - 6, cy, 22, YEL, 2); });
       const pay = w.pay, cn = r.cnt, cv = cn ? cntView(cn, __now()) : null, ex0 = payExtras(w), frm = pay.ron != null && !!(ex0.hb || ex0.kt); if (cn) cntSnd(cn, cv);
-      const pts = pay.ron != null ? comma(pay.ron) + '点' : (pay.each != null ? comma(pay.each) + '点オール' : comma(pay.fromOther) + ' / ' + comma(pay.fromDealer) + '点');
+      const pts = pay.ron != null ? comma(pay.ron) + '点' : (pay.each != null ? '3人から' + comma(pay.each) + '点ずつ' : comma(pay.fromOther) + ' / ' + comma(pay.fromDealer) + '点');
       rrect(70, 336, 692, 48, 12, [30, 70, 56]); const hf = res.yakuman ? '役満' : res.han + '飜 ' + res.fu + '符'; text(hf, 90, cty(360, 28), 28, YEL); /* 帯(336〜384)の上下の まんなかに */
       if (frm) bandFormula(r, w, ex0, cv, hf); /* ロンで 本場・供託が あるとき: 「表の点数 + 本場 + 供託 = 合計」の式(表の点数は 消さずに のこす) */
       else {
@@ -1851,7 +1889,7 @@
     const cmb = comma;
     let base, total;
     if (pay.ron != null) { base = cmb(pay.ron - add) + '点'; total = cmb(pay.ron) + '点'; }
-    else if (pay.each != null) { base = cmb(pay.each - add) + '点オール'; total = cmb(pay.each) + '点オール'; }
+    else if (pay.each != null) { base = '3人から' + cmb(pay.each - add) + '点ずつ'; total = '3人から' + cmb(pay.each) + '点ずつ'; }
     else { base = cmb(pay.fromOther - add) + '・' + cmb(pay.fromDealer - add) + '点'; total = cmb(pay.fromOther) + '・' + cmb(pay.fromDealer) + '点'; }
     if (hb) tags.push({ k: 'hb', t: hb + '本場 ' + (w.tsumo ? '1人 +' : '+') + cmb(add), c: HON_RED2 });
     if (kt) tags.push({ k: 'kt', t: '供託 +' + cmb(kt * 1000), c: KYO_BLUE2, n: kt });
@@ -1905,7 +1943,7 @@
   }
   function drawResTable(r) { // 結果画面の「早見表」: 点数の早見表を 窓で出して、 いまの点数に 赤い枠
     const w = r.wins[0], res = w.res, g = S.game, LN = MJ.Learn, dealer = g.seatWindOf(w.winner) === 0, col = (dealer ? 2 : 0) + (w.tsumo ? 1 : 0), han = res.han | 0, fu = res.fu || 30, ex = payExtras(w), xt = !!(ex.hb || ex.kt); // xt: 本場・リーチ棒の内訳を 下に出すので、表を 少しつめる
-    const row = res.yakuman || han >= 13 ? 8 : han >= 11 ? 7 : han >= 8 ? 6 : han >= 6 ? 5 : han >= 5 ? 4 : Math.max(0, han - 1), lim = res.yakuman || han >= 5;
+    const row = res.yakuman || (han >= 13 && MJ.RULES.kazoe !== false) ? 8 : han >= 11 ? 7 : han >= 8 ? 6 : han >= 6 ? 5 : han >= 5 ? 4 : Math.max(0, han - 1), lim = res.yakuman || han >= 5;
     fill(0, 0, SW, SH, [0, 0, 0], 175); panel(44, 14, SW - 88, 440, 14, [10, 50, 36], [255, 220, 40], 4, 250);
     text('点数早見表' + (lim ? '' : '   ' + fu + '符の 場合'), SW / 2, 22, 26, YEL, 1);
     const X0 = 64, TW = SW - 128, LW = 190, CW = Math.floor((TW - LW) / 4), Y0 = xt ? 58 : 62, RH = xt ? 27 : 31, YR = Y0 + 56;
@@ -2050,12 +2088,12 @@
     text('◀ ▶ で えらんで 決定ボタン', 360, 366, 20, [205, 224, 212], 1); text('えらんだあとは、自動で次へ進みます', 360, 394, 15, [150, 180, 160], 1);
   }
   function drawDialog(title, items, idx, note) {
-    overlay(190); const h = 70 + items.length * 50; const y0 = Math.round((H - h) / 2);
-    let bw = 340; items.forEach((l) => { bw = Math.max(bw, Math.ceil(gfx.measure(l, 18)) + 36); }); const pw = bw + 80, px0 = 360 - Math.round(pw / 2); // 長い文でも 札の中に収める(窓を 横に ひろげる)
+    overlay(190); const h = 70 + items.length * 50 + (note ? 28 : 0); const y0 = Math.round((H - h) / 2); // 説明の1行は、札の中に(うしろの字と 重ならない)
+    let bw = 340; items.forEach((l) => { bw = Math.max(bw, Math.ceil(gfx.measure(l, 18)) + 36); }); if (note) bw = Math.max(bw, Math.ceil(gfx.measure(note, 18)) - 50); const pw = bw + 80, px0 = 360 - Math.round(pw / 2); // 長い文でも 札の中に収める(窓を 横に ひろげる)
     panel(px0, y0, pw, h, 16, [20, 60, 42], [240, 210, 120], 3);
     text(title, 360, y0 + 12 + Math.round((22 - fitSz(title, 22, 396, 15)) / 2), fitSz(title, 22, 396, 15), YEL, 1);
     items.forEach((l, i) => button(px0 + 40, y0 + 48 + i * 50, bw, 40, l, idx === i));
-    if (note) text(note, 360, y0 + h + 6, 19, WHITE, 1);
+    if (note) text(note, 360, y0 + 48 + items.length * 50, fitSz(note, 18, pw - 20, 13), WHITE, 1);
   }
 
   /* ---------- 麻雀クイズ と 点数計算の勉強(学習コーナー) ---------- */
@@ -2065,7 +2103,7 @@
   let rubyRE = null, rubyN = -1;
   function rubyMatch() { const d = (MJ.Ruby && MJ.Ruby.dict) || {}, ks = Object.keys(d); if (ks.length !== rubyN) { rubyN = ks.length; ks.sort((a, b) => b.length - a.length); rubyRE = ks.length ? new RegExp(ks.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null; } return rubyRE; }
   const rsz = (sz) => Math.max(10, Math.round(sz * 0.5));
-  const tileK = () => (S.mode === 'quiz' ? [0.92, 1.26] : [0.8, 1.12]); // 文章の中の牌の絵の大きさ(文字の大きさ×): クイズでは 少しだけ 大きく(行の高さ 1.28 に おさまる)
+  const tileK = () => (S.mode === 'quiz' || S.coach ? [0.92, 1.26] : [0.8, 1.12]); // 文章の中の牌の絵の大きさ(文字の大きさ×): クイズでは 少しだけ 大きく(行の高さ 1.28 に おさまる)
   function richWrap(str, sz, maxw, noRuby) { // 文字・牌の絵(⟦番号⟧)・ふりがなつきの言葉を、幅に収まるように、行に分ける
     const lines = []; const tw = Math.round(sz * tileK()[0]), dict = (MJ.Ruby && MJ.Ruby.dict) || {}, re = noRuby ? null : rubyMatch();
     String(str).split('\n').forEach((para) => {
@@ -2109,7 +2147,7 @@
   }
   /* ---------- 麻雀クイズの級・分野の星(正解の累計。 時計は使わない) ---------- */
   const QL_TH = [10, 30, 60, 100, 150, 220, 300, 400, 520, 650], QL_SH = 800, QL_STEP = 150, QCS = [10, 25, 50, 90, 150];
-  const QCAT_N = { eff: '牌効率', def: '守備', call: '鳴き', yaku: '役', wait: '待ち', push: '押し引き', riichi: 'リーチ', keep: '保留' };
+  const QCAT_N = { eff: '牌効率', def: '守備', call: '鳴き', yaku: '役', wait: '待ち', push: '押し引き', riichi: 'リーチ', keep: '数牌と役牌' };
   let qlC = null;
   function qlLoad() { if (qlC) return qlC; try { const v = JSON.parse(localStorage.getItem('mj_ql')); if (v && typeof v.c === 'number') qlC = v; } catch (e) { /* ignore */ } if (!qlC) qlC = { c: 0, t: {}, bs: 0 }; return qlC; }
   function qlSave() { try { localStorage.setItem('mj_ql', JSON.stringify(qlC)); } catch (e) { /* ignore */ } }
@@ -2281,8 +2319,8 @@
     L('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''));
     L(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', [210, 225, 205]);
     if ((q.ev || []).length) L((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', YEL);
-    if (pf.capped) L('今日の満点ボーナスは おしまいです(1日 ' + PF_DAY + '回まで)', GR, 19); else if (pf.full) L('(いまの段位では 経験値は これ以上 ふえません)', GR, 19); else L('満点ボーナス  経験値 +' + pf.bonus + ' 点', YEL, 22);
-    if (pf.titleXp) L('称号ボーナス  経験値 +' + pf.titleXp + ' 点', YEL, 22); if (q.xp) L('ほかに 経験値 +' + q.xp + ' 点', [255, 190, 150]);
+    if (pf.capped) L('今日の満点ボーナスは おしまいです(1日 ' + PF_DAY + '回まで)', GR, 19); else if (pf.full) L('(いまの段位では 段位ポイントは これ以上 ふえません)', GR, 19); else L('満点ボーナス  経験値 +' + pf.bonus + ' 点', YEL, 22);
+    if (pf.titleXp) L('称号ボーナス  段位ポイント +' + pf.titleXp, YEL, 22); if (q.xp) L('ほかに 段位ポイント +' + q.xp, [255, 190, 150]);
     L('全問正解  ' + pf.n + '回目' + (pf.name ? '    称号: ' + pf.name : ''));
     if (pf.newTitle) L('「' + pf.newTitle + '」に なったのだ！', YEL, 22); else if (pf.next) L('次の称号「' + pf.next + '」まで あと ' + pf.left + '回', GR, 19);
     { const step = Math.min(27, Math.floor(178 / Math.max(1, lines.length - 1))); lines.forEach((l, i) => text(l[0], 60, 232 + i * step, l[2] || 21, l[1] || WHITE)); }
@@ -2312,7 +2350,7 @@
       const e = q.lvq[q.lvi] || {}; quizFrame('級の認定', '', '', '決定ボタンで すすむ'); panel(150, 80, SW - 300, 270, 16, [10, 50, 36], [255, 220, 40], 5, 245);
       text(e.t === 'lv' ? 'あなたは' : e.t === 'sh' ? 'おめでとう' : '師範の星', SW / 2, 110, 26, [210, 225, 205], 1); text(e.t === 'lv' ? e.name : e.t === 'sh' ? '師範' : '★ ' + e.n + ' 個', SW / 2, 160, 84, YEL, 1);
       text('になりました', SW / 2, 270, 26, WHITE, 1);
-      text('経験値 ' + (e.t === 'lv' ? '+3' : e.t === 'sh' ? '+5' : '+1') + ' 点', SW / 2, 308, 22, [255, 190, 150], 1); tFace('okL', 'lv' + q.lvi, SW - 230, 250, 150); return;
+      text('段位ポイント ' + (e.t === 'lv' ? '+3' : e.t === 'sh' ? '+5' : '+1'), SW / 2, 308, 22, [255, 190, 150], 1); tFace('okL', 'lv' + q.lvi, SW - 230, 250, 150); return;
     }
     if (q.phase === 'fail') { quizFrame(q.title, '', '', ''); text('問題を作れませんでした', SW / 2, 180, 26, WHITE, 1); text('決定ボタンで もう一度', SW / 2, 230, 20, GREY, 1); return; }
     if (q.phase === 'end') {
@@ -2321,7 +2359,7 @@
       quizFrame(q.title, '', '', '決定ボタンで すすむ'); text('お疲れ様でした', SW / 2, 80, 34, YEL, 1); text(q.total + '問中  ' + q.ok + '問  正解', SW / 2, 150, 44, WHITE, 1);
       tFace(pass ? 'okL' : 'cheerL', 'qe' + q.total + q.ok, SW - 240, 250, 170);
       if (q.rank) { const I = qlInfo(qlLoad().c), ns = (q.ev || []).length; text('つづけて 正解  ' + (q.bestRun || 0) + '問' + ((q.bestRun || 0) >= (qlLoad().bs || 0) && (q.bestRun || 0) > 0 ? '  (自己ベスト)' : ''), 60, 296, 22, WHITE); text(I.name + (I.sh ? '(★' + I.stars + ')' : '') + '   ' + (I.sh ? '次の星' : I.nextName) + ' まで あと ' + I.left + '問', 60, 332, 22, [210, 225, 205]);
-        if (ns) text((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', 60, 368, 22, YEL); if (q.xp) text('経験値 +' + q.xp + ' 点', 60, 400, 22, [255, 190, 150]); }
+        if (ns) text((q.ev || []).slice(0, 2).map((x) => QCAT_N[x.tag] + 'の星').join('・') + ' が ふえたのだ！', 60, 368, 22, YEL); if (q.xp) text('段位ポイント +' + q.xp, 60, 400, 22, [255, 190, 150]); }
       text(q.onEnd && q.learn ? (pass ? '合格! 「おぼえた」に しました' : 'またチャレンジしましょう') : (q.ok >= q.total * 0.8 ? 'すばらしい! 本格派ですね' : q.ok >= q.total * 0.5 ? 'よくできました' : 'またチャレンジしましょう'), SW / 2, 240, 24, [255, 190, 150], 1);
       if (q.onEnd && q.learn && !pass) text('もう一度 読んでから 挑戦しましょう', SW / 2, 280, 19, [210, 225, 205], 1); // 声のない ひとこと(上の行は 声と同じ文)
       return;
@@ -3206,6 +3244,7 @@
   function recordDiscard(g, p, h) { if (g.practice) return; // 実戦の記録: 打った牌が 最善に近いか(牌効率) / ほかの人の当たり牌を 持っていて、切らずに すんだか(洞察力)
     if (g.fast || p.riichi) return; const A = MJ.AI; let effOk = null, oh = null;
     try { const ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 0.4; let an; try { an = A.analyze(g, p, { know: 2 }); } finally { MJ.AI_BUDGET = ob; } oh = MJ.Stats.ohJudge(g, p, an, h); /* 押し引き: リーチを受けているときの 降りる・押すの判断 */ if (an.evals.length && !an.opps.length) { const me = an.evals.find((e) => e.t === h.t); if (me) { const mx = Math.max.apply(null, an.evals.filter((e) => e.sh === an.minSh).map((e) => e.ukeire.n)); effOk = me.sh === an.minSh && me.ukeire.n >= mx * 0.8; } } } catch (e) { /* ignore */ }
+    if (teacherOn() && S.hint && S.hint.tile && S.hint.tile.t === h.t) { if (oh) oh = Object.assign({}, oh, { a: oh.k }); if (effOk !== null) effOk = true; } // 麻雀先生の★どおりに切ったら、「先生と同じ打ち方」として数える
     const safe = [];
     try { const mine = new Set(p.hand.map((x) => x.t)); g.players.forEach((q) => { if (q === p || q.hand.length % 3 !== 1) return; const c = MJ.toCounts(q.hand); if (MJ.shanten(c, q.melds.length) !== 0) return; const ws = MJ.waits(c.slice(), q.melds.length); if (ws.length && ws.some((w) => mine.has(w))) safe.push(!ws.includes(h.t)); }); } catch (e) { /* ignore */ }
     MJ.Stats.discard(effOk, safe, oh);
@@ -3327,7 +3366,7 @@
       text('ポイントのうつりかわり', 62, 58, 19, WHITE); text(n ? '(さいきん ' + n + '回)' : '', 270, 62, 14, [200, 220, 205]);
       if (info) { // 段位
         panel(612, 56, 206, 122, 12, CREAM, [160, 110, 0], 3, 255); text('いまの 段位', 626, 64, 15, [90, 90, 80]); text(info.name, 626, 82, 30, INK);
-        fill(626, 122, 178, 12, [210, 210, 200]); fill(626, 122, Math.round(178 * Math.max(0.03, Math.min(1, info.prog))), 12, [214, 150, 0]); text(info.next ? info.next + 'まで あと ' + info.left + ' pt' : info.tenka ? '天下分け目で 永世名人' : 'いちばん上です', 626, 142, 15, [90, 90, 80]);
+        fill(626, 122, 178, 12, [210, 210, 200]); fill(626, 122, Math.round(178 * Math.max(0.03, Math.min(1, info.prog))), 12, [214, 150, 0]); text(info.next ? info.next + 'まで あと ' + info.left + ' ポイント' : info.tenka ? '天下分け目で 永世名人' : 'いちばん上です', 626, 142, 15, [90, 90, 80]);
       }
       if (!n) { text('まだ 記録が ありません。', 300, 190, 24, WHITE, 1); text('東風戦・東南戦を 最後まで 遊ぶと、ここに 出ます。', 300, 228, 18, [200, 220, 205], 1); diagTabs(1, '◀ ▶ ページ  戻る: ホーム'); return; }
       const cum = []; let acc = 0; hist.forEach((h) => { acc += h.p; cum.push(acc); });
@@ -3398,7 +3437,7 @@
     { t: 'あがりの かたち', custom: 'agari' },
     { t: 'ポン・チー・ロン', img: 'img/help/p2.webp', c: ['① 他の人の牌で できるときは、「ポン」などが 出ます', '② ◀ ▶ で えらんで 決定(しないときは「見送る」)'] },
     { t: 'リーチ・ツモ', img: 'img/help/p3.webp', c: ['① 「リーチ」: あと1枚で あがれる ときに えらびます', '② 「ツモ」: あがる形に なったら えらびます'] },
-    { t: '麻雀先生に 聞く', img: 'img/help/p4.webp', c: ['① 右の「解説」で、くわしい 説明が 見られます', '② 麻雀先生「あり」だと、おすすめの牌に ★ が つきます'] },
+    { t: '麻雀先生に 聞く', img: 'img/help/p4.webp', c: ['① 右はしの牌で さらに ▶ → 「解説」で 決定ボタン', '② 麻雀先生「あり」だと、おすすめの牌に ★ が つきます'] },
     { t: '力を 上げる ホームの「麻雀の勉強」', img: 'img/help/p5.webp', c: ['① 点数計算  ② 用語じてん  ③ ビデオ', '▲ ▼ で えらんで 決定ボタン'] },
     { t: '力を 上げる ① 麻雀クイズ', custom: 'tool', k: 0 },
     { t: '力を 上げる ② 麻雀ビデオ', custom: 'tool', k: 1 },
@@ -3457,7 +3496,7 @@
       text('◀ ▶ ページ    戻る: 設定へ', SW / 2, 446, 15, [210, 225, 205], 1); return;
     }
     if (P.custom === 'flow') { // ゲームの 流れ: はじめる → 経験値 → 街を移動 ↺ と、力を 上げる 4つ
-      const nodes = [['①', 'ゲームを', 'はじめる'], ['②', '経験値を', '獲得'], ['③', '街を 移動して', '新たな雀士を 倒す']], NW = 236, NY = 100, NH = 92;
+      const nodes = [['①', 'ゲームを', 'はじめる'], ['②', '段位ポイントを', 'ためる'], ['③', '街を 移動して', '新たな雀士を 倒す']], NW = 236, NY = 100, NH = 92;
       nodes.forEach((n, k) => { const x = 24 + k * 274; rrect(x, NY, NW, NH, 14, [255, 255, 255]); rrect(x + 3, NY + 3, NW - 6, NH - 6, 12, [34, 78, 62]); text(n[0], x + 26, NY + 8, 30, [255, 214, 90], 1); text(n[1], x + 136, NY + (k === 2 ? 12 : 14), k === 2 ? 20 : 24, WHITE, 1); text(n[2], x + 136, NY + (k === 2 ? 46 : 48), k === 2 ? 18 : 24, YEL, 1); if (k < 2) text('▶', x + NW + 19, NY + 28, 34, YEL, 1); });
       fill(690, NY + NH, 4, 30, YEL); fill(142, NY + NH + 26, 552, 4, YEL); fill(140, NY + NH, 4, 30, YEL); text('▲', 142, NY + NH - 8, 22, YEL, 1); text('くりかえし', 418, NY + NH + 32, 20, YEL, 1); // ③ から ① へ もどる矢印
       rrect(24, 250, 784, 188, 14, [255, 255, 255]); rrect(27, 253, 778, 182, 12, [22, 56, 44]); text('あなたの 力を 上げるには(いつでも どれでも)', SW / 2, 258, 22, [255, 233, 160], 1);
@@ -3610,6 +3649,11 @@
       else if (k === 'ok') { const q = S.playQ; S.playQ = null; later(() => { if (q.idx !== 0 && q.town != null) startGame(null, { town: q.town }); /* 地図から えらんだ街で はじめから */ else askTeach(q.idx === 0 ? q.snap : null); }); }
       return;
     }
+    if (S.swapQ) { // 決定ボタンの入れ替えの確認(新しい決定ボタンで「このままにする」、もどる・放置は もとに戻す)
+      if (k === 'left' || k === 'right' || k === 'up' || k === 'down') S.swapQ.idx = 1 - S.swapQ.idx;
+      else if (__now() - S.swapQ.t0 >= 500) { if (k === 'back' || (k === 'ok' && S.swapQ.idx === 1)) swapBack(); else if (k === 'ok') S.swapQ = null; }
+      dirty(); return;
+    }
     if (S.resetQ) { // リセットの確認(はじめは「やめる」)
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') S.resetQ.idx = 1 - S.resetQ.idx;
       else if (k === 'back') S.resetQ = null; else if (k === 'ok') { const i = S.resetQ.idx; S.resetQ = null; if (i === 0) resetAll(); }
@@ -3638,7 +3682,7 @@
     }
     if (S.mode === 'title') { // タイトル: はじめる / BGM / 終了
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') { S.titleIdx = 1 - S.titleIdx; }
-      else if (k === 'ok') { if (S.titleIdx === 0) later(() => { S.mode = 'menu'; S.homeBot = false; S.menuIdx = firstOn(homeItems(), 0, 1); }, 50); else later(() => { S.confirmQ = { idx: 0 }; }, 50); }
+      else if (k === 'ok') { if (S.titleIdx === 0) later(() => { S.mode = 'menu'; S.homeBot = false; S.menuIdx = firstOn(homeItems(), 0, 1); }, 50); else later(() => { S.confirmQ = { idx: 1 }; }, 50); }
       return;
     }
     if (S.mode === 'promo') { promoKey(k); return; }
@@ -3686,7 +3730,7 @@
         else if (it.k === 'cpulv') setCpuLv(k === 'left' ? cpuLv() - 1 : k === 'right' ? cpuLv() + 1 : (cpuLv() + 1) % 4); // ◀ ▶ で ひとつずつ(はしでは とまる)。 決定は ぐるっと
         else if (it.k === 'teacher') { // なし → あり(印つき) → あり(印なし) → なし
           const t = teacherOn(), d = dmarkOn(); const nx = !t ? [1, 1] : d ? [1, 0] : [0, 1]; try { localStorage.setItem('mj_teacher', nx[0] ? '1' : '0'); localStorage.setItem('mj_dmark', nx[1] ? '1' : '0'); } catch (e) { /* ignore */ } S.hint = null; S.waitKey = ''; S._dm = null; }
-        else if (it.k === 'swap') { try { localStorage.setItem('mj_swapab', swapOn() ? '0' : '1'); } catch (e) { /* ignore */ } __swapab(swapOn() ? 1 : 0); }
+        else if (it.k === 'swap') swapAsk();
         else if (it.k === 'vsharp') { const v1 = (vsharpLv() + (k === 'left' ? -1 : 1) + 3) % 3; try { localStorage.setItem('mj_vsharp', String(v1)); } catch (e) { /* ignore */ } try { __vsharp(v1); } catch (e) { /* ignore */ } } // ◀ ▶ 決定で、なし → ふつう → つよい(いま見ている動画にも すぐ効く)
         else if (it.k === 'buzz') { const v1 = (buzzLv() + (k === 'left' ? -1 : 1) + 4) % 4; try { localStorage.setItem('mj_buzz', String(v1)); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') gfx.status(oledState()); } catch (e) { /* ignore */ } } // ◀ ▶ 決定で、なし → 小 → 中 → 大(すぐ ブザーに 反映)
         else if (it.k === 'oledcos') { const i0 = OLED_CO.indexOf(oledCos()), i1 = (i0 + (k === 'left' ? -1 : 1) + 4) % 4; try { localStorage.setItem('mj_oledcos', OLED_CO[i1]); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') gfx.status(oledState()); } catch (e) { /* ignore */ } }
@@ -3722,7 +3766,7 @@
         else if (k === 'down') { if (bi < 2) S.homeBotIdx = bi + 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } } // 上の段から 下の段へ。いちばん下から下: 「麻雀をはじめる」へ
         else if (k === 'up') { if (bi >= 2) S.homeBotIdx = bi - 2; else { S.homeBot = false; S.menuIdx = firstOn(items, 0, 1); } }
         else if (k === 'back') { /* ホームでBボタンは、何もしない(まちがって 終了しないように) */ }
-        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 0 }; else if (b === 'rank') { pfEase(); S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakSoft(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.rankScr = null; S.statsPrev = 'menu'; S.mode = 'stats'; S.statsPg = 0; S.ros = null; S.rosFrom = null; } /* ホームの「成績・記録」から: 段位の画面を とばして、そのまま 成績の画面へ(もどると ホーム) */ else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakSoft(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
+        else if (k === 'ok') { const b = HOME_BOTTOM[S.homeBotIdx].k; later(() => { if (b === 'exit') S.confirmQ = { idx: 1 }; else if (b === 'rank') { pfEase(); S.rankScr = { rk: null, done: () => { S.mode = 'menu'; dirty(); } }; try { if (NSND.has('v:q_rank')) NSND.speakSoft(['v:q_rank']); } catch (e) { /* ignore */ } } /* ホームから「あなたの段位」に入ったとき、その声 */ else if (b === 'stats') { S.rankScr = null; S.statsPrev = 'menu'; S.mode = 'stats'; S.statsPg = 0; S.ros = null; S.rosFrom = null; } /* ホームの「成績・記録」から: 段位の画面を とばして、そのまま 成績の画面へ(もどると ホーム) */ else if (b === 'diag') { startDiag(); try { if (NSND.has('v:q_diag')) NSND.speakSoft(['v:q_diag']); } catch (e) { /* ignore */ } /* ホームから「あなたの診断」に入ったとき、その声 */ } else toggleTeacher(); }); }
         return;
       }
       if (k === 'up') { const j = firstOn(items, S.menuIdx - 1, -1); S.menuIdx = j < S.menuIdx ? j : firstOn(items, items.length - 1, -1); } // いちばん上から上: いちばん下(設定)へ
@@ -3780,6 +3824,13 @@
       else if (k === 'ok' || k === 'back') S.coach = null;
       return;
     }
+    if (S.self && S.self.dq) { // 捨てる前の確認
+      const sf = S.self, q = sf.dq, n = q.items.length;
+      if (k === 'left' || k === 'up') q.idx = wrap(q.idx - 1, n); else if (k === 'right' || k === 'down') q.idx = wrap(q.idx + 1, n);
+      else if (k === 'back') sf.dq = null;
+      else if (k === 'ok') { if (__now() - q.t0 < 400) return; const act = q.acts[q.idx]; sf.dq = null; if (act === 'tsumo') { S.self = null; sf.res({ act: 'tsumo' }); } else if (act !== 'back') discardNow(sf, q.h, act); }
+      S.full = true; dirty(); return;
+    }
     if (S.side) { // 右の操作の列
       if ((k === 'up' || k === 'down') && S.game && S.game.watching) { /* 観戦: 右の列は MENU と音だけ */ }
       else if ((k === 'up' || k === 'down') && S.game && S.game.practice) { const cyc = [0, 1, 2, 4], at = Math.max(0, cyc.indexOf(S.side.idx === 3 ? 0 : S.side.idx)); S.side.idx = cyc[wrap(at + (k === 'down' ? 1 : -1), cyc.length)]; } // 練習・観戦は 4つ(全員の手牌ボタンが ふえる)
@@ -3817,7 +3868,10 @@
     if (s) {
       const tiles = s.tiles;
       if (k === 'left' || k === 'right') {
-        const n = s.row === 0 ? tiles.length : s.btns.length; if (!n) return; s.idx = wrap(s.idx + (k === 'left' ? -1 : 1), n); if (s.row === 0) S.partialKey = true;
+        const n = s.row === 0 ? tiles.length : s.btns.length; if (!n) return; const step = k === 'left' ? -1 : 1;
+        if (s.row === 0 && s.rm) { const can = tiles.map((h, i) => (allowed(s, h) ? i : -1)).filter((i) => i >= 0); if (can.length) { const at = can.indexOf(s.idx); s.idx = at < 0 ? can[0] : can[wrap(at + step, can.length)]; } }
+        else s.idx = wrap(s.idx + step, n);
+        if (s.row === 0) S.partialKey = true;
       } else if (k === 'up') { // ボタンがあるとき: どの牌からでも、上でボタン(リーチなど)へ。ないとき: 1枚目の牌へ
         if (s.row === 0 && s.btns.length) { s.back = s.idx; s.row = 1; const ri = s.btns.findIndex((b) => b.act === 'riichi'); s.idx = ri >= 0 ? ri : 0; }
         else if (s.row === 0) { s.idx = 0; S.partialKey = true; }
@@ -3828,7 +3882,7 @@
       else if (k === 'back' && s.row === 0) { openMenu(); }
       else if (k === 'ok') {
         if (__now() - (s.t0 || 0) < 500) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
-        if (s.row === 0) { const live = myTiles(s.p), h = live[s.idx] || tiles[s.idx]; if (h && allowed(s, h)) { const gp = s.p.drawn ? tiles.length - 1 : -1; S.curIdx = null; S.pick = [handX(s.idx, s.idx === gp), HY - 8]; S.self = null; try { recordDiscard(S.game, s.p, h); } catch (e) { /* ignore */ } s.res({ act: s.rm ? 'riichi' : 'discard', tile: h }); } }
+        if (s.row === 0) { const live = myTiles(s.p), h = live[s.idx] || tiles[s.idx]; if (h && allowed(s, h)) { const q = discardAsk(s, h); if (q) { s.dq = q; S.full = true; } else discardNow(s, h, s.rm ? 'riichi' : 'discard'); } }
         else {
           const b = s.btns[s.idx];
           if (b.act === 'riichi') { s.rm = !s.rm; s.row = 0; const okI = tiles.findIndex((h) => allowed(s, h)); if (s.rm) { const d = tiles.indexOf(s.p.drawn); s.idx = d >= 0 && allowed(s, tiles[d]) ? d : Math.max(0, okI); } else s.idx = tiles.length - 1; }
@@ -4004,7 +4058,7 @@
       try {
         if (!act || !act.tile) return; const A = MJ.AI, ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 1; let an; try { an = A.analyze(g, p, { know: 2, deep: true, deepN: 6, budget: 60 }); } finally { MJ.AI_BUDGET = ob; }
         const me = an.evals.find((e) => e.t === act.tile.t), best = A.byEff(an.evals)[0], nm = MJ.tileName(act.tile.t);
-        const stc = an.opps.length ? A.stance(g, p, an, 'balance') : null;
+        const stc = an.opps.length ? A.advisePush(g, p, an) : null;
         const shT = (e) => (e.sh === 0 ? 'テンパイ' : e.sh + 'シャンテン');
         let a = p.name + ' は ' + nm + ' を切りました' + (act.act === 'riichi' ? '(リーチ)' : '') + '。', b = '';
         if (stc && stc.kind !== 'push') b = (stc.label || '守り') + ': ' + (stc.why || '相手のリーチに 注意して 安全な牌を選びました') + '。';
@@ -4186,11 +4240,13 @@
     if (S.cutin && S.ciSnap !== S.cutin && typeof gfx.grab === 'function' && S.game && !S.result && !S.rankP && !S.end && !S.intro && !S.dice) { gfx.view(0, 0); gfx.grab(27); S.lay[27] = { key: 'grab' }; S.ciSnap = S.cutin; gfx.view(S.vx, S.vy); } // 最初の1コマだけ、いまの卓の絵を写しておく
     if (S.cutin) drawCutin(); // 決めゼリフのカットイン(いちばん手前)
     if (S.menuP) drawDialog('メニュー', menuItems(), S.menuP.idx, '');
+    if (S.self && S.self.dq) drawDialog(S.self.dq.title, S.self.dq.items, S.self.dq.idx, S.self.dq.note);
     if (S.soundP) drawSound();
     if (S.teachQ) drawTeachQ();
     if (S.playQ) { const q = S.playQ; let tn = ''; try { const d0 = q.snap.town != null ? q.snap.town : (MJ.Rank.get().dan || 0); tn = townName(d0) + '・'; } catch (e) { tn = ''; } // つづきの対局が どの街か(地図で ちがう街を えらんだときに まぎらわしいので)
       drawDialog('麻雀をはじめます', ['つづきから(' + tn + kyokuText(q.snap) + ')', q.town != null ? 'はじめから(' + townName(q.town) + 'で)' : 'はじめから'], q.idx, 'はじめからを えらぶと、つづきは きえます'); }
     if (S.confirmQ) drawDialog('このまま ゲームが 終了しますが よろしいですか?', ['終了', 'もどる'], S.confirmQ.idx, '');
+    if (S.swapQ) drawDialog('決定ボタンを 入れ替えました', ['このままにする', 'もとに戻す'], S.swapQ.idx, 'あと' + Math.max(1, Math.ceil((10000 - (__now() - S.swapQ.t0)) / 1000)) + '秒で もとに戻ります');
     if (S.resetQ) drawDialog('ゲームを はじめから にしますか?', ['リセットする', 'やめる'], S.resetQ.idx, '成績・段位・雀士・ビデオ・勉強の進みが 消えます');
     gfx.view(0, 0);
     return true;

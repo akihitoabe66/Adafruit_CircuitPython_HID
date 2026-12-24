@@ -285,7 +285,7 @@
   const pend = new Set(), gen = new Set(); let genbSaid = false; // pend=あなたが切ったとき一発中だったリーチ者 / gen=そのうち、あなたの切った牌が 現物(河にある牌)だった人
   /* 一発の巡が、ロンされずに過ぎたとき(リーチ者が、一発のまま次の牌を引いた): あなたの打牌が一発をかわした */
   B.ippatsuAvoided = function (game, p) {
-    if (game.fast || !B.on || !p || p.isHuman || !p.riichi || !p.ippatsu) return;
+    if (game.fast || !B.on || !MJ.RULES.ippatsu || !p || p.isHuman || !p.riichi || !p.ippatsu) return;
     if (!pend.has(p)) return;
     pend.delete(p);
     if (genbSaid || !gen.has(p)) return; // 「一発回避」と言うのは、現物を切ったとき(と、下の ポン・チー)だけ。 スジや 危険牌を 切って 通っただけなら 言わない
