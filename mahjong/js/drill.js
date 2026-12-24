@@ -143,7 +143,7 @@
       const an = A.analyze(g, g.players[0], { know: 2 });
       if (an.minSh < 1 || an.minSh > 2 || an.evals.length < 6) continue;
       const rank = A.byEff(an.evals);
-      const best = rank[0];
+      const best = MJ.Coach.teacherPick(g, g.players[0], an, rank[0]); // 同じ枚数の時の 選び方は、麻雀先生と そろえる
       const second = rank.find((e) => A.effScore(e) < A.effScore(best) - 0.01);
       if (!second || A.effScore(best) - A.effScore(second) < 4) continue;
       return {
@@ -153,11 +153,11 @@
           const e = an.evals.find((x) => x.t === tile.t);
           const ok = e.sh === best.sh && e.ukeire.n >= best.ukeire.n - 1;
           const near = !ok && e.sh === best.sh;
-          const top = rank.slice(0, 4).map((x) => `<li>${x === best ? '★' : ''}${ic(x.t)} ${tn(x.t)} → ${x.sh === an.minSh ? `有効牌 <b>${x.ukeire.n}枚</b>` : `シャンテンが戻る(${x.sh}シャンテン)`}${x.t === tile.t ? ' ←あなたの選択' : ''}</li>`).join('');
+          const top = [best].concat(rank.filter((x) => x !== best)).slice(0, 4).map((x) => `<li>${x === best ? '★' : ''}${ic(x.t)} ${tn(x.t)} → ${x.sh === an.minSh ? `有効牌 <b>${x.ukeire.n}枚</b>` : `シャンテンが戻る(${x.sh}シャンテン)`}${x.t === tile.t ? ' ←あなたの選択' : ''}</li>`).join('');
           const why = MJ.Coach.reasonFor(g, g.players[0], an, best);
           return {
             r: ok ? 'ok' : near ? 'near' : 'ng',
-            html: `<p>おすすめは <b>${ic(best.t)} ${tn(best.t)}</b>。${why}。</p><ul class="cc-ul">${top}</ul><div class="cc-s">有効牌=引くとシャンテン数が進む牌の残り枚数。同じシャンテンなら<b>有効牌が多い</b>方を選びます。孤立した字牌・端牌→ターツ(形)の弱い方、の順に切るのが基本です。</div>`,
+            html: `<p>おすすめは <b>${ic(best.t)} ${tn(best.t)}</b>。${why}。${MJ.Coach.valueNote(g, g.players[0], an, best)}</p><ul class="cc-ul">${top}</ul><div class="cc-s">有効牌=引くとシャンテン数が進む牌の残り枚数。同じシャンテンなら<b>有効牌が多い</b>方を選びます。孤立した字牌・端牌→ターツ(形)の弱い方、の順に切るのが基本です。</div>`,
           };
         },
       };

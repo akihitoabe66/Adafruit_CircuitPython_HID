@@ -70,6 +70,107 @@
     return bits.join(' / ');
   }
 
+  /* ---------- 打点の余地(★を 有効牌の枚数だけで 決めない) ----------
+     いまの★と 有効牌が 同じ枚数の牌の中では、この順で 選ぶ: ①役に 近い方 ②それも同じなら 高い方 ③それも同じなら 上がりやすい役(平和、タンヤオ)。
+     (見る役は 一気通貫・三色・混一色・タンヤオ・平和。 ドラや 役牌の対子を 手放す牌には 替えない)
+     麻雀先生だけ(CPUの打ち方 = A.byEff は 変えない)。 テンパイ・鳴いた後・リーチを受けている時は、そのまま */
+  const INF = 99, potMemo = new Map();
+  function suitTable(c, s, mask, noTri, force, pairNo) { // 1色ぶん: [面子m個・雀頭p個](添字 m*2+p)を 作るのに 足りない枚数
+    const n = s === 3 ? 7 : 9;
+    let key = s === 3 ? 'z' : 'n'; for (let i = 0; i < n; i++) key += c[s * 9 + i];
+    key += `:${mask}:${noTri ? 1 : 0}:${force}:${pairNo}`;
+    let tab = potMemo.get(key); if (tab) return tab;
+    let cur = new Map([[0, 0]]); // 状態 = m*1000 + p*100 + a*10 + b (a: 1つ前から始まった順子の数, b: 2つ前から)
+    for (let i = 0; i < n; i++) {
+      const nx = new Map(), have = c[s * 9 + i], ok = (mask >> i) & 1, canSeq = s < 3 && i <= 6 && ((mask >> i) & 7) === 7;
+      const least = force.includes(i) ? 1 : 0; // 役に どうしても要る順子
+      for (const [st, cost] of cur) {
+        const m = (st / 1000) | 0, pr0 = ((st / 100) | 0) % 10, a = ((st / 10) | 0) % 10, b = st % 10;
+        for (let pr = 0; pr <= 1 - pr0; pr++) {
+          if (pr && (!ok || ((pairNo >> i) & 1))) continue;
+          for (let tr = 0; tr <= (noTri || !ok || m >= 4 ? 0 : 1); tr++) {
+            for (let q = least; q <= (canSeq ? 4 - m - tr : 0); q++) {
+              const use = a + b + 2 * pr + 3 * tr + q; if (use > 4) continue;
+              const v = cost + (use > have ? use - have : 0), k = (m + tr + q) * 1000 + (pr0 + pr) * 100 + q * 10 + a, old = nx.get(k);
+              if (old === undefined || v < old) nx.set(k, v);
+            }
+          }
+        }
+      }
+      cur = nx;
+    }
+    tab = new Array(10).fill(INF);
+    for (const [st, cost] of cur) if (st % 100 === 0) { const k = ((st / 1000) | 0) * 2 + (((st / 100) | 0) % 10); if (cost < tab[k]) tab[k] = cost; }
+    if (potMemo.size > 3000) potMemo.clear(); // メモリを ためすぎない
+    potMemo.set(key, tab); return tab;
+  }
+  function needFor(c, mask, noTri, force, pairNoZ) { // その形の 4面子1雀頭まで、あと何枚か
+    let acc = [0, INF, INF, INF, INF, INF, INF, INF, INF, INF];
+    for (let s = 0; s < 4; s++) {
+      const t = suitTable(c, s, mask[s], noTri, (force && force[s]) || [], s === 3 ? pairNoZ || 0 : 0), nx = new Array(10).fill(INF);
+      for (let i = 0; i < 10; i++) { if (acc[i] >= INF) continue; for (let j = 0; j < 10; j++) { const m = (i >> 1) + (j >> 1), pp = (i & 1) + (j & 1); if (m > 4 || pp > 1) continue; const v = acc[i] + t[j]; if (v < nx[m * 2 + pp]) nx[m * 2 + pp] = v; } }
+      acc = nx;
+    }
+    return acc[9];
+  }
+  const ALL = 511, ALLZ = [ALL, ALL, ALL, 127], SUIT_NM = ['萬子', '筒子', '索子'], NEAR = [1, 0.4, 0.15]; // NEAR: 役なしで上がるより 0・1・2枚 多く要る
+  function yakuShapes(game, p, c) { // c: 切った後の13枚。 近い役の形と その重み(v)
+    const base = MJ.shanten(c.slice(), 0) + 1, out = {};
+    const add = (key, name, han, need) => { const ex = Math.max(0, need - base); if (ex < NEAR.length) out[key] = { name, ex, han, v: han * NEAR[ex], high: han >= 2 }; };
+    let best = INF, name = '';
+    for (let s = 0; s < 3; s++) { let have = 0; for (let r = 0; r < 9; r++) if (c[s * 9 + r]) have++; if (have < 6) continue; const f = []; f[s] = [0, 3, 6]; const n = needFor(c, ALLZ, false, f); if (n < best) { best = n; name = SUIT_NM[s] + 'の一気通貫'; } }
+    add('ittsu', name, 2, best);
+    best = INF;
+    for (let r = 0; r < 7; r++) { let have = 0; for (let s = 0; s < 3; s++) for (let k = 0; k < 3; k++) if (c[s * 9 + r + k]) have++; if (have < 6) continue; const n = needFor(c, ALLZ, false, [[r], [r], [r]]); if (n < best) { best = n; name = `${r + 1}${r + 2}${r + 3}の三色`; } }
+    add('sanshoku', name, 2, best);
+    let yao = 0, honors = 0; for (let t = 0; t < 34; t++) if (MJ.isYaochu(t)) yao += c[t]; for (let t = 27; t < 34; t++) honors += c[t];
+    if (yao <= 3) add('tanyao', 'タンヤオ', 1, needFor(c, [254, 254, 254, 0], false, null));
+    best = INF;
+    for (let s = 0; s < 3; s++) { let n = honors; for (let r = 0; r < 9; r++) n += c[s * 9 + r]; if (n < 9) continue; const m = [0, 0, 0, 127]; m[s] = ALL; const v = needFor(c, m, false, null); if (v < best) { best = v; name = SUIT_NM[s] + 'の混一色'; } }
+    add('honitsu', name, 3, best);
+    let yz = 0; for (let i = 0; i < 7; i++) if (A.isYakuhaiFor(game, p, 27 + i)) yz |= 1 << i; // 平和の雀頭に できない字牌
+    add('pinfu', '平和(ピンフ)', 1, needFor(c, ALLZ, true, null, yz));
+    return out;
+  }
+  const potential = (game, p, an, e) => { // 切る牌ごとの 打点の余地(一度数えたら 覚えておく)
+    if (e.pot) return e.pot;
+    const c = an.c.slice(); c[e.t]--;
+    const parts = yakuShapes(game, p, c);
+    const all = Object.keys(parts).map((k) => parts[k]), ex = all.length ? Math.min(...all.map((y) => y.ex)) : NEAR.length; // いちばん近い役まで
+    const han = Math.max(0, ...all.filter((y) => y.ex === ex).map((y) => y.han)), at = (k) => (parts[k] && parts[k].ex === ex ? 1 : 0);
+    return (e.pot = { parts, rank: [-ex, han, at('pinfu'), at('tanyao')] }); // rank: 大きいほど 良い(前の方ほど 大事)
+  };
+  const valueOk = (an, pick) => !!(pick && pick.ukeire && pick.sh > 0 && !an.opps.length && !an.f);
+  const rivals = (an, pick) => an.evals.filter((x) => x.sh === pick.sh && x.ukeire.n === pick.ukeire.n && !x.noYaku === !pick.noYaku && !x.noYakuPath === !pick.noYakuPath);
+  function better(game, p, an, a, b) { // 切るなら a の方が 良ければ 正の数(役の順で 同じなら、2手先の形など いままでの点)
+    const ra = potential(game, p, an, a).rank, rb = potential(game, p, an, b).rank;
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    const d = A.effScore(a) - A.effScore(b);
+    return Math.abs(d) < 1e-9 ? 0 : d;
+  }
+  C.teacherPick = function (game, p, an, pick) { // いまの★(pick)と 有効牌が同じ枚数の中で、役の順に 選ぶ
+    if (!valueOk(an, pick)) return pick;
+    let best = pick;
+    for (const x of rivals(an, pick)) if (x.adj >= pick.adj - 1e-9 && better(game, p, an, x, best) > 0) best = x;
+    return best;
+  };
+  function gainOver(game, p, an, best, others) { // best の方が 狙いやすく残る役(どれにも 負けず、どれかには勝つ)
+    const bp = potential(game, p, an, best).parts, op = others.map((x) => potential(game, p, an, x).parts);
+    let top = null, gap = 1e-9;
+    for (const k of Object.keys(bp)) { const vs = op.map((o) => (o[k] ? o[k].v : 0)); const g = bp[k].v - Math.min(...vs); if (bp[k].v >= Math.max(...vs) - 1e-9 && g > gap) { top = bp[k]; gap = g; } }
+    return top;
+  }
+  const gainWord = (y) => (y.high ? `高い手(<b>${y.name}</b>)を狙える余地が残ります` : `<b>${y.name}</b>を狙える余地が残ります`);
+  function valueNote(game, p, an, best) { // ★の理由の ひとこと(有効牌が 同じ枚数の牌が ある時)
+    if (!valueOk(an, best)) return '';
+    const list = rivals(an, best); if (list.length < 2) return '';
+    const others = list.filter((x) => x !== best), each = list.length === 2 ? 'どちら' : 'どれ';
+    const y = gainOver(game, p, an, best, others);
+    if (y) return `<br>有効牌は${each}も<b>${best.ukeire.n}枚</b>で同じですが、${tn(best.t)}を切ると、${gainWord(y)}。`;
+    if (others.every((x) => better(game, p, an, x, best) === 0)) return `<br>${list.map((x) => tn(x.t)).join('・')}は、${each}も同じくらい良いので、<b>好きな方で大丈夫です</b>。`;
+    return '';
+  }
+
   function diffWhy(game, p, an, best, e) {
     const parts = [];
     const nm = (x) => `${ic(x.t)}${tn(x.t)}`;
@@ -95,7 +196,10 @@
       const ds = Math.round(e.danger.score - best.danger.score);
       if (Math.abs(ds) >= 2) parts.push(`安全度は ${nm(best)}=${best.danger.tag}(約${Math.round(best.danger.score)}%) / ${nm(e)}=${e.danger.tag}(約${Math.round(e.danger.score)}%)`);
     }
-    if (best.sh === e.sh && best.ukeire.n === e.ukeire.n && !nb.length && !ne.length) parts.push('どちらを切ってもほぼ互角です。迷ったら、残り枚数が多く残る(見えていない牌が多い)ほうを引きやすく、<b>真ん中に近い牌</b>は残したほうが形に柔軟性があります');
+    if (best.sh === e.sh && best.ukeire.n === e.ukeire.n && !nb.length && !ne.length) { // 同じ枚数の時: ★の理由と 食いちがわない言い方に
+      const value = valueOk(an, best), y = value ? gainOver(game, p, an, best, [e]) : null;
+      parts.push(y ? `手の進み方は同じくらいですが、★の方は${gainWord(y)}` : value && better(game, p, an, best, e) === 0 ? 'どちらを切ってもほぼ互角なので、好きな方で大丈夫です' : 'どちらを切っても ほぼ互角です');
+    }
     return parts;
   }
 
@@ -104,13 +208,13 @@
     const c = an.c, t = e.t, li = [];
     const left = (x) => Math.max(0, 4 - (an.vis[x] || 0));
     const pairs = c.reduce((n, v, i) => n + (v === 2 ? 1 : 0), 0);
-    const sh = an.minSh, kp = kokushiPath(an);
+    const sh = an.minSh, kp = kokushiPath(an), tie = !!e.ukeire && an.evals.some((x) => x !== e && x.sh === e.sh && x.ukeire.n >= e.ukeire.n); // tie: 同じ枚数の牌が ほかにもある(「多く残るから」とは 言わない)
     if (kp) li.push(`<b>ゴール</b>: いまの手は<b>国士無双</b>(役満)の形がいちばん近いです(1・9・字牌が<b>${kp.kinds}種類</b>そろい、あと<b>${sh}歩</b>)。13種類を1枚ずつ+どれか1つを2枚そろえる役で、ふつうの形(面子4つ+雀頭)では もっと遠くなります。`);
     else li.push(`<b>ゴール</b>: 上がりは「<b>面子</b>(3枚1組)を4つ+<b>雀頭</b>(同じ牌2枚)を1つ」。いまは<b>${sh === 0 ? 'テンパイ' : sh + 'シャンテン'}</b>。${sh > 0 ? `完成に近づく牌を引ける形ほど良い形です。` : ''}`);
     if (kp && !MJ.isYaochu(t)) li.push(`<b>なぜ${tn(t)}?</b> 2〜8の数牌は、国士無双には使えない牌だからです。これを切ると、1・9・字牌を引くたびに手が進みます。<br><span class="cc-s">13種類そろえるのは むずかしいので、リーチ者がいるときは 無理に狙わず、安全な牌を切って かまいません。</span>`);
     else if (t >= 27) {
       if (c[t] === 1) li.push(`<b>なぜ${tn(t)}?</b> 字牌は<b>順子(連続する3枚)が作れず</b>、使うには同じ牌をあと2枚そろえて刻子にするしかありません(まだ見えていない残りは${left(t)}枚)。他の牌とつながらない孤立牌なので、手を進める力が小さいのです。`);
-      else li.push(`<b>なぜ${tn(t)}?</b> 対子を崩しますが、他に切れる牌より有効牌が多く残るためです。`);
+      else li.push(`<b>なぜ${tn(t)}?</b> 対子を崩しますが、${tie ? 'ほかの候補と 手の進み方は同じです。' : '他に切れる牌より有効牌が多く残るためです。'}`);
     } else if (c[t] === 2) {
       li.push(`<b>なぜ対子を1枚減らす?</b> 雀頭は<b>1組</b>あれば足ります。いま対子が<b>${pairs}組</b>${pairs >= 3 ? 'あり、余りが出ています' : ''}。対子から面子にするには<b>同じ牌をもう1枚</b>引く必要があり、${tn(t)}のまだ見えていない残りは最大${left(t)}枚だけ。`);
       li.push(`一方、連続する牌(例: 4と5)は<b>両側</b>(3と6)のどちらを引いても順子になるので、<b>最大8枚</b>が味方します。だから「ペアを増やす」より「つながる形に広げる」ほうが早く完成します。`);
@@ -120,7 +224,7 @@
       const near = [-2, -1, 1, 2].filter((d) => Math.floor((t + d) / 9) === Math.floor(t / 9) && t + d >= 0 && c[t + d] > 0).length;
       if (!near) li.push(`<b>なぜ${tn(t)}?</b> 前後2つ以内(${tn(t)}の隣と1つ飛ばし)に牌が無い<b>孤立牌</b>。順子を作るには、あと2枚を自力で引かなければならず、完成までがとても遠いからです。`);
       else if (MJ.isTerminal(t)) li.push(`<b>なぜ${tn(t)}?</b> 1・9の端の牌は、順子を作れる形が<b>1通りだけ</b>(1なら123、9なら789)。真ん中の牌は最大3通り作れるので、端のほうが価値が低いのです。`);
-      else li.push(`<b>なぜ${tn(t)}?</b> ほかの牌と比べて、この牌を残してもつながりが少なく、切ったあとの<b>有効牌が多く残る</b>からです。`);
+      else li.push(`<b>なぜ${tn(t)}?</b> ほかの牌と比べて、この牌を残しても${tie ? 'つながりが少ないからです。' : 'つながりが少なく、切ったあとの<b>有効牌が多く残る</b>からです。'}`);
     }
     const others = eff.filter((x) => x !== e).slice(0, 2);
     others.forEach((x) => { const df = diffWhy(game, p, an, e, x); if (df.length) li.push(`<b>${ic(e.t)}${tn(e.t)} と ${ic(x.t)}${tn(x.t)} の違い</b><br><span class="cc-s">${df.join('。<br>')}。</span>`); });
@@ -277,6 +381,7 @@
       if (stance && stance.pick) best = stance.pick;
     }
     if (st.pickT != null) { const e = an.evals.find((x) => x.t === st.pickT); if (e) best = e; } // 手牌の下の★と 同じ牌にそろえる(考える時間の違いで ずれないように)
+    else if (!stance) best = C.teacherPick(game, p, an, best); // 有効牌が同じ枚数なら、打点の余地も見て 選ぶ
     let recId = best ? best.tile.id : null;
 
     // ツモ・役なし
@@ -306,7 +411,7 @@
       if (!best) return '';
       const list = [best].concat(eff.filter((e) => e.t !== best.t)).slice(0, 3);
       const top = list.map((e) => `<li>${e.t === best.t ? '★' : ''}${ic(e.t)} ${tn(e.t)} → ${e.sh === an.minSh ? `有効牌 ${e.ukeire.n}枚` : `シャンテンが戻る(${e.sh}シャンテン)`}</li>`).join('');
-      return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${reasonFor(game, p, an, best)}。<ul class="cc-ul">${top}</ul><div class="cc-s">「有効牌」=引くとシャンテンが進む牌の残り枚数。多いほど手が進みやすい。</div>`, 'rec') + whyCard(game, p, an, best, eff);
+      return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${reasonFor(game, p, an, best)}。${valueNote(game, p, an, best)}<ul class="cc-ul">${top}</ul><div class="cc-s">「有効牌」=引くとシャンテンが進む牌の残り枚数。多いほど手が進みやすい。</div>`, 'rec') + whyCard(game, p, an, best, eff);
     };
 
     const defenseWarn = () => {
@@ -518,7 +623,7 @@
     return cards;
   }
   function bestCardLite(game, p, an, best, eff) {
-    return card('★ 効率のおすすめ', `${ic(best.t)} <b>${tn(best.t)}</b> を切る(${best.sh === 0 ? 'テンパイ' : best.sh + 'シャンテン'} / 有効牌${best.ukeire.n}枚)。<br>${reasonFor(game, p, an, best)}。`, 'rec') + whyCard(game, p, an, best, eff);
+    return card('★ 効率のおすすめ', `${ic(best.t)} <b>${tn(best.t)}</b> を切る(${best.sh === 0 ? 'テンパイ' : best.sh + 'シャンテン'} / 有効牌${best.ukeire.n}枚)。<br>${reasonFor(game, p, an, best)}。${valueNote(game, p, an, best)}`, 'rec') + whyCard(game, p, an, best, eff);
   }
 
   /* ---------- 中級モード ---------- */
@@ -837,4 +942,5 @@
 
   C.TAG_HELP = TAG_HELP;
   C.reasonFor = reasonFor;
+  C.valueNote = valueNote; // 麻雀クイズも 同じ理由の文を使う
 })(typeof window !== 'undefined' ? window : globalThis);

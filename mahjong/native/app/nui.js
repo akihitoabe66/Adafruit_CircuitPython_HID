@@ -241,7 +241,7 @@
     const A = MJ.AI; const ob = MJ.AI_BUDGET; MJ.AI_BUDGET = 0.4; let an; try { an = A.analyze(g, p, { know: 2, deep: true, deepN: 6, budget: 60 }); } finally { MJ.AI_BUDGET = ob; } // 自分の番は、カーソルが引っかからないよう、短く
     if (!an.evals.length) return null;
     const stc = an.opps.length ? A.advisePush(g, p, an) : null;
-    const pick = stc && stc.pick ? stc.pick : A.byEff(an.evals)[0];
+    const pick = stc && stc.pick ? stc.pick : MJ.Coach.teacherPick(g, p, an, A.byEff(an.evals)[0]); // 有効牌が同じ枚数なら、打点の余地も見て 選ぶ
     let note = ''; // テンパイでも 上がれない(上がりにくい)ときの ひとこと
     if (pick.sh === 0) note = !(pick.wl > 0) ? 'あたり牌が もうありません。' : pick.furiten ? 'フリテンです(ツモだけ)。' : pick.noYaku ? '役がなく 上がれません。' : '';
     const broke = an.minSh === 0 && pick.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku); // 役がないテンパイは くずす
