@@ -576,7 +576,7 @@
   /* ====================================================================
      7) 押すか引くか (リーチ者に対する押し引き)
      ==================================================================== */
-  const PUSH_LABEL = { push: '押す(攻める)', mawashi: '回し打ち', fold: '降りる' };
+  const PUSH_LABEL = { push: '押す(攻める)', mawashi: '回し打ち', fold: 'オリる' };
   const r100 = (x) => Math.round(x / 100) * 100;
   function genPush() {
     const target = pick(['push', 'mawashi', 'fold']);
@@ -626,13 +626,13 @@
       return {
         cat: 'push', kind: 'choice', title: '押す? 引く?(押し引き)', hand, g, an, rs,
         sit: sitHTML(g, `<b>${opp.name}</b>(${oppWind}家${oppDealer ? '・親' : ''})がリーチ中`),
-        prompt: `あなたは14枚の手牌です。${opp.name}のリーチに対して、<b>押す・回し打ち・降りる</b>のどれにしますか?<br><span class="cc-s">${PUSH_LABEL.push}=手を進める牌を切って勝負 / ${PUSH_LABEL.mawashi}=安全寄りに受けつつ進める / ${PUSH_LABEL.fold}=手を崩して安全牌だけ切る</span>`,
+        prompt: `あなたは14枚の手牌です。${opp.name}のリーチに対して、<b>押す・回し打ち・オリる</b>のどれにしますか?<br><span class="cc-s">${PUSH_LABEL.push}=手を進める牌を切って勝負 / ${PUSH_LABEL.mawashi}=安全寄りに受けつつ進める / ${PUSH_LABEL.fold}=手を崩して安全牌だけ切る</span>`,
         options: ['push', 'mawashi', 'fold'].map((id) => ({ id, html: PUSH_LABEL[id] })),
         grade(id) {
           const okk = id === ans;
           const adj = (id === 'mawashi' || ans === 'mawashi');
           const dt = st.pick.danger ? `(${st.pick.danger.tag})` : '';
-          const tip = ans === 'fold' ? `<b>${ic(st.pick.t)} ${tn(st.pick.t)}</b>${dt} のような 安全な牌で 降ります。` : `この場面で 切るなら <b>${ic(st.pick.t)} ${tn(st.pick.t)}</b>${dt} です。`;
+          const tip = ans === 'fold' ? `<b>${ic(st.pick.t)} ${tn(st.pick.t)}</b>${dt} のような 安全な牌で オリます。` : `この場面で 切るなら <b>${ic(st.pick.t)} ${tn(st.pick.t)}</b>${dt} です。`;
           return {
             r: okk ? 'ok' : adj ? 'near' : 'ng',
             html: `<p>おすすめは <b>${PUSH_LABEL[ans]}</b>。</p><p>${st.why}${tip}</p>${info}<div class="cc-s">対局中の 麻雀先生と 同じ考え方です。点差や順位で 変わることがあります。</div>`,
@@ -786,7 +786,7 @@
     { id: 'call', icon: '🔔', name: '鳴く?見送る?', level: '入門〜中級', desc: 'ポン・チーできる場面で、役がつくか・手が進むかを見て、鳴くか見送るかを判断します。', gen: genCall },
     { id: 'wait', icon: '👀', name: '待ちを当てよう', level: '入門', desc: 'テンパイ形から上がり牌(待ち)を探します。両面・カンチャン・シャンポンなど待ちの形が分かります。', gen: genWait },
     { id: 'score', icon: '🧮', name: '点数計算ドリル', level: '入門〜中級', desc: '飜数・符・点数を、ランダムな上がり形で練習。答え合わせで計算のしくみが一手ずつ分かります。', gen: () => genScore() },
-    { id: 'push', icon: '⚖️', name: '押すか引くか', level: '中級', desc: '相手がリーチ。自分の手の進み具合・打点・危険度を比べて「押す・回し打ち・降りる」を判断します。', gen: genPush },
+    { id: 'push', icon: '⚖️', name: '押すか引くか', level: '中級', desc: '相手がリーチ。自分の手の進み具合・打点・危険度を比べて「押す・回し打ち・オリる」を判断します。', gen: genPush },
     { id: 'riichi', icon: '🔥', name: 'リーチかダマか', level: '中級', desc: 'テンパイしたとき、リーチをかけるか。フリテンや 待ちの残りを よく見て 判断します。', gen: genRiichi },
     { id: 'keep', icon: '🀄', name: '数牌と役牌、どっちを切る?(手なり)', level: '入門〜中級', desc: '序盤で、孤立した数牌と役牌のどちらを切るか。手が整っていれば数牌を残し、バラバラなら役牌を残す目安を覚えます。', gen: genKeep },
   ];

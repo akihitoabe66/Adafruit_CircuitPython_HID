@@ -270,7 +270,7 @@
     const cards = [];
     const eff = A.byEff(an.evals);
     let best = eff[0];
-    // 麻雀先生のおすすめは、リーチをかけた人がいるとき「押す・半押し・回す」を決めて、その構えで選ぶ(降りるだけにしない)
+    // 麻雀先生のおすすめは、リーチをかけた人がいるとき「押す・半押し・回す」を決めて、その構えで選ぶ(オリるだけにしない)
     let stance = null;
     if (an.opps.length && an.evals.length && (mode === 'free' || mode === 'beginner')) {
       stance = A.advisePush(game, p, an);
@@ -320,15 +320,15 @@
       return card('🛡 リーチへの警戒', body, best.danger && best.danger.score >= 8 ? 'warn' : '');
     };
 
-    /* ---- 構え(押す/半押し/降りる)の説明: 先頭のカードにする。 降りるときは、手づくりの話をやめて、安全の話だけにする ---- */
+    /* ---- 構え(押す/半押し/オリる)の説明: 先頭のカードにする。 オリるときは、手づくりの話をやめて、安全の話だけにする ---- */
     const stanceOnTop = !!(stance && best && best.danger && (mode === 'free' || mode === 'beginner'));
     const foldNow = stanceOnTop && stance.kind === 'fold';
     const oppNames = () => an.opps.map((q) => q.name).join('・');
-    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「半押し」=危ない牌を避けながら手を進める / 「降り」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
-    const foldCard = () => card('🛡 今は降ります(安全な牌を切る)', `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">降りているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
+    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「半押し」=危ない牌を避けながら手を進める / 「オリ」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
+    const foldCard = () => card('🛡 今はオリます(安全な牌を切る)', `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">オリているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
     const foldWhyCard = () => {
       const li = [], R = A.rankInfo(game, p), sd = MJ.shantenDetail(an.c, an.f);
-      li.push(`<b>なぜ降りる?</b> 手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
+      li.push(`<b>なぜオリる?</b> 手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
       li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
       const yo = an.evals.filter((e) => e !== best && MJ.isYaochu(e.t) && e.danger).sort((a, b) => a.danger.score - b.danger.score);
       const risky = yo.filter((e) => e.danger.score >= best.danger.score + 3).slice(0, 2), same = yo.filter((e) => e.danger.score < best.danger.score + 3).slice(0, 2);
@@ -336,8 +336,8 @@
       if (risky.length) li.push(`<b>1・9・字牌は?</b> ${lst(risky)}。まだ安全と言えないので、いま切るのは避けます。`);
       else if (same.length) li.push(`<b>${same.map((e) => tn(e.t)).join('・')}は?</b> ${lst(same)}。${tn(best.t)}と同じくらい安全です。`);
       const kp = kokushiPath(an);
-      li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、降りているあいだは 狙いません。` : `<b>役や形は?</b> 降りているあいだは、目指す役(七対子など)は 考えません。テンパイに近づいたら、また 判断します。`);
-      return card('🧠 どうして降りる?', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
+      li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、オリているあいだは 狙いません。` : `<b>役や形は?</b> オリているあいだは、目指す役(七対子など)は 考えません。テンパイに近づいたら、また 判断します。`);
+      return card('🧠 どうしてオリる?', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
     };
 
     const riichiCard = () => {
@@ -366,7 +366,7 @@
     };
 
     if (mode === 'beginner' || mode === 'free') {
-      if (foldNow) { // 降りるとき: 「降りる」を先頭に。 手づくり(有効牌・目指す役)の話は しない(★の牌と 説明が くいちがわないように)
+      if (foldNow) { // オリるとき: 「オリる」を先頭に。 手づくり(有効牌・目指す役)の話は しない(★の牌と 説明が くいちがわないように)
         cards.push(foldCard(), foldWhyCard());
         cards.push(card('いまの手牌', shText()));
         const rc = riichiCard();
@@ -428,8 +428,8 @@
     const info = {}, infoLong = {};
     for (const e of an.evals) {
       const isRec = recId && (p.hand.find((h) => h.id === recId) || {}).t === e.t;
-      if (foldNow && e.danger) { // 降りるとき: 牌ごとの説明も「安全かどうか」だけ
-        const tf = `${isRec ? '<b class="recnote">★ 麻雀先生のおすすめ(降りる)</b><br>' : ''}<b>${ic(e.t)} ${tn(e.t)}</b> を切ると: 危険度 <b>${e.danger.tag}</b>(約${Math.round(e.danger.score)}%) ${e.danger.why}`;
+      if (foldNow && e.danger) { // オリるとき: 牌ごとの説明も「安全かどうか」だけ
+        const tf = `${isRec ? '<b class="recnote">★ 麻雀先生のおすすめ(オリる)</b><br>' : ''}<b>${ic(e.t)} ${tn(e.t)}</b> を切ると: 危険度 <b>${e.danger.tag}</b>(約${Math.round(e.danger.score)}%) ${e.danger.why}`;
         for (const h of p.hand) if (h.t === e.t) { info[h.id] = tf; infoLong[h.id] = tf; }
         continue;
       }
@@ -443,7 +443,7 @@
     const rec = recId ? p.hand.find((h) => h.id === recId) : null;
     if (rec) {
       const re = an.evals.find((x) => x.t === rec.t);
-      summary = foldNow ? `🛡降りる ★${tn(rec.t)}を切る` : `${an.minSh === 0 ? 'テンパイ' : an.minSh + 'シャンテン'} ★${tn(rec.t)}を切る`;
+      summary = foldNow ? `🛡オリる ★${tn(rec.t)}を切る` : `${an.minSh === 0 ? 'テンパイ' : an.minSh + 'シャンテン'} ★${tn(rec.t)}を切る`;
       if (an.opps.length && re && re.danger) summary += `(${re.danger.tag})`;
       const sf = an.opps.length ? A.bySafety(an.evals)[0] : null;
       if (sf && sf.t !== rec.t) summary += ` / 🛡安全:${tn(sf.t)}(${sf.danger.tag})`;
@@ -485,7 +485,7 @@
       let adv;
       if (an.minSh === 0) adv = `テンパイしています。<b>押して勝負</b>する価値があります。ただし最後の最後まで当たり牌は避けましょう。おすすめ打牌は ${ic(best.t)}(${best.danger.tag})。`;
       else if (an.minSh === 1) adv = `1シャンテン。${best.danger.score >= 8 ? `おすすめの${ic(best.t)}は<b>${best.danger.tag}</b>で危険。安い手ならここは安全牌を切って<b>回す(まわす)</b>のが無難です。` : `おすすめの${ic(best.t)}は${best.danger.tag}で比較的安全。攻めても大丈夫そうです。`}`;
-      else adv = `${an.minSh}シャンテンで遠い手です。リーチ者に向かうのは損。<b>オリ(降り)</b>て、安全牌(現物)を切りましょう。`;
+      else adv = `${an.minSh}シャンテンで遠い手です。リーチ者に向かうのは損。<b>オリ(守備)</b>に回り、安全牌(現物)を切りましょう。`;
       cards.push(card('⚖ 押す?それとも引く?', adv));
       // 状況に応じた講義
       const tags = new Set(an.evals.map((e) => e.danger.tag));
@@ -680,10 +680,10 @@
       '【スジ】4を切った人には1と7が通りやすい。1-4-7 / 2-5-8 / 3-6-9 の「3つ離れ」がスジです。',
       '【カベ】同じ牌が4枚見えたら、その隣の牌は両面待ちに当たりにくい。',
       '【字牌】場に2枚以上出た字牌はかなり安全。最後まで1枚残しておくと守備に使えます。',
-      '【回し打ち】リーチに対して、完全に降りなくても「安全な牌を切りながら形を整える」技術が大事。',
+      '【回し打ち】リーチに対して、完全にオリなくても「安全な牌を切りながら形を整える」技術が大事。',
     ],
     inter: [
-      '【押し引き】テンパイ・高打点は押す、2シャンテン以下の安手は降りる。自分が親なら押し寄り。',
+      '【押し引き】テンパイ・高打点は押す、2シャンテン以下の安手はオリる。自分が親なら押し寄り。',
       '【リーチかダマ】テンパイしたら、基本はリーチ。フリテンや、あたり牌が残っていないときは かけません。',
       '【点数計算】符×2^(飜+2)が基本点。子のロンは×4、親のロンは×6(100点単位で切り上げ)。',
       '【ドラの価値】ドラ1枚=1飜。手の点数を大きく左右するので、他家のドラ切りにも注目。',

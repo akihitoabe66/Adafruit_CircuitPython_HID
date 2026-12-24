@@ -460,7 +460,7 @@
     setTimeout(step, 30);
   };
 
-  /* ---- リーチを受けたときの構え: 押す(攻める) / 半押し(役を残して危険の少ない牌を選ぶ) / 回す(安全に降りる) ---- */
+  /* ---- リーチを受けたときの構え: 押す(攻める) / 半押し(役を残して危険の少ない牌を選ぶ) / 回す(安全にオリる) ---- */
   /* 構え(push/mid/fold)に合う牌を選ぶ */
   A.stancePick = function (kind, ev) {
     const dn = (e) => (e.danger ? e.danger.score : 0);
@@ -496,18 +496,18 @@
       else { kind = 'mid'; why = '手は悪くありません。役を残しながら、危険の少ない牌(スジ・字牌)を切りましょう。'; }
     } else if (minSh === 2) {
       if (opps.length === 1 && (dora >= 2 || yaku) && !dealerRiichi) { kind = 'mid'; why = '手は少し遠いですが、役・ドラがあります。危険の少ない牌で、様子を見ましょう。'; }
-      else { kind = 'fold'; why = '手が遠いので、安全な牌で降りましょう。'; }
-    } else { kind = 'fold'; why = '手が遠いので、安全な牌で降りましょう。'; }
+      else { kind = 'fold'; why = '手が遠いので、安全な牌でオリましょう。'; }
+    } else { kind = 'fold'; why = '手が遠いので、安全な牌でオリましょう。'; }
     const pick = A.stancePick(kind, an.evals);
-    return { kind, why, pick, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : '降りる' };
+    return { kind, why, pick, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : 'オリる' };
   };
 
 
   /* ---- 期待値で決める押し引き(擬似対戦の記録から作った表 MJ.AI_TABLE を使う。 tools/mjsim/fit.js) ----
      「この牌を切ったとき、この局で上がれる確率 × 上がり点」 − 「ロンされる確率 × 払う点」 が、いちばん大きい牌を選ぶ。
-     手が遠い・待ちが少ない(残り1枚など)ときは、上がれる確率が小さく出るので、自然に降りる。 */
+     手が遠い・待ちが少ない(残り1枚など)ときは、上がれる確率が小さく出るので、自然にオリる。 */
   /*TABLE-BEGIN*/ MJ.AI_TABLE = null; /*TABLE-END*/
-  A.PATCH = 1; // 1: テンパイでないとき(あと1歩以上)は「押す」にしない(擬似対戦で、強さは同じで、「まだなのに勝負」という助言がなくなる)。 2: さらに、あと2歩以上は降りる
+  A.PATCH = 1; // 1: テンパイでないとき(あと1歩以上)は「押す」にしない(擬似対戦で、強さは同じで、「まだなのに勝負」という助言がなくなる)。 2: さらに、あと2歩以上はオリる
   A.V2 = false; // 期待値の表で決める方式は、擬似対戦で 前の方式より強くならなかったので、使わない(表 MJ.AI_TABLE を入れれば試せる) // false で、前の(決まりごとだけの)押し引きにもどす
   A.EVP = { kL: 1, tie: 1, atk: 0.8, def: 1.3 }; // kL: 払う点の重み(大きいほど守る)
   const bLB = (l) => (l <= 8 ? 0 : l <= 16 ? 1 : l <= 26 ? 2 : l <= 40 ? 3 : 4);
@@ -544,8 +544,8 @@
       ? `この牌を切って前に出ます。上がれる見込みは約${pc(top.pw)}%、ロンされる危険は約${pc(top.pd)}%で、前に出る価値があります。`
       : kind === 'mid'
         ? `手を少し崩して、危険の少ない牌を選びます。上がれる見込みは約${pc(top.pw)}%、ロンされる危険は約${pc(top.pd)}%です。`
-        : `いまの手で前に出ても、上がれる見込みは小さく(最も良い形でも約${pc(Math.max(...out.filter((o) => o.e.sh === minSh).map((o) => o.pw)))}%)、ロンされる危険が大きいです。安全な牌で降りましょう。`;
-    return { kind, why, pick: pk, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : '降りる', ev: true, pw: top.pw, pd: top.pd, rank: R.rank, notes: [] };
+        : `いまの手で前に出ても、上がれる見込みは小さく(最も良い形でも約${pc(Math.max(...out.filter((o) => o.e.sh === minSh).map((o) => o.pw)))}%)、ロンされる危険が大きいです。安全な牌でオリましょう。`;
+    return { kind, why, pick: pk, label: kind === 'push' ? '押す' : kind === 'mid' ? '回し打ち' : 'オリる', ev: true, pw: top.pw, pd: top.pd, rank: R.rank, notes: [] };
   };
 
   /* 順位・点差・残り枚数(押し引きの材料) */
@@ -556,7 +556,7 @@
     const third = sc[order[2]], second = sc[order[1]], top = sc[order[0]], last = sc[order[3]];
     return { rank, gap3: rank === 4 ? third - me : 0, leadOver2: rank === 1 ? me - second : 0, behindTop: top - me, live: game.live.length, oras: game.isOras ? game.isOras() : false };
   };
-  const KI = { fold: 0, mid: 1, push: 2 }, KN = ['fold', 'mid', 'push'], KL = ['降りる', '回し打ち', '押す'];
+  const KI = { fold: 0, mid: 1, push: 2 }, KN = ['fold', 'mid', 'push'], KL = ['オリる', '回し打ち', '押す'];
   /* 先生のタイプ(defense=守備 / balance=バランス / attack=攻撃)と、順位・残り枚数を考えた「押し引き」。リーチ者がいないときは null */
   A.stance = function (game, p, an, type) {
     if ((p.v2 !== undefined ? p.v2 : A.V2 !== false) && MJ.AI_TABLE && an.opps.length) { const ev = A.evStance(game, p, an, type); if (ev) return ev; }
@@ -568,11 +568,11 @@
     const notes = [];
     if (type === 'attack' && an.minSh <= 2 && R.rank >= 2) { k += 1; notes.push('攻める型なので、前に出ます。'); }
     if (type === 'defense' && !(an.minSh === 0) && R.rank !== 4) { k -= 1; notes.push('守る型なので、安全を優先します。'); }
-    if (R.rank === 4 && R.gap3 <= 12000 && an.minSh <= 2) { k += 1; notes.push(`いまは4位です。3位まで${R.gap3.toLocaleString()}点。降りるだけでは3位に上がれません。`); }
-    if (R.rank === 4 && R.gap3 > 12000 && an.minSh <= 1) { k += 1; notes.push('4位で点差が大きいので、降りても順位は変わりません。勝負になるところは、前に出ます。'); }
+    if (R.rank === 4 && R.gap3 <= 12000 && an.minSh <= 2) { k += 1; notes.push(`いまは4位です。3位まで${R.gap3.toLocaleString()}点。オリるだけでは3位に上がれません。`); }
+    if (R.rank === 4 && R.gap3 > 12000 && an.minSh <= 1) { k += 1; notes.push('4位で点差が大きいので、オリても順位は変わりません。勝負になるところは、前に出ます。'); }
     if (R.rank === 1 && R.leadOver2 >= 8000 && type !== 'attack') { k -= 1; notes.push(`トップで${R.leadOver2.toLocaleString()}点リードしています。守りを重くします。`); }
-    if (A.BIGLEAD !== false && (p.isHuman || p.coachType) && R.rank === 1 && R.leadOver2 >= 12000 && an.minSh >= 1 && type !== 'attack' && k > 0) { k = 0; notes.push(`リードが大きいので、ここで ロンされないことが いちばん大切です。テンパイしていないので、降ります。`); } // (麻雀先生の助言だけ)大きく勝っていて、まだテンパイでないなら、リーチには向かわない
-    if (R.live <= 16 && an.minSh >= 2) { k -= 1; notes.push('山が残り少なく、手が遠いので、降り寄りです。'); }
+    if (A.BIGLEAD !== false && (p.isHuman || p.coachType) && R.rank === 1 && R.leadOver2 >= 12000 && an.minSh >= 1 && type !== 'attack' && k > 0) { k = 0; notes.push(`リードが大きいので、ここで ロンされないことが いちばん大切です。テンパイしていないので、オリます。`); } // (麻雀先生の助言だけ)大きく勝っていて、まだテンパイでないなら、リーチには向かわない
+    if (R.live <= 16 && an.minSh >= 2) { k -= 1; notes.push('山が残り少なく、手が遠いので、オリ寄りです。'); }
     if (an.minSh >= 3 && R.live >= 20 && k > 1) k = 1;
     k = Math.max(0, Math.min(2, k));
     const pt = p.patch !== undefined ? p.patch : A.PATCH; // 実験: 手がテンパイでないとき、危ない牌を押さない
