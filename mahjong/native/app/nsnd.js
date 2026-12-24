@@ -18,7 +18,16 @@
   const A = (window.NSND = {
     on: true,
     scale: 1, bv() { return V.bgm * A.scale; }, /* 画面ごとのBGMの大きさ(結果の画面は、はじめから少し小さく。声のたびに上げ下げしない) */
-    music(p) { if (!A.on) { snd.music(''); cur = ''; return; } if (cur === p) return; if (A.holding) { A._pend = p; return; } /* 配牌のアニメーション中は、曲の読み込みを待つ(コマ落ちさせない) */ cur = p; snd.musicVol(A.bv(), 0); snd.music(p, true); },
+    music(p) { if (!A.on) { snd.music(''); cur = ''; return; } if (cur === p) return; if (A.holding) { A._pend = p; return; } /* 配牌のアニメーション中は、曲の読み込みを待つ(コマ落ちさせない) */ cur = p; snd.musicVol(A.bv(), 0); snd.music(p, true); A.watchArm(); },
+    watchArm() { // 切りかえた 新しい曲が 鳴りはじめた 時刻を 見ておく(afterMusic で 使う)。 4秒 たっても 分からなければ、鳴ったことにする
+      if (!snd.musicInfo) return; const a = (A._arm = { t: 0 }), t0 = __now();
+      const watch = () => { if (A._arm !== a) return; if (snd.musicInfo()[0] === 1 || __now() - t0 > 4000) a.t = __now(); else setTimeout(watch, 100); };
+      setTimeout(watch, 150);
+    },
+    afterMusic(fn) { // 曲を 切りかえた 直後は、新しい曲が 鳴りはじめて 0.5秒 たってから fn(曲を開く 読みこみと 声が 重なると、実機で 音が 途切れた)
+      const go = () => { const a = A._arm; if (a && !a.t) { setTimeout(go, 100); return; } const d = a ? a.t + 500 - __now() : 0; if (d > 0) setTimeout(fn, d); else fn(); };
+      go();
+    },
     getLevel(k) { return lvlOf(k); },
     setLevel(k, l) { l = Math.max(0, Math.min(10, l)); try { localStorage.setItem('mj_vol_' + k, String(l)); } catch (e) { /* ignore */ } applyLvl(k); if (k === 'bgm') snd.musicVol(A.bv(), 200); },
     hold() { A.holding = true; A._hid = (A._hid || 0) + 1; const id = A._hid; try { snd.musicVol(0, 700); setTimeout(() => { if (A.holding && A._hid === id) { snd.music(''); cur = ''; } }, 800); } catch (e) { /* ignore */ } /* 前の曲(ホームの曲など)は、すっと小さくして止める。配牌は、曲なしで(効果音だけ) */ setTimeout(() => { if (A._hid === id) A.release(); }, 12000); }, // 配牌のあいだ、曲の切りかえを待たせる(12秒たったら、かならず はじめる)
@@ -64,7 +73,7 @@
     /* 「なのだ」は3種類: firm=少し暗い・言い切る(x:なのだ) / bright=明るい(x:なのだ2) / flat=フラット(x:なのだ3)。場面に合うものを選ぶ */
     nd(mood) { const M = { firm: 'x:なのだ', bright: 'x:なのだ2', flat: 'x:なのだ3' }; if (!yk) return null; if (M[mood] && yk[M[mood]]) return M[mood]; const ks = Object.keys(M).map((m) => M[m]).filter((k) => yk[k]); return ks.length ? ks[Math.floor(Math.random() * ks.length)] : null; },
     nanoda(keys, p, mood) { const k = Math.random() < (p == null ? 0.3 : p) ? A.nd(mood) : null; return k ? keys.concat('+', k) : keys; },
-    stopSpeak(now) { token++; A._entEnd = 0; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
+    stopSpeak(now) { token++; A._rw = (A._rw || 0) + 1; A._entEnd = 0; if (typeof snd.cancelAt === 'function') snd.cancelAt(); if (now && typeof snd.stopAll === 'function') snd.stopAll(); }, // now=true: いま鳴っている声も 止める(ボタンで 先へ飛ばしたとき、前の局の読み上げが 次の画面に かぶらないように)
     klen(k) { return yk && yk[k] ? snd.len('audio/yk/' + yk[k]) || 0 : 0; }, // 録音(キー)の長さ(秒)
     /* 'y:ツモ' などの並び(null は短い間)を、録音をつなげて鳴らす。 BGMは読み上げの間だけ小さくする */
     speakSoft(keys, cb, gain) { // 「次の声が来たら止めてよい声」: コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声・級の認定の声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
@@ -128,7 +137,8 @@
         else if (Math.random() < 0.3) { const nk = A.nd(w.winner.isHuman ? 'bright' : w.loser && w.loser.isHuman ? 'firm' : 'flat'); if (nk) keys.push('+', nk); } // ときどき、ずんだもんの語尾「なのだ」(自分の上がりは明るく / CPUに放銃したときは言い切り / ほかはフラット)
         keys.push(null);
       });
-      const wait = Math.max(1100, (A.callEnd || 0) - __now() + 500); setTimeout(() => A.speak(keys), wait); // 掛け声と重ならないように
+      const rw = (A._rw = (A._rw || 0) + 1), wait = Math.max(1100, (A.callEnd || 0) - __now() + 500); // 掛け声と重ならないように。 曲の切りかえ直後は、新しい曲が 鳴ってから 読む
+      setTimeout(() => A.afterMusic(() => { if (rw === A._rw) A.speak(keys); }), wait);
     },
     /* 局のはじまり: 「トン、イッキョク!」など */
     readKyoku(game, cb) { // cb: 読み上げが 実際に 終わったときに 呼ぶ(つぎの「勝負!」の声を、それまで 待たせる)

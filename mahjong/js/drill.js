@@ -337,10 +337,13 @@
     honitsu: ['混一色', '1つの色の数牌+字牌だけで作る役(門前3飜/鳴き2飜)。字牌のポンで進めやすい。'],
     yakuhai: ['役牌', '白・發・中(や場風・自風)の刻子で1飜。対子があれば、出たらポンで役が確定します。'],
     pinfu: ['平和(ピンフ)', '門前で、順子4つ+役のつかない雀頭+両面待ち(1飜)。字牌や刻子がない手はピンフ向き。'],
-    toitoi: ['対々和', '刻子(同じ牌3枚)を4つそろえる役(2飜)。対子が多い手でポンしながら狙えます。ポンしなくても、鳴かずに4つそろえば対々和です(三暗刻も同時につきます)。'],
+    toitoi: ['対々和', '刻子(同じ牌3枚)を4つそろえる役(2飜)。対子が多い手でポンしながら狙えます。鳴かずに4つそろえて、ツモか単騎待ちで上がると四暗刻(役満)。シャンポン待ちをロンしたときは、対々和+三暗刻(4飜)です。'],
     ittsu: ['一気通貫', '同じ色で123・456・789の順子をそろえる役(門前2飜/鳴き1飜)。'],
     sanshoku: ['三色同順', '萬子・筒子・索子で同じ数字の順子(例:234)をそろえる役(門前2飜/鳴き1飜)。'],
   };
+  /* 鳴かずに 刻子が3つある手は、三暗刻が もう出来ている → その手の答えは 三暗刻(混一色などより 先)。 出題の抽選(YAKU_INFO)には 入れない */
+  const SANANKOU = ['三暗刻', '鳴かずに作った刻子が3つある役(2飜)。'];
+  const yakuInfo = (x) => (x === 'sanankou' ? SANANKOU : YAKU_INFO[x]);
   const YAKU_HAN = { tanyao: 1, yakuhai: 1, pinfu: 1, chiitoi: 2, toitoi: 2, ittsu: 2, sanshoku: 2, honitsu: 3 }; // 各役の飜(門前の目安): 点数の高い役を優先して答えにする
   /* その手牌(13枚)で、各役が「狙える形」かどうか(おおまかな目安)。 出題の答えが ひとつに決まるか調べるのに使う */
   function yakuViable(c) {
@@ -424,18 +427,21 @@
       const cnt = MJ.toCounts(hand);
       if (MJ.shanten(cnt, 0) <= 0) continue; // もうテンパイの手は、「まだテンパイしていません」と くいちがうので出さない
       const via = yakuViable(cnt);
-      if (!via[k]) continue; // 答えの役が、手牌から ほんとうに狙える形か
+      const trips = cnt.filter((n) => n >= 3).length, made = trips >= 3, ans = made ? 'sanankou' : k; // made: 三暗刻が もう出来ている
+      if (!made && !via[k]) continue; // 答えの役が、手牌から ほんとうに狙える形か
       // 「いちばん狙いやすい役」は、点数の高い役を優先する: 手で狙えるほかの役に、答えより高い役が あれば その出題はやめる。 選択肢にも、その手で狙える役は 入れない(迷わないように)
-      if (Object.keys(via).some((x) => x !== k && via[x] && YAKU_HAN[x] > YAKU_HAN[k])) continue;
-      const names = Object.keys(YAKU_INFO).filter((x) => x !== k && !via[x]);
+      if (!made && Object.keys(via).some((x) => x !== k && via[x] && YAKU_HAN[x] > YAKU_HAN[k])) continue;
+      // 三暗刻が出来ている手では、対々和も まちがいと言い切れないので 選択肢に入れない。 三暗刻は、刻子が1つ以下の手では まちがいの選択肢にも出る(出たら正解、と分からないように)
+      const names = Object.keys(YAKU_INFO).filter((x) => x !== ans && !via[x] && !(made && x === 'toitoi')).concat(trips <= 1 ? ['sanankou'] : []);
       if (names.length < 3) continue;
-      const opts = MJ.shuffle([k].concat(MJ.shuffle(names).slice(0, 3)));
+      const opts = MJ.shuffle([ans].concat(MJ.shuffle(names).slice(0, 3)));
+      const extra = !made ? '' : '<p>この手は、同じ牌3枚の組が もう3つあります。崩さないでください。</p>' + (via.honitsu ? '<p>色もそろえば 混一色(門前3飜)が重なり、5飜で満貫です。</p>' : '') + ([31, 32, 33].some((t) => cnt[t] >= 3) ? '<p>役牌も出来ています(+1飜)。</p>' : '');
       return {
         cat: 'yaku', kind: 'choice', title: 'どの役を狙う?', hand, g: mock({ hand, doraInd: [pool.take(rnd(27))], chars: [] }),
         sit: '13枚の手牌(まだテンパイしていません)。', prompt: 'この手牌で<b>いちばん狙いやすい役</b>はどれですか?',
-        options: opts.map((x) => ({ id: x, html: YAKU_INFO[x][0] })),
+        options: opts.map((x) => ({ id: x, html: yakuInfo(x)[0] })),
         grade(id) {
-          return { r: id === k ? 'ok' : 'ng', html: `<p>正解は <b>${YAKU_INFO[k][0]}</b>。</p><div class="cc"><div class="cc-b">${YAKU_INFO[k][1]}</div></div>${id !== k ? `<p>あなたの答え「${YAKU_INFO[id][0]}」: ${YAKU_INFO[id][1]}</p>` : ''}` };
+          return { r: id === ans ? 'ok' : 'ng', html: `<p>正解は <b>${yakuInfo(ans)[0]}</b>。</p><div class="cc"><div class="cc-b">${yakuInfo(ans)[1]}</div></div>${extra}${id !== ans ? `<p>あなたの答え「${yakuInfo(id)[0]}」: ${yakuInfo(id)[1]}</p>` : ''}` };
         },
       };
     }
@@ -781,7 +787,7 @@
   /* ---------- カテゴリ一覧 ---------- */
   MJ.DRILLS = [
     { id: 'eff', icon: '✂️', name: '何を切る?(牌効率)', level: '入門', desc: '14枚の手牌から、テンパイに近づく牌を選びます。有効牌の数と、切る順番の基本が身につきます。', gen: genEff },
-    { id: 'yaku', icon: '🎯', name: '狙える役はどれ?', level: '入門', desc: 'タンヤオ・七対子・混一色・役牌・ピンフ・対々和・一気通貫・三色。手牌の形から役を見つけます。', gen: genYaku },
+    { id: 'yaku', icon: '🎯', name: '狙える役はどれ?', level: '入門', desc: 'タンヤオ・七対子・混一色・役牌・ピンフ・対々和・三暗刻・一気通貫・三色。手牌の形から役を見つけます。', gen: genYaku },
     { id: 'def', icon: '🛡', name: '安全牌を選ぼう(守備)', level: '入門〜中級', desc: 'リーチ者がいる場面で、現物・スジ・中スジ・カベ・字牌の見え枚数を使って、いちばん安全な牌を選びます。', gen: () => genDef() },
     { id: 'call', icon: '🔔', name: '鳴く?見送る?', level: '入門〜中級', desc: 'ポン・チーできる場面で、役がつくか・手が進むかを見て、鳴くか見送るかを判断します。', gen: genCall },
     { id: 'wait', icon: '👀', name: '待ちを当てよう', level: '入門', desc: 'テンパイ形から上がり牌(待ち)を探します。両面・カンチャン・シャンポンなど待ちの形が分かります。', gen: genWait },
