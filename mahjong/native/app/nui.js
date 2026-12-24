@@ -412,26 +412,38 @@
     text(F.hh > 322 ? '← → カードをえらぶ   ↑ ↓ つづきを読む▼   決定・もどる とじる' : '← → カードをえらぶ     決定・もどる とじる', 360, 392, 18, GREY, 1); // 「つづき」を 別の場所に出すと「とじる」に重なる
   }
   const fitSz = (str, sz, maxw, min) => { while (sz > min && gfx.measure(str, sz) > maxw) sz--; return sz; }; // 幅に入るまで、字を小さくする
+  let tBot = 0; // 画面の上に出した麻雀先生の板の 下の端(出ていない時は 0)。 対面の吹き出しは、その下へ
   function drawTeacher(g) {
-    if (!teacherOn()) return;
+    tBot = 0; if (!teacherOn()) return;
     const h = S.hint, s = S.self; if (s && s.rm) return; // リーチする牌をえらぶ間は、案内の文字だけ
      if (S.wnote && __now() < S.wnote.until && S.game && S.game.watching) { const w = S.wnote; panel(6, 262, 700, 74, 10, [6, 44, 26], [255, 220, 40], 2, 240); text('麻雀先生の解説', 18, 266, 16, YEL); text(w.a, 18, 286, fitSz(w.a, 21, 676, 15), WHITE); text(w.b, 18, 312, fitSz(w.b, 18, 676, 14), [200, 225, 205]); return; } // 観戦中: CPUが捨てた理由
-     if ((!h || !s || s.row !== 0) && !S.react && S.tmsg && __now() < S.tmsg.until) { panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('advice', 'm' + S.tmsg.until, 12, 270, 60); text('麻雀先生', 80, 272, 16, YEL); text(S.tmsg.text, 80, 294, fitSz(S.tmsg.text, 21, 480, 16), WHITE); return; }
+    // 板は 画面の上に出す: 自分の捨て牌を かくさない。 透かすと 字が読みにくいので、透かさない
+    const G = [6, 44, 26], EDGE = [255, 220, 40], box = (ht) => { tBot = 1 + ht; panel(70, 1, 566, ht, 10, G, EDGE, 2, 255); };
+    if ((!h || !s || s.row !== 0) && !S.react && S.tmsg && __now() < S.tmsg.until) { box(64); tFace('advice', 'm' + S.tmsg.until, 76, 3, 60); text('麻雀先生', 144, 5, 16, YEL); text(S.tmsg.text, 144, 27, fitSz(S.tmsg.text, 21, 480, 16), WHITE); return; }
     if (!h || !s || s.row !== 0) return;
-    if (h.tsumo) { panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'tsumo', 12, 270, 60); text('★ ツモで 上がれます!', 80, 272, 24, YEL); text('上の「ツモ」ボタンを 押しましょう。', 80, 301, 19, WHITE); return; }
+    if (h.tsumo) { box(60); tFace('ok', 'tsumo', 76, 3, 56); text('★ ツモで 上がれます!', 144, 5, 24, YEL); text('「ツモ」ボタンを 押しましょう。', 144, 34, 19, WHITE); return; }
     const act = h.riichi ? (h.dbl ? ' を切ってダブルリーチ' : ' を切ってリーチ') : ' を切る';
-    const l1 = '★ おすすめ: ' + MJ.tileName(h.t) + act;
-    if (h.say) { // リーチを受けているとき: 理由を 分かりやすく 2行で
-      const wr = (str, sz, mw) => { const o = []; let c = ''; for (const ch of str) { if (gfx.measure(c + ch, sz) > mw) { o.push(c); c = ch; } else c += ch; } if (c) o.push(c); return o.slice(0, 3); };
-      panel(6, 214, 566, 118, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'h' + h.t + (h.riichi ? 'r' : ''), 12, 220, 60);
-      text(l1, 80, 218, fitSz(l1, 24, 484, 18), YEL); wr(h.say, 19, 484).forEach((ln, i) => text(ln, 80, 250 + i * 26, 19, WHITE));
+    const l1 = '★ おすすめ: ' + MJ.tileName(h.t) + act, key = 'h' + h.t + (h.riichi ? 'r' : '');
+    if (h.say) { // リーチを受けているとき: 理由つきの 横長の板
+      const wr = (str, sz, mw) => { const o = []; let c = ''; for (const ch of str) { if (gfx.measure(c + ch, sz) > mw) { o.push(c); c = ch; } else c += ch; } if (c) o.push(c); return o; };
+      const op = S.game.players[2]; let top = 1e9; op.discards.forEach((d, i) => { top = Math.min(top, riverPos(2, i, op).y); }); // 対面の捨て牌の いちばん上
+      let ls = wr(h.say, 19, 612), ht = 62 + 25 * (ls.length - 1);
+      const low = 2 + ht > top; // ふつうの高さだと 対面の捨て牌に かかる(3段目が できた)ときは、行を詰めて 低くする。 字の大きさは 変えない
+      if (low) { ls = wr(h.say, 19, 694); ht = 42 + 18 * (ls.length - 1); } // 2行で 下の端が 61(対面の3段目の すぐ上)
+      const X = low ? 3 : 6, W = low ? 714 : 708, hx = low ? 38 : 82;
+      const Y = low ? 1 : 2; tBot = Y + ht; panel(X, Y, W, ht, 10, G, EDGE, 2, 255); if (low) tFace('ok', key, 9, 2, 23); else tFace('ok', key, 12, 8, 60);
+      let right = X + W - 8; // 対面の名札が かくれるので、だれが リーチしているかを 板にも出す
+      const who = S.game.players.map((q, i) => (i && q.riichi ? ['', '下家', '対面', '上家'][i] : '')).filter(Boolean).join('・');
+      if (who) { const t = who + ' リーチ中', tw = Math.ceil(gfx.measure(t, 19)) + 20; right -= tw; rrect(right, low ? 3 : 5, tw, low ? 21 : 25, 8, [190, 40, 30]); text(t, right + tw / 2, low ? 4 : 8, 19, WHITE, 1); }
+      text(l1, hx, low ? 1 : 6, fitSz(l1, 24, right - 8 - hx, 18), YEL);
+      ls.forEach((ln, i) => text(ln, low ? 14 : 82, low ? 24 + i * 18 : 37 + i * 25, 19, WHITE));
       return;
     }
     const l2 = h.broke ? '役がないので、テンパイを くずします' : h.note ? 'テンパイですが、' + h.note : (h.sh === 0 ? 'テンパイです' : 'あと' + h.sh + '歩で テンパイ') + (h.n && h.sh <= 1 ? '。 前に進める牌が あと' + h.n + '枚' : ''); // 数が大きすぎるとき(まだ遠いとき)は 出さない // むずかしい言葉(受け入れ)は使わない
-    panel(6, 268, 566, 64, 10, [6, 44, 26], [255, 220, 40], 2, 240); tFace('ok', 'h' + h.t + (h.riichi ? 'r' : ''), 12, 270, 60);
+    box(60); tFace('ok', key, 76, 3, 56);
     const run = (parts, x, y, sz, col) => { let cx = x; parts.forEach((q) => { text(q, cx, y, sz, col); cx += gfx.measure(q, sz); }); }; // 文章を部品に分けて描く: 毎回ちがう文字の並びを 1行まるごと作ると 実機で 重い(0.2秒ほど)。 部品なら、2回目から 作りおきを使える
     const p1 = ['★ おすすめ: ', MJ.tileName(h.t), act], p2 = h.broke ? ['役がないので、テンパイを くずします'] : h.note ? ['テンパイですが、', h.note] : h.sh === 0 ? ['テンパイです'] : ['あと', String(h.sh), '歩で テンパイ'].concat(h.n && h.sh <= 1 ? ['。 前に進める牌が あと', String(h.n), '枚'] : []);
-    run(p1, 80, 272, fitSz(l1, 24, 484, 18), YEL); run(p2, 80, 301, fitSz(l2, 19, 484, 14), WHITE);
+    run(p1, 144, 5, fitSz(l1, 24, 484, 18), YEL); run(p2, 144, 34, fitSz(l2, 19, 484, 14), WHITE);
   }
 
   /* ---------- 軽い動き(牌が河へ飛ぶ・配牌・札の拡大) ---------- */
@@ -633,10 +645,10 @@
     drawWinTags();
     drawFly(); drawTeacher(g);
     const now = __now();
-    const BUB = BUBP; // 上家・下家は、同じ高さ(麻雀先生の帯(y268〜)に かさならない高さ)。吹き出しは、いつも同じ大きさ(顔も、いつも同じ大きさ)
+    const BUB = BUBP; // 上家・下家は、同じ高さ。 対面は、上の麻雀先生の板が出ている間は、板の下へ。吹き出しは、いつも同じ大きさ(顔も、いつも同じ大きさ)
     const calling = (S.banner && S.banner.call) || S.ryu || S.ura || S.winRv || S.cutin; // ポン・チー・リーチなどの宣言のあいだは、セリフを描かない(かぶらないように)
     for (const k of Object.keys(S.bub)) { const b = S.bub[k]; if (b.until < now) { delete S.bub[k]; continue; } if (calling) continue;
-      const pos = BUB[k] || [300, 200], tw = BW - FSZ - 34; let bsz = 20, lines = wrapText(b.text, bsz, tw);
+      const at = BUB[k] || [300, 200], pos = tBot && at[1] < tBot + 4 ? [at[0], tBot + 4] : at, tw = BW - FSZ - 34; let bsz = 20, lines = wrapText(b.text, bsz, tw);
       for (const z of [20, 19, 18, 17, 16]) { bsz = z; lines = wrapText(b.text, z, tw); if (lines.length <= 3) break; } lines = lines.slice(0, 3);
       const lh = bsz + 5, ty0 = pos[1] + 30 + Math.round((72 - lines.length * lh) / 2) + 0; // 3行より少ないときは、まん中によせる
       rrect(pos[0] + 2, pos[1] + 3, BW, BH, 10, [0, 0, 0], 70); rrect(pos[0], pos[1], BW, BH, 10, [240, 243, 238]);
