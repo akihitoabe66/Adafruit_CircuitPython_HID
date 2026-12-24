@@ -1849,12 +1849,12 @@
     rrect(xr - w, y, w, 34, 10, [255, 255, 255]); rrect(xr - w + 2, y + 2, w - 4, 30, 8, [34, 78, 62]); text(lb, xr - w / 2, cty(y + 17, z), z, YEL, 1);
   }
   function drawResult(r) {
-    const g = S.game; stageC(); rrect(40, 12, 752, 444, 8, [10, 38, 30]);
+    const g = S.game; stageC(); rrect(30, 12, 772, 444, 8, [10, 38, 30]); // 下の 4人の札(36〜797)が 入る幅
     if (r.type === 'win') {
       const w = r.wins[0], res = w.res, v = w.view;
       face(w.winner, 58, 24, 48, 48);
       text(w.winner.name, 120, 28, 30, WHITE); { const nw = gfx.measure(w.winner.name, 30); rrect(120 + nw + 14, 30, 84, 34, 10, w.tsumo ? [60, 130, 200] : [210, 60, 50]); text(w.tsumo ? 'ツモ' : 'ロン', 120 + nw + 56, cty(47, 22), 22, WHITE, 1);
-        const sw = g ? g.seatWindOf(w.winner) : 0, lab = WIND[sw] + '家' + (sw === 0 ? '(親)' : ''), lx = 120 + nw + 112, lw = gfx.measure(lab, 22) + 24;
+        const sw = g ? g.seatWindOf(w.winner) : 0, lab = WIND[sw], lx = 120 + nw + 112, lw = 40; // 東南西北は 1文字(「家」は 付けない。 赤い東が 親)
         rrect(lx, 30, lw, 34, 10, [255, 255, 255]); rrect(lx + 2, 32, lw - 4, 30, 8, WIND_BG[sw]); text(lab, lx + lw / 2, 37, 22, WHITE, 1); }
       { const di = g && g.doraInd ? g.doraInd.slice(0, 5) : [], ur = w.ura && w.ura.length ? w.ura.slice(0, 5) : null, tw2 = 20, th2 = 27, x0 = 778 - 5 * (tw2 + 2); // 右上に、ドラ表示牌と、(リーチして上がったときは)裏ドラ表示牌
         const row = (lab, arr, yy) => { text(lab, x0 - 6, yy + 6, 14, GREY, 2); arr.forEach((h, i) => tile(h.t, x0 + i * (tw2 + 2), yy, tw2, th2, h.red)); };
@@ -2001,13 +2001,14 @@
     }
     text('決定ボタン / 戻る: とじる', SW / 2, xt ? 432 : 428, xt ? 15 : 17, [210, 225, 205], 1);
   }
-  function scoreCards(r, y0, cv) { // 4人の点数(いまの点と、増減)を、4枚のカードで。 左に その人の顔(カードの高さ 56。 場所が たりないので「前の点」は はぶく)
+  function scoreCards(r, y0, cv) { // 4人の点数(いまの点と、増減)を、4枚のカードで。 左はしに 東南西北の 1文字(顔に 重ねない)、その右に その人の顔(カードの高さ 56。 場所が たりないので「前の点」は はぶく)
     const g = S.game;
     g.players.forEach((p, i) => {
-      const x = 62 + i * 178, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dtF = (d > 0 ? '+' : '') + comma(d), mid = cv && !cv.fin, dt = mid && cv.cardP <= 0 ? '' : dtF; /* 積み上げの途中: さいしょは 前の点を出し、そのあと 今の点まで ころがる */
-      rrect(x, y0, 168, 56, 10, [24, 56, 46]); face(p, x + 5, y0 + 6, 44, 44, true);
-      const nx = x + 54; text(p.name, nx, y0 + 6, fitSz(p.name, 18, 168 - 54 - 6, 12), WHITE); // 名前は、顔の右(2行ぶんの高さを、カードの上下の まんなかに)
-      { const dtw = gfx.measure(dtF, 15), sv = mid && r.before ? Math.round((r.before[i] + (r.after[i] - r.before[i]) * eOut(cv.cardP)) / 100) * 100 : r.after[i], at = comma(sv), asz = fitSz(comma(r.after[i]), 22, 168 - 54 - 6 - dtw - 5, 14); const ay = y0 + 31 + Math.round((22 - asz) / 2); text(at, nx, ay, asz, WHITE); text(dt, x + 162, Math.round(ay + Math.floor(asz * 0.86) - asz * 0.36 - Math.floor(15 * 0.86) + 15 * 0.36), 15, dcol, 2); /* 増減の数字(小さい)の 上下の まんなかを、左の点数の 数字の 上下の まんなかに そろえる(点数が 縮んだときも) */ } // いまの点(増減の数字に かさならない大きさ)と、増減
+      const x = 36 + i * 191, d = r.delta[i], dcol = d > 0 ? [120, 230, 140] : d < 0 ? RED : GREY, dtF = (d > 0 ? '+' : '') + comma(d), mid = cv && !cv.fin, dt = mid && cv.cardP <= 0 ? '' : dtF; /* 積み上げの途中: さいしょは 前の点を出し、そのあと 今の点まで ころがる */
+      rrect(x, y0, 188, 56, 10, [24, 56, 46]); face(p, x + 30, y0 + 6, 44, 44, true);
+      if (g) { const sw = g.seatWindOf(p); rrect(x + 2, y0 + 6, 26, 44, 7, [255, 255, 255]); rrect(x + 4, y0 + 8, 22, 40, 5, WIND_BG[sw]); text(WIND[sw], x + 15, cty(y0 + 28, 22), 22, WHITE, 1); }
+      const nx = x + 78; text(p.name, nx, y0 + 6, fitSz(p.name, 18, 108, 12), WHITE); // 名前は、顔の右(2行ぶんの高さを、カードの上下の まんなかに)
+      { const dtw = gfx.measure(dtF, 15), sv = mid && r.before ? Math.round((r.before[i] + (r.after[i] - r.before[i]) * eOut(cv.cardP)) / 100) * 100 : r.after[i], at = comma(sv), asz = fitSz(comma(r.after[i]), 22, 108 - dtw - 5, 14); const ay = y0 + 31 + Math.round((22 - asz) / 2); text(at, nx, ay, asz, WHITE); text(dt, x + 186, Math.round(ay + Math.floor(asz * 0.86) - asz * 0.36 - Math.floor(15 * 0.86) + 15 * 0.36), 15, dcol, 2); /* 増減の数字(小さい)の 上下の まんなかを、左の点数の 数字の 上下の まんなかに そろえる(点数が 縮んだときも) */ } // いまの点(増減の数字に かさならない大きさ)と、増減
     });
   }
   const tkName = (id) => { const c = MJ.CHARS.find((x) => x.id === id); return c ? c.short : ''; };
