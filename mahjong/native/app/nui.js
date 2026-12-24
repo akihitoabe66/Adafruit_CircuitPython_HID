@@ -266,19 +266,19 @@
   }
   function waitInfoOf(g) { // いまの手牌がテンパイなら、あたり牌と、見えていない残りの枚数
     if (S._wdemo) return S._wdemo; // 試験用: window.__waitDemo(n)
-    const p = g.players[0]; let hand = p.hand.filter((h) => h !== p.drawn), plan = false;
+    const p = g.players[0]; let hand = p.hand.filter((h) => h !== p.drawn), plan = false, cut = -1;
     if (S.self && S.self.rm) { // リーチする牌を選んでいる間は、その牌を切ったあとの待ち(予定)を出す
-      const h = myTiles(p)[S.self.idx]; if (!h) return null; hand = p.hand.filter((x) => x !== h); plan = true;
+      const h = myTiles(p)[S.self.idx]; if (!h) return null; hand = p.hand.filter((x) => x !== h); plan = true; cut = h.t;
     }
     if (hand.length % 3 !== 1) return null;
-    const key = (plan ? 'P' : '') + hand.map((h) => h.id).join(',') + '|' + p.melds.length + '|' + g.players.map((q) => q.discards.length).join(',');
+    const key = (plan ? 'P' + cut : '') + hand.map((h) => h.id).join(',') + '|' + p.melds.length + '|' + g.players.map((q) => q.discards.length).join(',');
     if (key === S.waitKey) return S.waitInfo; S.waitKey = key; S.waitInfo = null;
     const c = MJ.toCounts(hand); if (MJ.shanten(c, p.melds.length) !== 0) return null;
     const ws = MJ.waits(c.slice(), p.melds.length); if (!ws.length) return null;
     const seen = Array(34).fill(0); hand.forEach((h) => seen[h.t]++); if (p.drawn && hand.indexOf(p.drawn) < 0 && !plan) seen[p.drawn.t]++;
     g.players.forEach((q) => { q.discards.forEach((d) => { if (!d.called) seen[d.tile.t]++; }); q.melds.forEach((m) => m.tiles.forEach((h) => seen[h.t]++)); });
-    g.doraInd.forEach((d) => seen[d.t]++);
-    S.waitInfo = ws.slice(0, 5).map((t) => ({ t, left: Math.max(0, 4 - seen[t]), plan, fu: !!(p.tempFuriten || p.riichiFuriten || ws.some((w) => p.discardTypes.has(w))) })); return S.waitInfo;
+    g.doraInd.forEach((d) => seen[d.t]++); if (plan) seen[cut]++; // これから切る牌も、見えた牌に数える
+    S.waitInfo = ws.slice(0, 5).map((t) => ({ t, left: Math.max(0, 4 - seen[t]), plan, fu: !!(p.tempFuriten || p.riichiFuriten || ws.some((w) => w === cut || p.discardTypes.has(w))) })); return S.waitInfo;
   }
   /* ---------- 右の操作の列(Edge版と同じ並び): MENU / 局 / あたり牌 / 解説 / 麻雀先生 ---------- */
   const SIDE_ORDER = [0, 3, 1, 2]; // 上から: MENU(と音) / 解説 / 麻雀先生
@@ -761,8 +761,8 @@
     drawMelds(p, 713 - meldWH(p, 31, 40), 398, 31, 40);
     if (s) {
       const bw = b0w(s.btns), tot = s.btns.length * bw + (s.btns.length - 1) * 14; let bx = Math.round(360 - tot / 2); // 雀卓の中央、自牌のすぐ上に、大きく出す
-      s.btns.forEach((b, i) => { actBtn(bx, 332, bw, 44, b.label, b.sub || '', s.row === 1 && s.idx === i, false, b.act, b.subCol); bx += bw + 14; });
-      if (s.rm) { rrect(130, 296, 460, 30, 6, [0, 0, 0], 200); text('リーチする牌をえらんで決定(もどるで やめる)', 360, 302, 19, YEL, 1); }
+      if (!(s.rm && s.row === 0)) s.btns.forEach((b, i) => { actBtn(bx, 332, bw, 44, b.label, b.sub || '', s.row === 1 && s.idx === i, false, b.act, b.subCol); bx += bw + 14; });
+      if (s.rm && s.row === 0) { rrect(8, 318, 264, 60, 8, [0, 0, 0], 215); text('リーチする牌を選んで決定', 140, 324, 20, YEL, 1); text('もどる: やめる', 140, 351, 20, WHITE, 1); } // 案内は 捨て牌の左の 空いた所へ: 自分の捨て牌に かぶせない
     }
     if (S.react) {
       const r = S.react; const ld = r.src || g.lastDiscard; const who = ld ? g.players[ld.by].name : ''; // src: 槍槓のときは、捨て牌ではなく 加カンの牌
@@ -1864,7 +1864,11 @@
       if (frm) bandFormula(r, w, ex0, cv, hf); /* ロンで 本場・供託が あるとき: 「表の点数 + 本場 + 供託 = 合計」の式(表の点数は 消さずに のこす) */
       else {
         text(pts, 742, cty(360, 32), 32, WHITE, 2);
-        let tx = 90 + Math.ceil(gfx.measure(hf, 28)) + 16; const tz = [18, 17, 16, 15, 14].find((z) => tx + ex0.tags.reduce((q, tg) => q + Math.ceil(gfx.measure(tg.t, z)) + 22 + stkIcW(tg.n) + 8, 0) <= 742 - Math.ceil(gfx.measure(pts, 32)) - 10) || 14; /* 点数の字に ぶつからない 大きさ */ ex0.tags.forEach((tg) => { const tv = cv ? cv.tags.find((q) => q.k === tg.k) : null; if (cv && !tv) return; const pp = tv ? eOut(tv.p) : 1, dy = -Math.round((1 - pp) * 12), a = Math.round(255 * pp), ic = stkIcW(tg.n), tw = Math.ceil(gfx.measure(tg.t, tz)) + 22 + ic; rrect(tx, 346 + dy, tw, 28, 14, tg.c, a); rrect(tx + 2, 348 + dy, tw - 4, 24, 12, [255, 244, 205], a); if (pp > 0.6) { text(tg.t, tx + ic + (tw - ic) / 2, cty(360, tz) + dy, tz, tg.c, 1); if (ic) stkDraw(tg.n, tx + 12, 360 + dy, a); } tx += tw + 8; }); if (r.total > 1) text((r.idx + 1) + ' / ' + r.total + ' 人目の上がり', Math.max(304, tx + 6), 351, 19, [210, 232, 218]); // ダブロンなど: 何人目かは、点数の帯の中に(牌と重ならないように)
+        let tx = 90 + Math.ceil(gfx.measure(hf, 28)) + 16; const tz = [18, 17, 16, 15, 14].find((z) => tx + ex0.tags.reduce((q, tg) => q + Math.ceil(gfx.measure(tg.t, z)) + 22 + stkIcW(tg.n) + 8, 0) <= 742 - Math.ceil(gfx.measure(pts, 32)) - 10) || 14; /* 点数の字に ぶつからない 大きさ */ ex0.tags.forEach((tg) => { const tv = cv ? cv.tags.find((q) => q.k === tg.k) : null; if (cv && !tv) return; const pp = tv ? eOut(tv.p) : 1, dy = -Math.round((1 - pp) * 12), a = Math.round(255 * pp), ic = stkIcW(tg.n), tw = Math.ceil(gfx.measure(tg.t, tz)) + 22 + ic; rrect(tx, 346 + dy, tw, 28, 14, tg.c, a); rrect(tx + 2, 348 + dy, tw - 4, 24, 12, [255, 244, 205], a); if (pp > 0.6) { text(tg.t, tx + ic + (tw - ic) / 2, cty(360, tz) + dy, tz, tg.c, 1); if (ic) stkDraw(tg.n, tx + 12, 360 + dy, a); } tx += tw + 8; }); if (r.total > 1) { // 2人目からは、本場・供託が だれに 行ったかも 出す(受け取るのは 放銃者から 順番が早い 1人目だけ)
+        const fw = r.idx > 0 && r.all ? r.all[0] : null, hb = fw ? fw.honba | 0 : 0, kt = fw ? fw.kyotaku | 0 : 0, nx = Math.max(304, tx + 6);
+        const note = hb || kt ? (hb && kt ? '本場・供託は ' : hb ? '本場は ' : '供託は ') + (fw.winner.isHuman ? 'あなた' : fw.winner.name) + 'へ' : '';
+        text((r.idx + 1) + ' / ' + r.total + ' 人目の上がり', nx, note ? 340 : 351, note ? 18 : 19, [210, 232, 218]); if (note) text(note, nx, 362, fitSz(note, 18, 286, 15), WHITE);
+      } // ダブロンなど: 何人目かは、点数の帯の中に(牌と重ならないように)
       }
       scoreCards(r, 396, cv); resButtons(r);
       if (r.tbl) drawResTable(r);
@@ -1924,15 +1928,15 @@
   const cntBusy = (cn) => !!cn && __now() - cn.t0 < cn.tEnd;
   const cntSkip = (cn) => { cn.t0 = __now() - cn.tEnd - 20; cn.nt = 99; cn.nn = 1e9; cn.cd = 1; }; // 決定ボタンで、最後の数字まで一気に
   function bandFormula(r, w, ex, cv, hf) { // 帯の式(ロン): 表の点数(ずっと のこす) + 本場(赤) + 供託(青) = 合計。 足した札が ひとつずつ出て、合計の数字が ピロピロと上がる
-    const fin = w.pay.ron + ex.kt * 1000, base = comma(w.pay.ron - ex.add), finS = comma(fin) + '点', nm = r.total > 1 ? (r.idx + 1) + '/' + r.total + '人目' : '';
+    const fin = w.pay.ron + ex.kt * 1000, base = comma(w.pay.ron - ex.add), finS = comma(fin) + '点'; // 何人目かは 右の札で 分かるので、式の帯には 出さない(3人の時に 重なる)
     const A0 = 90 + Math.ceil(gfx.measure(hf, 28)) + 14, A1 = 742, LV = [[24, 18, 32, 16, 24], [22, 17, 30, 15, 22], [20, 16, 28, 14, 20], [18, 14, 25, 13, 18]]; // [表の点数, 札, 合計, 「合計」の字, ＝] 入らなければ 順に 小さく
     let m = null;
     for (let k = 0; k < LV.length && !(m && m.ok); k++) {
-      const [sb, sc, st, sl, se] = LV[k], w1 = Math.ceil(gfx.measure(base, sb)), cw = ex.tags.map((tg) => Math.ceil(gfx.measure(tg.t, sc)) + 22 + stkIcW(tg.n)), w2 = Math.ceil(gfx.measure('＝', se)), w3 = Math.ceil(gfx.measure('合計', sl)), w4 = Math.ceil(gfx.measure(finS, st)), wn = nm ? Math.ceil(gfx.measure(nm, 14)) + 12 : 0;
-      const need = wn + w1 + 10 + cw.reduce((a, b) => a + b, 0) + 8 * (cw.length - 1) + 10 + w2 + 8 + w3 + 6 + w4;
-      m = { sb, sc, st, sl, se, w1, cw, w2, w3, wn, need, ok: need <= A1 - A0 };
+      const [sb, sc, st, sl, se] = LV[k], w1 = Math.ceil(gfx.measure(base, sb)), cw = ex.tags.map((tg) => Math.ceil(gfx.measure(tg.t, sc)) + 22 + stkIcW(tg.n)), w2 = Math.ceil(gfx.measure('＝', se)), w3 = Math.ceil(gfx.measure('合計', sl)), w4 = Math.ceil(gfx.measure(finS, st));
+      const need = w1 + 10 + cw.reduce((a, b) => a + b, 0) + 8 * (cw.length - 1) + 10 + w2 + 8 + w3 + 6 + w4;
+      m = { sb, sc, st, sl, se, w1, cw, w2, w3, need, ok: need <= A1 - A0 };
     }
-    let x = A1 - m.need; if (m.wn) { text(nm, x, cty(360, 14), 14, [210, 232, 218]); x += m.wn; }
+    let x = A1 - m.need;
     text(base, x, cty(360, m.sb), m.sb, [255, 235, 160]); x += m.w1 + 10;
     ex.tags.forEach((tg, i) => { const tv = cv ? cv.tags.find((q) => q.k === tg.k) : null; if (!(cv && !tv)) { const pp = tv ? eOut(tv.p) : 1, dy = -Math.round((1 - pp) * 12), a = Math.round(255 * pp); rrect(x, 346 + dy, m.cw[i], 28, 14, tg.c, a); rrect(x + 2, 348 + dy, m.cw[i] - 4, 24, 12, [255, 244, 205], a); if (pp > 0.6) { const ic = stkIcW(tg.n); text(tg.t, x + ic + (m.cw[i] - ic) / 2, cty(360, m.sc) + dy, m.sc, tg.c, 1); if (ic) stkDraw(tg.n, x + 12, 360 + dy, a); } } x += m.cw[i] + (i < m.cw.length - 1 ? 8 : 10); });
     text('＝', x, cty(360, m.se), m.se, WHITE); x += m.w2 + 8; text('合計', x, cty(360, m.sl), m.sl, [205, 224, 208]); x += m.w3 + 6;
@@ -1941,6 +1945,11 @@
   function resButtons(r) { // 結果画面の右がわに、たての2つのボタン: 上が「早見表」、下が「次へ」。 ふだんは「次へ」が えらばれている(決定ボタンだけで、今までどおり すすむ)。 ▲で「早見表」、▼で「次へ」
     const bx = 618, bw = 156, bh = 46, on1 = r.sel === 1; // 2つのボタンは 横長(右はしは 「満貫」の字と そろえる)
     const mk = (y, h, lab, sz, on) => { if (on) rrect(bx - 5, y - 5, bw + 10, h + 10, BTN_R + 5, [255, 255, 255]); bpanel(bx, y, bw, h, on ? YEL : [236, 240, 226], on ? [160, 110, 0] : [120, 140, 120], on ? 4 : 2); text(lab, bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, BLACK, 1); };
+    if (r.total > 1) { // 上がった人が 2人・3人: 人数分の札(ボタンではないので、平らに・黄色は 使わない)。 左右で 切りかえる
+      const n = r.total, w = n === 2 ? 74 : 48, z = n === 2 ? 20 : 17, gp = n === 2 ? 8 : 6;
+      for (let i = 0; i < n; i++) { const x = bx + i * (w + gp), cur = i === r.idx, col = cur ? WHITE : [120, 158, 138]; text((i + 1) + '人目', x + w / 2, cty(202, z), z, col, 1); rrect(x, 218, w, cur ? 6 : 3, 2, col); }
+      mk(232, 44, '点数早見表', 24, on1); mk(286, 44, '次へ', 24, !on1); return;
+    }
     mk(190, bh, '点数早見表', 24, on1); mk(250, bh, '次へ', 24, !on1); // 2つは 同じ大きさ・同じ見た目。 ふだんは「次へ」が選ばれている
   }
   function drawResTable(r) { // 結果画面の「早見表」: 点数の早見表を 窓で出して、 いまの点数に 赤い枠
@@ -3812,6 +3821,8 @@
       if (rr.tbl) { if (k === 'ok' || k === 'back') { rr.tbl = null; dirty(); } return; } // 早見表を とじたら、「早見表」のボタンを えらんだまま(rr.sel は 1 のまま)。 「次へ」は 下ボタンで
       if (rr.type === 'win') {
         if (k === 'ok' && rr.sel !== 1 && cntBusy(rr.cnt)) { cntSkip(rr.cnt); dirty(); return; } // 点数が上がっている途中の決定ボタンは、最後の数字まで進めるだけ(次の画面へは進まない)
+        if (rr.total > 1 && k === 'left') { if (rr.idx > 0) { S.result = null; rr.done('back'); } return; } // ダブロンなど: 左右で 前の人・次の人(端では 何もしない)
+        if (rr.total > 1 && k === 'right') { if (rr.idx < rr.total - 1) { S.result = null; rr.done(); } return; }
         if (k === 'up') { rr.sel = 1; dirty(); return; } if (k === 'down') { rr.sel = 0; dirty(); return; }
         if (k === 'ok' && rr.sel === 1) { if (cntBusy(rr.cnt)) cntSkip(rr.cnt); rr.tbl = {}; dirty(); return; }
         if (k === 'back' && rr.idx > 0) { S.result = null; rr.done('back'); return; } // ダブロンなど: 前の人の上がりへ もどる
@@ -4048,7 +4059,7 @@
           let dir;
           if (i < n) {
             try { NSND.readWin(g, { wins: [r.wins[i]] }); } catch (e) { /* ignore */ }
-            dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], idx: i, total: n, sel: 0, cnt: g.fast ? null : mkCnt(r.wins[i]), done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); });
+            dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], all: r.wins, idx: i, total: n, sel: 0, cnt: g.fast ? null : mkCnt(r.wins[i]), done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); });
           } else {
             setMood(iWon ? 'win' : iLost ? 'lose' : 'normal');
             dir = await new Promise((done) => { S.rankP = { r, canBack: true, done: (d) => { S.rankP = null; done(d); } }; dirty(); });
