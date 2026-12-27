@@ -554,8 +554,7 @@ static void errcap_poll(void){
   if (kmsg_fd >= 0) { char b[1024]; for (int k = 0; k < 50; k++) { ssize_t n = read(kmsg_fd, b, sizeof b - 1); if (n < 0 && errno == EPIPE) continue; if (n <= 0) break; b[n] = 0; char *m = strchr(b, ';'); if (!m) continue; char *e = strchr(m + 1, '\n'); if (e) *e = 0; if (warn_word(m + 1)) warn_log("sys-warn", m + 1); } }
 }
 /* ---- 本体が止まったときの見はり: 1周が 3秒以上 回ってこなければ、そのとき どこで止まっているかを events.log に残す(「記録を取る」がオンのとき)。
-   20秒 止まったままなら、記録して 自分で落ちる → kiosk.sh が 自動で 起動し直す(電源を抜かなくてよいように)。 起動の間は 別の見はり(pre_watch_thread)がある ---- */
-extern const char *crash_dir;
+   記録するだけで、ゲームは 止めない・起動し直さない(持ち主の決定: 待てば戻る止まりを、壊さないため)。 20秒 止まったままなら もう1回 記録する。 起動の間は 別の見はり(pre_watch_thread)がある ---- */
 static void *wd_bt[24]; static volatile int wd_btn = 0; static pthread_t wd_main; static pid_t wd_tid = 0;
 static void wd_sig(int sig){ (void)sig; int e = errno; wd_btn = backtrace(wd_bt, 24); errno = e; }
 static void wd_where(char *o, size_t cap){ /* 本体のスレッドが いま どの部品の中に いるか(上から 8つ)。 合図に 答えないときは 本体(カーネル)の中で待っている */
@@ -565,14 +564,12 @@ static void wd_where(char *o, size_t cap){ /* 本体のスレッドが いま �
   snprintf(o, cap, "状態%c 待ち=%s%s", st, w, wd_btn ? "" : " 合図に答えない"); int k = 0; /* 記録の画面で 読めるように、2つごとに 行を分ける(改行) */
   for (int i = 2; i < wd_btn && k < 8; i++) { Dl_info d; char one[90]; if (!dladdr(wd_bt[i], &d) || !d.dli_fname) continue; if (k % 2 == 0) strncat(o, "\n", cap - strlen(o) - 1); const char *b = strrchr(d.dli_fname, '/'); b = b ? b + 1 : d.dli_fname;
     if (d.dli_sname) snprintf(one, sizeof one, " < %.24s:%.40s", b, d.dli_sname); else snprintf(one, sizeof one, " < %.24s+%lx", b, (unsigned long)((char *)wd_bt[i] - (char *)d.dli_fbase)); strncat(o, one, cap - strlen(o) - 1); k++; } }
-static int wd_thread(void *u){ (void)u; double seen = 0; while (wd_on) { SDL_Delay(500); double b = wd_beat, d = nowms() - b; if (!wd_on || g_pre_on || d < 3000) continue;
-    int dead = d >= 20000; if (!dead && (!g_diag || seen == b)) continue; seen = b;
+static int wd_thread(void *u){ (void)u; double seen = 0; int lv = 0; while (wd_on) { SDL_Delay(500); double b = wd_beat, d = nowms() - b; if (!wd_on || g_pre_on || !g_diag || d < 3000) continue;
+    int l = d >= 20000 ? 2 : 1; if (seen == b && lv >= l) continue; seen = b; lv = l; /* 1回の止まりで、3秒と 20秒の 2回まで */
     char w[700], m[1000]; wd_where(w, sizeof w); if (!wd_on || wd_beat != b) continue; /* 調べている間に 動き出した */
     char lt[120]; snprintf(lt, sizeof lt, "%s", wd_last); for (char *q = lt; *q; q++) if (*q == '\n' || *q == '|') *q = ' ';
-    snprintf(m, sizeof m, "%s%s中 さいご: %s\n%s", dead ? "起動し直す: " : "", wd_ph, lt, w);
-    if (dead) { char p[1500]; snprintf(p, sizeof p, "%s/crash.log", crash_dir ? crash_dir : "/tmp"); int fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0644); if (fd >= 0) { (void)!write(fd, "hang ", 5); (void)!write(fd, m, strlen(m)); (void)!write(fd, "\n", 1); fsync(fd); close(fd); } }
-    for (char *sv = NULL, *q = strtok_r(m, "\n", &sv); q; q = strtok_r(NULL, "\n", &sv)) bgm_log("hang", d, q); { char p[1500]; snprintf(p, sizeof p, "%s/events.log", datadir); int fd = open(p, O_WRONLY); if (fd >= 0) { fsync(fd); close(fd); } } /* 電源を切られても 残るように、すぐ SDカードへ */
-    if (dead) { signal(SIGABRT, SIG_DFL); abort(); } } return 0; }
+    snprintf(m, sizeof m, "%s%s中 さいご: %s\n%s", l == 2 ? "まだ止まっている: " : "", wd_ph, lt, w);
+    for (char *sv = NULL, *q = strtok_r(m, "\n", &sv); q; q = strtok_r(NULL, "\n", &sv)) bgm_log("hang", d, q); { char p[1500]; snprintf(p, sizeof p, "%s/events.log", datadir); int fd = open(p, O_WRONLY); if (fd >= 0) { fsync(fd); close(fd); } } /* 電源を切られても 残るように、すぐ SDカードへ */ } return 0; }
 static void wd_start(void){ wd_main = pthread_self(); wd_tid = (pid_t)syscall(SYS_gettid); void *t[2]; backtrace(t, 2); /* 部品を 先に読んでおく(合図の中で はじめて使うと あぶない) */
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = wd_sig; sa.sa_flags = SA_RESTART; sigaction(SIGUSR1, &sa, NULL); wd_beat = nowms(); wd_on = 1; SDL_Thread *th = SDL_CreateThread(wd_thread, "hangwatch", NULL); if (th) SDL_DetachThread(th); }
 static void crash_h(int sig){ /* 落ちたとき、原因を ~/mjdata/crash.log に書く */
