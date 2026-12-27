@@ -80,7 +80,7 @@
       return { score: sc, tag, cls: sc < 4 ? 'safe' : sc < 8 ? 'ok' : 'warn', why };
     }
     const n = t % 9;
-    let total = 0, ryCount = 0, sujiEx = 0, kabeEx = 0, one = false;
+    let total = 0, ryCount = 0, sujiEx = 0, kabeEx = 0, oneEx = 0;
     const why = [];
     // A: 相手が t+1,t+2 を持ち t を待つ (n<=5: 両面 / n==6: 辺張)
     if (n <= 6) {
@@ -89,7 +89,7 @@
       if (ry) ryCount++;
       if (ry && know >= 2 && safe.has(t + 3)) { sujiEx++; w = 0; why.push(`${MJ.tileName(t + 3)}が現物なので、${tn}は(${MJ.tileName(t + 1)}${MJ.tileName(t + 2)}の)両面待ちでは当たらない=スジ`); }
       else if (know >= 2 && (vis[t + 1] >= 4 || vis[t + 2] >= 4)) { if (ry) kabeEx++; w = 0; why.push(`${MJ.tileName(vis[t + 1] >= 4 ? t + 1 : t + 2)}が4枚見えている(カベ)ので、その形での待ちは作れない`); }
-      else if (know >= 2 && (vis[t + 1] >= 3 || vis[t + 2] >= 3)) { w *= 0.4; one = true; }
+      else if (know >= 2 && (vis[t + 1] >= 3 || vis[t + 2] >= 3)) { w *= 0.4; if (ry) oneEx++; }
       total += w;
     }
     // B: 相手が t-2,t-1 を持ち t を待つ
@@ -99,7 +99,7 @@
       if (ry) ryCount++;
       if (ry && know >= 2 && safe.has(t - 3)) { sujiEx++; w = 0; why.push(`${MJ.tileName(t - 3)}が現物なので、${tn}は(${MJ.tileName(t - 2)}${MJ.tileName(t - 1)}の)両面待ちでは当たらない=スジ`); }
       else if (know >= 2 && (vis[t - 1] >= 4 || vis[t - 2] >= 4)) { if (ry) kabeEx++; w = 0; why.push(`${MJ.tileName(vis[t - 1] >= 4 ? t - 1 : t - 2)}が4枚見えている(カベ)ので、その形での待ちは作れない`); }
-      else if (know >= 2 && (vis[t - 1] >= 3 || vis[t - 2] >= 3)) { w *= 0.4; one = true; }
+      else if (know >= 2 && (vis[t - 1] >= 3 || vis[t - 2] >= 3)) { w *= 0.4; if (ry) oneEx++; }
       total += w;
     }
     // C: カンチャン
@@ -115,6 +115,7 @@
     let dora = false;
     for (const d of game.doraInd) if (MJ.doraOf(d.t) === t) dora = true;
     if (dora) { sc *= 1.25; }
+    const one = oneEx > 0 && oneEx >= ryCount; // 両面の形が 両側とも 作りにくいときだけ「ワンチャンス」(片側が 空いていれば、ふつうに 当たるので 無スジ。 辺張だけが 作りにくいのも 数えない)
     let tag;
     if (sujiEx && sujiEx === ryCount && kabeEx === 0) tag = 'スジ';
     else if (sujiEx && sujiEx + kabeEx >= ryCount) tag = 'スジ・カベ';
