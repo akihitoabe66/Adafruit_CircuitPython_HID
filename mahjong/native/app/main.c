@@ -1,6 +1,9 @@
 /* シンプル操作 AI本格麻雀 — Raspberry Pi 用ネイティブ版(試作)
    C → SDL2 → Linux。ゲームの頭脳は JavaScript(QuickJS)のまま使い回す。
    使い方: ./mj <ゲームのフォルダ(mahjong)> [--shots 出力フォルダ] [--auto] [--frames N] */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +17,8 @@
 #include <errno.h>
 #include <ctype.h>
 #include <execinfo.h>
+#include <dlfcn.h>
+#include <pthread.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <SDL.h>
@@ -39,6 +44,8 @@ static char fontpath[1024];
 #define W 832
 #define H 468
 static double nowms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000.0+t.tv_nsec/1e6; }
+static volatile double wd_beat = 0; static volatile int wd_on = 0; static const char *volatile wd_ph = "起動"; static char wd_last[120] = "-"; /* 止まったときの見はり用: 本体の1周が 回った時刻・いまの段階・さいごに読みこんだもの */
+static void wd_note(const char *k, const char *p){ size_t l = p ? strlen(p) : 0; if (l > 34) { p += l - 34; while ((*p & 0xC0) == 0x80) p++; } snprintf(wd_last, sizeof wd_last, "%s %s", k, p ? p : ""); }
 
 static void bgm_log(const char *what, double ms, const char *path); /* あとで定義(mjdata/stall.log に書く) */
 static double nowms(void);
@@ -58,7 +65,7 @@ static SDL_Texture *getimg(const char *path, int *w, int *h){
   if (nimg >= NIMG) return NULL;
   char full[1400]; if (path[0] == '/') snprintf(full, sizeof full, "%s", path); else snprintf(full, sizeof full, "%s/%s", root, path); /* 「/」から始まる名前は、そのままの場所(ビデオのサムネイル用) */
   if (!strncmp(path, "img/", 4)) { char alt[1400]; snprintf(alt, sizeof alt, "%s/native/img/%s", root, path + 4); FILE *tf = fopen(alt, "rb"); if (tf) { fclose(tf); strcpy(full, alt); } } /* 実機用に小さくした絵(native/img)が、あれば、そちらを使う */
-  double tl0 = nowms(); SDL_Surface *s = IMG_Load(full); if (!s) { fprintf(stderr, "img? %s (%s)\n", full, IMG_GetError()); return NULL; } double tl1 = nowms();
+  wd_note("絵", path); double tl0 = nowms(); SDL_Surface *s = IMG_Load(full); if (!s) { fprintf(stderr, "img? %s (%s)\n", full, IMG_GetError()); return NULL; } double tl1 = nowms();
   SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s); if (!t) { tex_fail("絵", path); SDL_FreeSurface(s); return NULL; } /* 作れなかった絵は キャッシュに入れない(入れると、あとで メモリが空いても ずっと出ない) */ if (t) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND); /* 透明のない絵(水面など)も、薄く重ねられるように */ { double d = nowms() - tl0; if (d >= 80) { char nm[260]; snprintf(nm, sizeof nm, "展開=%.0fms 画面用=%.0fms %.150s", tl1 - tl0, nowms() - tl1, path); bgm_log("slow-img", d, nm); } } /* 初めて読む絵が、80ms以上かかったら記録 */
   Ent *e = &imgs[nimg++]; e->hs = hp; strncpy(e->key, path, 199); e->tex = t; e->w = s->w; e->h = s->h; SDL_FreeSurface(s);
   if (w) *w = e->w; if (h) *h = e->h; return t;
@@ -81,7 +88,7 @@ static int font_rec = 0; /* 1のとき、はじめて開いた大きさを fonts
 static TTF_Font *getfont(int sz){ /* sz がマイナスのときは、太字(字の大きさ = -sz) */
   for (int i = 0; i < nfonts; i++) if (fsz[i] == sz) return fonts[i];
   if (nfonts >= 200) { int best = 0, bd = 1 << 30; for (int i = 0; i < nfonts; i++) { int d = abs(abs(fsz[i]) - abs(sz)) * 4 + ((fsz[i] < 0) != (sz < 0)); if (d < bd) { bd = d; best = i; } } return fonts[best]; } /* いっぱいのときは、いちばん近い大きさの字を使う(小さな字にならないように) */
-  double tl0 = nowms(); TTF_Font *f = TTF_OpenFont(fontpath, sz < 0 ? -sz : sz); if (f && sz < 0) TTF_SetFontStyle(f, TTF_STYLE_BOLD); if (!f) { fprintf(stderr, "font? %s\n", TTF_GetError()); return NULL; }
+  wd_note("字体", ""); double tl0 = nowms(); TTF_Font *f = TTF_OpenFont(fontpath, sz < 0 ? -sz : sz); if (f && sz < 0) TTF_SetFontStyle(f, TTF_STYLE_BOLD); if (!f) { fprintf(stderr, "font? %s\n", TTF_GetError()); return NULL; }
   { double d = nowms() - tl0; if (d >= 80) { char nm[40]; snprintf(nm, sizeof nm, "size=%d", sz); bgm_log("slow-font", d, nm); } } /* 初めての大きさの字が、80ms以上かかったら記録 */
   fonts[nfonts] = f; fsz[nfonts++] = sz;
   if (font_rec) { char fp[1400]; snprintf(fp, sizeof fp, "%s/fonts.txt", datadir); FILE *ff = fopen(fp, "a"); if (ff) { fprintf(ff, "%d\n", sz); fclose(ff); } } /* 使った大きさを覚えておく(次の起動で、先に開く) */
@@ -93,7 +100,7 @@ static SDL_Texture *gettext(const char *s, int sz, int r, int g, int b, int *w, 
   unsigned hk = hashs(key);
   for (int i = 0; i < ntxt; i++) if (txts[i].hs == hk && !strcmp(txts[i].key, key)) { *w = txts[i].w; *h = txts[i].h; return txts[i].tex; }
   TTF_Font *f = getfont(sz); if (!f) return NULL;
-  double tl0 = nowms(); SDL_Color c = { r, g, b, 255 }; SDL_Surface *su = TTF_RenderUTF8_Blended(f, s, c); if (!su) return NULL; double tl1 = nowms();
+  wd_note("文字", s); double tl0 = nowms(); SDL_Color c = { r, g, b, 255 }; SDL_Surface *su = TTF_RenderUTF8_Blended(f, s, c); if (!su) return NULL; double tl1 = nowms();
   SDL_Texture *t = SDL_CreateTextureFromSurface(ren, su); if (!t) { tex_fail("文字", s); SDL_FreeSurface(su); return NULL; } { double d = nowms() - tl0; if (d >= 60) { char nm[260]; snprintf(nm, sizeof nm, "raster=%.0fms 画面用=%.0fms %d:%.80s", tl1 - tl0, nowms() - tl1, sz, s); bgm_log("slow-text", d, nm); } } /* 初めての文字が、60ms以上かかったら記録 */
   Ent *e; if (ntxt < NTXT) e = &txts[ntxt++]; else { e = &txts[txtnext]; txtnext = (txtnext + 1) % NTXT; if (e->tex) SDL_DestroyTexture(e->tex); } /* いっぱいになったら、古いものから1つずつ入れ替える(全部捨てて作り直すと、一瞬止まる) */
   e->hs = hk; strncpy(e->key, key, 199); e->tex = t; e->w = su->w; e->h = su->h; SDL_FreeSurface(su);
@@ -222,7 +229,7 @@ static Snd *getsnd(const char *path){
   for (int i = 0; i < nsnd; i++) if (!strcmp(snds[i].key, path)) return snds[i].ch ? &snds[i] : NULL;
   if (nsnd >= NSND) return NULL;
   char full[1400]; snprintf(full, sizeof full, "%s/%s", root, path);
-  Snd *e = &snds[nsnd++]; strncpy(e->key, path, 199); e->ch = Mix_LoadWAV(full); e->len = 0;
+  Snd *e = &snds[nsnd++]; strncpy(e->key, path, 199); wd_note("音", path); e->ch = Mix_LoadWAV(full); e->len = 0;
   if (!e->ch) { fprintf(stderr, "snd? %s (%s)\n", full, Mix_GetError()); return NULL; }
   int fr, ch; Uint16 fm; Mix_QuerySpec(&fr, &fm, &ch); int bps = (fm & 0xFF) / 8; e->len = (double)e->ch->alen / (fr * ch * bps);
   return e;
@@ -517,7 +524,7 @@ static void stall_log(const char *kind, double ms){
 }
 static void bgm_log(const char *what, double ms, const char *path){ /* 記録: 専用機では、あとで不具合を調べられるよう「大事な出来事」だけを mjdata/events.log に(1日に数行。 64KBを こえたら 古い方を .old に)。 開発のとき MJ_LOG=1 なら、ぜんぶ stall.log に */
   int dev = getenv("MJ_LOG") != NULL;
-  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "boot-stuck") || !strcmp(what, "tex-fail") || !strcmp(what, "js-error") || !strcmp(what, "disp-warn") || !strcmp(what, "sys-warn"); /* 故障の記録だけ(ふだんも取る・まれ) */
+  int key = !strcmp(what, "health") || !strcmp(what, "audio-reopen") || !strcmp(what, "bgm-stream-fail") || !strcmp(what, "bgm-stopped") || !strcmp(what, "boot-stuck") || !strcmp(what, "tex-fail") || !strcmp(what, "js-error") || !strcmp(what, "disp-warn") || !strcmp(what, "sys-warn") || !strcmp(what, "hang"); /* 故障の記録だけ(ふだんも取る・まれ) */
   if (!key && g_diag && (!strcmp(what, "mem-free") || !strcmp(what, "bgm-probe") || !strcmp(what, "bgm-armed") || !strcmp(what, "audio-gap") || !strcmp(what, "psi-stall") || !strcmp(what, "start") || !strcmp(what, "scene") || !strncmp(what, "video-", 6) || !strcmp(what, "slow-draw"))) key = 1; /* 調査用は ~/mjdata/diag があるときだけ */
   static time_t boot_tt = 0; static double boot_up = 0; static int start_done = 0;
   if (!strcmp(what, "start") && !dev) { boot_tt = time(NULL); { FILE *uf = fopen("/proc/uptime", "r"); if (uf) { if (fscanf(uf, "%lf", &boot_up) < 1) boot_up = 0; fclose(uf); } } return; } /* 起動の時刻だけ おぼえておく */
@@ -546,7 +553,28 @@ static void errcap_poll(void){
   if (err_rd >= 0) { char b[4096]; ssize_t n; for (int k = 0; k < 4 && (n = read(err_rd, b, sizeof b - 1)) > 0; k++) { b[n] = 0; if (err_orig >= 0) (void)!write(err_orig, b, n); for (char *q = strtok(b, "\n"); q; q = strtok(NULL, "\n")) if (strncmp(q, "SDL(", 4) && strncmp(q, "disp-warn", 9) && strncmp(q, "sys-warn", 8) && warn_word(q)) warn_log("disp-warn", q); } }
   if (kmsg_fd >= 0) { char b[1024]; for (int k = 0; k < 50; k++) { ssize_t n = read(kmsg_fd, b, sizeof b - 1); if (n < 0 && errno == EPIPE) continue; if (n <= 0) break; b[n] = 0; char *m = strchr(b, ';'); if (!m) continue; char *e = strchr(m + 1, '\n'); if (e) *e = 0; if (warn_word(m + 1)) warn_log("sys-warn", m + 1); } }
 }
+/* ---- 本体が止まったときの見はり: 1周が 3秒以上 回ってこなければ、そのとき どこで止まっているかを events.log に残す(「記録を取る」がオンのとき)。
+   20秒 止まったままなら、記録して 自分で落ちる → kiosk.sh が 自動で 起動し直す(電源を抜かなくてよいように)。 起動の間は 別の見はり(pre_watch_thread)がある ---- */
 extern const char *crash_dir;
+static void *wd_bt[24]; static volatile int wd_btn = 0; static pthread_t wd_main; static pid_t wd_tid = 0;
+static void wd_sig(int sig){ (void)sig; int e = errno; wd_btn = backtrace(wd_bt, 24); errno = e; }
+static void wd_where(char *o, size_t cap){ /* 本体のスレッドが いま どの部品の中に いるか(上から 8つ)。 合図に 答えないときは 本体(カーネル)の中で待っている */
+  o[0] = 0; wd_btn = 0; pthread_kill(wd_main, SIGUSR1); for (int i = 0; i < 50 && !wd_btn; i++) SDL_Delay(10);
+  char p[80], w[64] = "?", st = '?'; snprintf(p, sizeof p, "/proc/self/task/%d/wchan", (int)wd_tid); FILE *f = fopen(p, "r"); if (f) { if (fscanf(f, "%63s", w) < 1) strcpy(w, "?"); fclose(f); }
+  snprintf(p, sizeof p, "/proc/self/task/%d/stat", (int)wd_tid); f = fopen(p, "r"); if (f) { char l[300]; if (fgets(l, sizeof l, f)) { char *q = strrchr(l, ')'); if (q && q[1]) st = q[2]; } fclose(f); }
+  snprintf(o, cap, "状態%c 待ち=%s%s", st, w, wd_btn ? "" : " 合図に答えない"); int k = 0; /* 記録の画面で 読めるように、2つごとに 行を分ける(改行) */
+  for (int i = 2; i < wd_btn && k < 8; i++) { Dl_info d; char one[90]; if (!dladdr(wd_bt[i], &d) || !d.dli_fname) continue; if (k % 2 == 0) strncat(o, "\n", cap - strlen(o) - 1); const char *b = strrchr(d.dli_fname, '/'); b = b ? b + 1 : d.dli_fname;
+    if (d.dli_sname) snprintf(one, sizeof one, " < %.24s:%.40s", b, d.dli_sname); else snprintf(one, sizeof one, " < %.24s+%lx", b, (unsigned long)((char *)wd_bt[i] - (char *)d.dli_fbase)); strncat(o, one, cap - strlen(o) - 1); k++; } }
+static int wd_thread(void *u){ (void)u; double seen = 0; while (wd_on) { SDL_Delay(500); double b = wd_beat, d = nowms() - b; if (!wd_on || g_pre_on || d < 3000) continue;
+    int dead = d >= 20000; if (!dead && (!g_diag || seen == b)) continue; seen = b;
+    char w[700], m[1000]; wd_where(w, sizeof w); if (!wd_on || wd_beat != b) continue; /* 調べている間に 動き出した */
+    char lt[120]; snprintf(lt, sizeof lt, "%s", wd_last); for (char *q = lt; *q; q++) if (*q == '\n' || *q == '|') *q = ' ';
+    snprintf(m, sizeof m, "%s%s中 さいご: %s\n%s", dead ? "起動し直す: " : "", wd_ph, lt, w);
+    if (dead) { char p[1500]; snprintf(p, sizeof p, "%s/crash.log", crash_dir ? crash_dir : "/tmp"); int fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0644); if (fd >= 0) { (void)!write(fd, "hang ", 5); (void)!write(fd, m, strlen(m)); (void)!write(fd, "\n", 1); fsync(fd); close(fd); } }
+    for (char *sv = NULL, *q = strtok_r(m, "\n", &sv); q; q = strtok_r(NULL, "\n", &sv)) bgm_log("hang", d, q); { char p[1500]; snprintf(p, sizeof p, "%s/events.log", datadir); int fd = open(p, O_WRONLY); if (fd >= 0) { fsync(fd); close(fd); } } /* 電源を切られても 残るように、すぐ SDカードへ */
+    if (dead) { signal(SIGABRT, SIG_DFL); abort(); } } return 0; }
+static void wd_start(void){ wd_main = pthread_self(); wd_tid = (pid_t)syscall(SYS_gettid); void *t[2]; backtrace(t, 2); /* 部品を 先に読んでおく(合図の中で はじめて使うと あぶない) */
+  struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = wd_sig; sa.sa_flags = SA_RESTART; sigaction(SIGUSR1, &sa, NULL); wd_beat = nowms(); wd_on = 1; SDL_Thread *th = SDL_CreateThread(wd_thread, "hangwatch", NULL); if (th) SDL_DetachThread(th); }
 static void crash_h(int sig){ /* 落ちたとき、原因を ~/mjdata/crash.log に書く */
   char p[1500]; snprintf(p, sizeof p, "%s/crash.log", crash_dir ? crash_dir : "/tmp");
   int fd = open(p, O_WRONLY | O_CREAT | O_APPEND, 0644); if (fd >= 0) { char m[64]; int n = snprintf(m, sizeof m, "signal %d\n", sig); (void)!write(fd, m, n); void *bt[40]; int c = backtrace(bt, 40); backtrace_symbols_fd(bt, c, fd); close(fd); }
@@ -629,8 +657,9 @@ int main(int argc, char **argv){
     vid_close(); return 0; }
   int frames = 0, shotn = 0, keep = 0; double perf_t0 = nowms(), perf_draw = 0, perf_pres = 0, perf_logic = 0, perf_logicmax = 0; int perf_n = 0, perf_p = 0; int perf = getenv("MJ_PERF") != NULL;
   JSValue gg = JS_GetGlobalObject(ctx);
+  wd_start();
   while (!quitf) {
-    health_read(); if (h_level >= 1) { static double lt = 0; double need = (h_level >= 2 ? 150 : 40) - (nowms() - lt); if (need > 0 && need < 200) SDL_Delay((Uint32)need); lt = nowms(); } /* 熱いときは、描く回数を減らして、本体を休ませる */
+    wd_beat = nowms(); wd_ph = "入力"; health_read(); if (h_level >= 1) { static double lt = 0; double need = (h_level >= 2 ? 150 : 40) - (nowms() - lt); if (need > 0 && need < 200) SDL_Delay((Uint32)need); lt = nowms(); } /* 熱いときは、描く回数を減らして、本体を休ませる */
     audio_watch(); mem_watch(); errcap_poll(); if (getenv("MJ_TEST_WARN")) { static int tw = 0; if (!tw && nowms() > 6000) { tw = 1; fprintf(stderr, "vc4: (test) Draw call returned Cannot allocate memory.  Expect corruption.\n"); SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "(test) Could not queue pageflip: -16"); } } { static double ag = 0; double tn = nowms(); if (tn - ag > 1000) { ag = tn; if (audio_ok) audio_gap_log(); } }
     static double it0 = 0, it_ms = 0; { double tn0 = nowms(); if (it0) it_ms = it_ms * 0.7 + (tn0 - it0) * 0.3; it0 = tn0; } /* 1周にかかった時間(長押しの速さを、描く速さに合わせる) */
     SDL_Event e; int got = SDL_WaitEventTimeout(&e, (keep || vid_active()) ? 1 : 8);
@@ -638,14 +667,14 @@ int main(int argc, char **argv){
     { int both = (jb[8] && jb[9]) || (jb[6] && jb[7]); if (both) { if (!menu_t0) menu_t0 = nowms(); else if (menu_t0 > 0 && nowms() - menu_t0 > 1200) { callkey("menu"); menu_t0 = -1; } } else menu_t0 = 0; } /* スタート+セレクトを長押し: メニュー(終了など) */
     if (held && nowms() >= held_next) { callkey(HELD[held]); held_next = nowms() + (it_ms * 1.1 > 95 ? (it_ms * 1.1 > 220 ? 220 : it_ms * 1.1) : 95); }
     if (vid_update() && keep < 1) keep = 1; /* 動画の新しい絵が来たら、画面に出す */
-    double tl0 = nowms(); int need = callframe(); { double d = nowms() - tl0; perf_logic += d; if (d > perf_logicmax) perf_logicmax = d; stall_log("logic", d); }
+    wd_ph = "進行"; double tl0 = nowms(); int need = callframe(); { double d = nowms() - tl0; perf_logic += d; if (d > perf_logicmax) perf_logicmax = d; stall_log("logic", d); }
     if (need) {
-      double t0 = nowms(); if (SDL_SetRenderTarget(ren, tgt) != 0) warn_log("disp-warn", SDL_GetError()); ntop = 0;
+      wd_ph = "描画"; double t0 = nowms(); if (SDL_SetRenderTarget(ren, tgt) != 0) warn_log("disp-warn", SDL_GetError()); ntop = 0;
       JSValue f = JS_GetPropertyStr(ctx, gg, "__draw"); JSValue r = JS_Call(ctx, f, gg, 0, NULL); if (JS_IsException(r)) dump_err(ctx); JS_FreeValue(ctx, r); JS_FreeValue(ctx, f); jobs();
       if (shots && frames % 10 == 0 && shotn < 40) { char p[1600]; snprintf(p, sizeof p, "%s/s%02d.bmp", shots, shotn++); SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch); SDL_SaveBMP(su, p); SDL_FreeSurface(su); }
       SDL_SetRenderTarget(ren, NULL); keep = 3; perf_draw += nowms() - t0; perf_n++; stall_log("draw", nowms() - t0);
     }
-    if (keep > 0) { double t0 = nowms(); SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); /* 画面を消す色を 黒に決める(前は 最後に使った色: 画面の右・下はしの 1ドットに 黄色などが 見えた) */ SDL_RenderClear(ren); SDL_RenderCopy(ren, tgt, NULL, NULL); vid_render(); for (int i = 0; i < ntop; i++) { if (topq[i].kind == 1) { SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(ren, topq[i].r, topq[i].g, topq[i].b, topq[i].a); SDL_RenderFillRect(ren, &topq[i].d); } else if (topq[i].kind == 0) { SDL_SetTextureAlphaMod(topq[i].tx, topq[i].a); SDL_RenderCopyEx(ren, topq[i].tx, &topq[i].sr, &topq[i].d, topq[i].ang, NULL, SDL_FLIP_NONE); SDL_SetTextureAlphaMod(topq[i].tx, 255); } else { SDL_SetTextureAlphaMod(topq[i].tx, 255); SDL_RenderCopy(ren, topq[i].tx, &topq[i].sr, &topq[i].d); } } { static double st0 = 0; static int dn[16]; if (!st0) st0 = nowms(); const char *sp = getenv("MJ_SNAP"), *sl = getenv("MJ_SNAPS"); if (sp && sl) { char b[256]; strncpy(b, sl, 255); b[255] = 0; int ti = 0; for (char *t = strtok(b, ","); t && ti < 16; t = strtok(NULL, ","), ti++) if (!dn[ti] && nowms() - st0 >= atoi(t)) { dn[ti] = 1; char fn[1600]; snprintf(fn, sizeof fn, "%s_%s.bmp", sp, t); int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch); SDL_SaveBMP(su, fn); SDL_FreeSurface(su); } } } if (snappath[0]) { int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch); SDL_SaveBMP(su, snappath); SDL_FreeSurface(su); snappath[0] = 0; } { SDL_ClearError(); double pt = nowms(); SDL_RenderPresent(ren); double pd = nowms() - pt; const char *pe = SDL_GetError(); if (*pe) { char w[220]; snprintf(w, sizeof w, "画面に出せない: %.160s", pe); warn_log("disp-warn", w); } if (pd > 1000) { char w[80]; snprintf(w, sizeof w, "画面に出すのに %.0fms", pd); warn_log("disp-warn", w); } } keep--; perf_pres += nowms() - t0; perf_p++; if (key_t0) { double l = nowms() - key_t0; kl_sum += l; kl_n++; if (l > kl_max) kl_max = l; key_t0 = 0; } }
+    if (keep > 0) { wd_ph = "画面に出す"; double t0 = nowms(); SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); /* 画面を消す色を 黒に決める(前は 最後に使った色: 画面の右・下はしの 1ドットに 黄色などが 見えた) */ SDL_RenderClear(ren); SDL_RenderCopy(ren, tgt, NULL, NULL); vid_render(); for (int i = 0; i < ntop; i++) { if (topq[i].kind == 1) { SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(ren, topq[i].r, topq[i].g, topq[i].b, topq[i].a); SDL_RenderFillRect(ren, &topq[i].d); } else if (topq[i].kind == 0) { SDL_SetTextureAlphaMod(topq[i].tx, topq[i].a); SDL_RenderCopyEx(ren, topq[i].tx, &topq[i].sr, &topq[i].d, topq[i].ang, NULL, SDL_FLIP_NONE); SDL_SetTextureAlphaMod(topq[i].tx, 255); } else { SDL_SetTextureAlphaMod(topq[i].tx, 255); SDL_RenderCopy(ren, topq[i].tx, &topq[i].sr, &topq[i].d); } } { static double st0 = 0; static int dn[16]; if (!st0) st0 = nowms(); const char *sp = getenv("MJ_SNAP"), *sl = getenv("MJ_SNAPS"); if (sp && sl) { char b[256]; strncpy(b, sl, 255); b[255] = 0; int ti = 0; for (char *t = strtok(b, ","); t && ti < 16; t = strtok(NULL, ","), ti++) if (!dn[ti] && nowms() - st0 >= atoi(t)) { dn[ti] = 1; char fn[1600]; snprintf(fn, sizeof fn, "%s_%s.bmp", sp, t); int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch); SDL_SaveBMP(su, fn); SDL_FreeSurface(su); } } } if (snappath[0]) { int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888); SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, su->pixels, su->pitch); SDL_SaveBMP(su, snappath); SDL_FreeSurface(su); snappath[0] = 0; } { SDL_ClearError(); double pt = nowms(); SDL_RenderPresent(ren); double pd = nowms() - pt; const char *pe = SDL_GetError(); if (*pe) { char w[220]; snprintf(w, sizeof w, "画面に出せない: %.160s", pe); warn_log("disp-warn", w); } if (pd > 1000) { char w[80]; snprintf(w, sizeof w, "画面に出すのに %.0fms", pd); warn_log("disp-warn", w); } } keep--; perf_pres += nowms() - t0; perf_p++; if (key_t0) { double l = nowms() - key_t0; kl_sum += l; kl_n++; if (l > kl_max) kl_max = l; key_t0 = 0; } }
     { static double bgm_chk = 0; double tn = nowms(); if (tn - bgm_chk > 500) { bgm_chk = tn; /* BGMが、止めていないのに止まっていたら、もう一度鳴らして記録する(原因を調べるため) */
         if (audio_ok && mu_bgm && SDL_TryLockMutex(mu_bgm) == 0) { /* 曲を切りかえている最中は、何もしない(待たない) */
         if (audio_ok && bgm_want == 2 && bgms_failed()) { bgm_log("bgm-stream-fail", 0, bgm_path); bgms_close(); { char fp[1500]; snprintf(fp, sizeof fp, "%s/%s", root, bgm_path); bgm = Mix_LoadMUS(fp); if (bgm) { Mix_PlayMusic(bgm, bgm_loop ? -1 : 1); bgm_want = 1; } else bgm_want = 0; } } /* 先読み再生で開けなかったときは、ふつうの再生にもどる */
@@ -654,7 +683,7 @@ int main(int argc, char **argv){
     frames++; if (maxframes && frames >= maxframes) break;
     if (perf && nowms() - perf_t0 > 3000) { printf("fonts=%d\n", nfonts); printf("perf: 描く %.1fms(%d回) / 画面に出す %.1fms(%d回)\n", perf_n ? perf_draw / perf_n : 0, perf_n, perf_p ? perf_pres / perf_p : 0, perf_p); { long rss = 0; FILE *sf = fopen("/proc/self/statm", "r"); if (sf) { long a; if (fscanf(sf, "%ld %ld", &a, &rss) < 2) rss = 0; fclose(sf); } JSMemoryUsage mu; JS_ComputeMemoryUsage(rt, &mu); printf("perf2: 思考・進行 合計%.0fms 最大%.0fms / JS %ldMB / 全体 %ldMB / 絵%d 文字%d\n", perf_logic, perf_logicmax, (long)(mu.malloc_size / 1048576), rss * 4 / 1024, nimg, ntxt); } fflush(stdout); perf_t0 = nowms(); perf_draw = perf_pres = perf_logic = perf_logicmax = 0; perf_n = perf_p = 0; }
   }
-  save_wait(); save2_wait(); /* 書きかけのセーブがあれば、終わるのを待つ */
+  wd_on = 0; save_wait(); save2_wait(); /* 書きかけのセーブがあれば、終わるのを待つ */
   { /* 終わったことを、OLED(mjoled)に知らせる。 まず「保存中(まだ抜かないで)」、 SDカードへの書きこみ(sync)が終わってから「抜いてよい」。 自動起動(kiosk.sh)のときは、そのあとの書きこみ禁止(boot の remount)まで 済んでから kiosk.sh が「抜いてよい」を出す */
     const char *fp = getenv("MJ_OLED_FILE") ? getenv("MJ_OLED_FILE") : "/dev/shm/mj_oled.txt";
     { FILE *f = fopen(fp, "w"); if (f) { fprintf(f, quit_dev ? "scene=MAINT\npose=think\nmsg=MAINTENANCE\n" : "scene=SAVING\npose=think\nmsg=SAVING\n"); fclose(f); } }

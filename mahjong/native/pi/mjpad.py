@@ -192,6 +192,23 @@ class Bus:
 
     CFGS = [(ptr, n, dly) for ptr in (0x04, 0x00) for n in ((2,) if ptr == 0x04 else (6, 8)) for dly in (0.001, 0.003, 0.008, 0.02)]   # n=8: 形式1(ボタンは 6・7バイトめ)の受信機も 読めるように
 
+    PROVEN = {}   # コントローラーの種類(無線・有線)ごとに、本当に ボタンが読めた場所(番地, バイト数)。 つなぎなおしても 覚えておく
+    GOOD_ID = None   # いちど 正しく読めた ID
+    def pressed(self):
+        """いまの読みかたで ボタンの押しが 読めた: この場所は 本物。 このあと 読みそこなっても、ほかの場所には 乗りかえない
+        (「だれも押していない」としか 読めない場所を つかむと、エラーも出ないまま ずっと ボタンが 効かなくなる。 0.4秒の つまずきで 起きることを 試験で確認)"""
+        if self.kind in Bus.PROVEN or not getattr(self, 'cfg', None): return
+        if self.cfg[:2] != self.pv_at: self.pv_at = self.cfg[:2]; self.pv_n = 0
+        self.pv_run += 1
+        if self.pv_run == 2: self.pv_n += 1   # 2回つづけて 読めた押しを 1回と 数える
+        if self.pv_n >= 3: Bus.PROVEN[self.kind] = self.pv_at   # 3回 はっきり 押せたら 本物(1回だけの 読みまちがいで 決めない)
+
+    def keepalive(self):
+        """無線の受信機: データの形式の指定(形式3)を 送りなおす。 受信機だけが 一瞬 電源を失って 初期の形式に もどると、エラーなしで ボタンが 読めなくなるため"""
+        try: self.w(0xFE, 0x03)
+        except OSError: pass
+
+    kind = 'wired'; pv_at = None; pv_n = 0; pv_run = 0
     def _try(self, ptr, n, dly):
         """番地 ptr を指定して、n バイト読む。 返事までの待ち dly 秒。 ボタンの語(16bit)を返す"""
         time.sleep(0.001); os.write(self.fd, bytes([ptr])); time.sleep(dly)
@@ -208,7 +225,14 @@ class Bus:
                 time.sleep(0.003)
                 try: return self._try(*self.cfg)
                 except OSError: self.last_cfg = self.cfg; self.cfg = None   # 2回つづけて だめ: 探しなおす
-        last = None
+        last = None; pv = Bus.PROVEN.get(self.kind)
+        if pv:   # 本物の場所が わかっている: 待ち時間だけ かえて 試す。 だめなら 読みそこない(0.6秒つづけば つなぎなおす)
+            for c in ([self.last_cfg] if getattr(self, 'last_cfg', None) and self.last_cfg[:2] == pv else []) + [c for c in self.CFGS if c[:2] == pv]:
+                try:
+                    w = self._try(*c)
+                    if decode(w) is not None: self.cfg = self.last_cfg = c; return w
+                except OSError as e: last = e
+            raise last or OSError('読めない')
         order = ([getattr(self, 'prefer', None)] if getattr(self, 'prefer', None) else []) + [c for c in self.CFGS if c != getattr(self, 'prefer', None)]   # 有線は、いつも うまくいく読みかたを 先に 試す
         pf = getattr(self, 'prefer', None)
         if pf:   # 有線: 実機で いちばん 安定した読みかたを、すぐに あきらめず 何回か 試す(はやい読みかたに 乗りかえると、読みまちがいが ふえる)
@@ -414,14 +438,16 @@ def main():
     try: os.nice(-5)   # ゲームより 少し 優先(ゲームが CPU を使っていても、読む間隔が くずれないように)
     except OSError: pass
     bus = None; bad = 0; bad_t0 = 0.0; ok_once = False; was_down = False; pad_seq = 0; dseq = 0; cur_id = ''; cur_kind = 'wired'; deb = Debounce(1); diag_n = 0; hold = Holder(); t_loop = time.time(); hz = HZ
-    last_in = time.time(); sleeping = False; set_sleep(False); qchk = 0.0
+    last_in = time.time(); sleeping = False; set_sleep(False); qchk = 0.0; ka = time.time()
     while True:
         try:
             if bus is None:
                 bus = Bus()
                 if not (bus.init() or bus.init_old()): raise OSError('返事がない(コントローラーが つながっていない?)')
+                if len(set(bus.ident)) > 1: Bus.GOOD_ID = bus.ident
+                elif Bus.GOOD_ID: raise OSError('IDの読みまちがい(%s)' % bus.ident.hex())   # ぜんぶ 同じ値(ffffff…): 無線を 有線と まちがえると、ずっと 効かなくなる。 つなぎなおす
                 wl, hz, dn, hd = profile_for(bus.ident); deb = Debounce(dn); hold = Holder(hd); t_loop = time.time()
-                bus.prefer = None if wl else (0x00, 6, 0.008)   # 有線の互換品: 番地0・6バイト・返事を8ms待つ が 実機で いちばん 安定した
+                bus.kind = 'wireless' if wl else 'wired'; bus.prefer = None if wl else (0x00, 6, 0.008)   # 有線の互換品: 番地0・6バイト・返事を8ms待つ が 実機で いちばん 安定した
                 print('mjpad: controller ready id=%s profile=%s hz=%d debounce=%d hold=%.0fms' % (bus.ident.hex(), 'wireless' if wl else 'wired', hz, dn, hd * 1000), flush=True); bad = 0; ok_once = True
                 if was_down: pad_seq += 1   # つながっていなかったのが、つながった: ブザー(mjbuzz)に 知らせて「ピッピッ」と 鳴らす(seq が かわったら 鳴る)
                 cur_id = bus.ident.hex(); cur_kind = 'wireless' if wl else 'wired'
@@ -438,6 +464,9 @@ def main():
                 if time.time() - bad_t0 > 0.6: raise OSError('読みまちがいが 0.6秒つづいた')   # 回数でなく 時間で 決める(読む回数が ちがっても 同じ)
             else:
                 bad = 0; nq = time.time()
+                if any(b.values()): bus.pressed(); ka = nq
+                else: bus.pv_run = 0
+                if not any(b.values()) and bus.kind == 'wireless' and nq - ka >= 5: ka = nq; bus.keepalive()   # 5秒 押していないとき
                 if nq - qchk >= 0.1: qchk = nq; hold.quick = game_quick()   # 0.1秒おきに 見る(軽い)
                 b = hold.apply(b, nq); dg = b['left'] != b['right'] and b['up'] != b['down']   # 斜め
                 diag_n = diag_n + 1 if dg else 0
