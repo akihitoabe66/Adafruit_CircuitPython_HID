@@ -91,7 +91,7 @@
     if (!TILE_NOSH) fill(x + 1, y + 1, w, h, [0, 0, 0], 70);
     const sz = TSZ[w + 'x' + h] || null; // あらかじめ縮小した絵があれば、それを使う(毎回の拡大縮小をなくす。小さい牌は、模様がつぶれないよう きれいに縮めてある)
     let src = MJ.tileSrc(t, red); if (sz) src = src.replace('img/tiles/', 'img/' + sz + '/');
-    if (!gfx.image(src, x, y, w, h, dim ? 100 : 255) && !(sz && gfx.image(MJ.tileSrc(t, red), x, y, w, h, dim ? 100 : 255))) { fill(x, y, w, h, [240, 240, 230]); text(MJ.tileName(t), x + w / 2, y + 2, 10, BLACK, 1); }
+    if (!gfx.image(src, x, y, w, h, dim ? 150 : 255) && !(sz && gfx.image(MJ.tileSrc(t, red), x, y, w, h, dim ? 150 : 255))) { fill(x, y, w, h, [240, 240, 230]); text(MJ.tileName(t), x + w / 2, y + 2, 10, BLACK, 1); }
   }
   function panel(x, y, w, h, r, c, bc, bw, a) { r = Math.max(3, Math.min(7, Math.round(r * 0.55))); rrect(x, y, w, h, r, bc, a); rrect(x + bw, y + bw, w - 2 * bw, h - 2 * bw, Math.max(1, r - bw), c, a); } // 角の丸い板(縁つき)
   const BTN_R = 8; // ボタンの角の丸み(R): どの画面の「次へ」「決定」「とじる」「はい/いいえ」も、これに そろえる
@@ -170,7 +170,7 @@
   }
   function tileR(t, x, y, w, h, red, dim, rot) {
     if (!rot) { tile(t, x, y, w, h, red, dim); return; }
-    if (!gfx.imageRot(MJ.tileSrc(t, red), x, y, w, h, dim ? 100 : 255, rot)) { const bw = (rot === 90 || rot === 270) ? h : w, bh = (rot === 90 || rot === 270) ? w : h; fill(x, y, bw, bh, [240, 240, 230]); }
+    if (!gfx.imageRot(MJ.tileSrc(t, red), x, y, w, h, dim ? 150 : 255, rot)) { const bw = (rot === 90 || rot === 270) ? h : w, bh = (rot === 90 || rot === 270) ? w : h; fill(x, y, bw, bh, [240, 240, 230]); }
   }
   const BAR = [8, 26, 18];
   function barPieces(g, p) {
@@ -3662,6 +3662,7 @@
     dirty();
   }
   /* ---------- 入力 ---------- */
+  const keyAt = () => { const nw = __now(), f = S.lastFr0 || nw; return nw - f > 250 ? f : nw; }; // ボタンが 押された時刻の 見つもり: 画面が 止まっていたときは、止まりはじめに 押したと みなす
   window.__key = function (k) {
     if (S.heatStop) { dirty(); return; } /* 熱すぎ・電源不足のあいだは、ボタンを受けつけない(危険の画面) */
     if (S.mode === 'boot') return; /* 準備のあいだは ボタンを受けつけない */
@@ -3672,6 +3673,11 @@
     if (S.ura) { if (k === 'ok' || k === 'back') uraSkip(); dirty(); return; } // 裏ドラ確認のアニメ中
     S.dirty = true; if (S.locked) return;
     if (S.guardUntil && __now() < S.guardUntil) return; // 保存のあと、次の画面に変わった直後の押しまちがいを無視する
+    if (S.mode === 'game' && (S.self || S.react)) { // 画面が 一瞬 止まった間に 押した分が たまり、画面に 出ないまま 一気に 動いて 隣の牌を 捨てるのを 防ぐ
+      const nw = __now(), hid = S.mvSeq === (S.drawSeq || 0); // hid: 前に 動かした カーソルが、まだ 画面に 出ていない
+      if (k === 'ok') { if (hid || nw - (S.mvShown || 0) < 120) return; } // 決定は、動かした あとの カーソルが 画面に 出てから
+      else if (k !== 'back' && k !== 'menu') { if (hid && nw - (S.lastFr0 || nw) > 250) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 0.25秒より 長く 止まっていた間の 方向キーは、1回ぶんだけ 動かす
+    }
     { const nw = __now(); if (k === 'ok' || k === 'back' || nw - (S.selT || 0) > 90) { S.selT = nw; NSND.sfx(k === 'ok' ? 'ok' : k === 'back' ? 'click' : 'select', 0.5); } } // 方向キーの連打: 「カチッ」は 0.09秒に1回まで(音の再生の ぶんだけ 遅れる・たまるのを 防ぐ)
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
@@ -3934,7 +3940,7 @@
       return;
     }
     const s = S.self, r = S.react;
-    if (r && __now() - r.t0 < 600) return; // 確認が出た直後は、キーを受け付けない(連打で押してしまうのを防ぐ。Edge版と同じ)
+    if (r && keyAt() - r.t0 < 600) return; // 確認が出た直後は、キーを受け付けない(連打で押してしまうのを防ぐ。Edge版と同じ)
     if (r && k === 'back' && !r.pick) return; // 確認の間は、戻るは何もしない(誤操作防止)
     if (S.mode === 'game' && !s && !r && S.game && k === 'back') { openMenu(); return; } // 戻るボタン: メニュー(対局を止める)
     if (S.mode === 'game' && !s && !r && S.game && (k === 'left' || k === 'right' || k === 'up' || k === 'down')) { // 相手の番でも、牌をなぞれる
@@ -3963,7 +3969,7 @@
       else if (k === 'back' && s.rm) { s.rm = false; }
       else if (k === 'back' && s.row === 0) { openMenu(); }
       else if (k === 'ok') {
-        if (__now() - (s.t0 || 0) < 500) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
+        if (keyAt() - (s.t0 || 0) < 500) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
         if (s.row === 0) { const live = myTiles(s.p), h = live[s.idx] || tiles[s.idx]; if (h && allowed(s, h)) { const q = discardAsk(s, h); if (q) { s.dq = q; S.full = true; } else discardNow(s, h, s.rm ? 'riichi' : 'discard'); } }
         else {
           const b = s.btns[s.idx];
@@ -4518,7 +4524,7 @@
   { const f0 = window.__frame; window.__frame = function (now) { try { texFailCheck(); return f0(now); } catch (e) { errLog('毎コマの処理', e); S.dirty = true; return true; } }; }
   window.__draw = function () {
     S.drawSeq = (S.drawSeq || 0) + 1; S.lyT = null; S.imT = null;
-    const t0 = __now(); let r; try { r = drawBody(); S.drawErr = 0; } catch (e) { r = undefined; S.drawErr = (S.drawErr || 0) + 1; errLog('描画', e); try { gfx.layerEnd(); } catch (e2) { /* ignore */ } S.lay = []; if (S.drawErr === 4) { try { pfDrop(['video', 'credits', 'map', 'cert']); gfx.free(3); } catch (e3) { /* ignore */ } } S.dirty = true; } /* 描画の途中で エラーが出ても、画面が 止まったままに ならないよう: 記録して、層を捨てて、次のコマで やりなおす */ if (S.swAt) { const n1 = __now(); evlog('scene', n1 - t0, '切りかえ後の最初の描画 ' + Math.round(n1 - t0) + 'ms (ボタンから ' + Math.round(n1 - S.swAt) + 'ms)'); S.swAt = 0; } try { drawKeyDbg(); } catch (e) { /* ignore */ } try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
+    const t0 = __now(); let r; try { r = drawBody(); S.drawErr = 0; } catch (e) { r = undefined; S.drawErr = (S.drawErr || 0) + 1; errLog('描画', e); try { gfx.layerEnd(); } catch (e2) { /* ignore */ } S.lay = []; if (S.drawErr === 4) { try { pfDrop(['video', 'credits', 'map', 'cert']); gfx.free(3); } catch (e3) { /* ignore */ } } S.dirty = true; } /* 描画の途中で エラーが出ても、画面が 止まったままに ならないよう: 記録して、層を捨てて、次のコマで やりなおす */ if (S.swAt) { const n1 = __now(); evlog('scene', n1 - t0, '切りかえ後の最初の描画 ' + Math.round(n1 - t0) + 'ms (ボタンから ' + Math.round(n1 - S.swAt) + 'ms)'); S.swAt = 0; } if (S.mvWait) { S.mvWait = false; S.mvShown = __now(); } if (S.self && !S.self.seen) { S.self.seen = true; S.self.t0 = __now(); } if (S.react && !S.react.seen) { S.react.seen = true; S.react.t0 = __now(); } /* 決定を 受けつけない 0.5秒(鳴きの確認は 0.6秒)は、画面に 出てから 数える */ try { drawKeyDbg(); } catch (e) { /* ignore */ } try { drawHealth(); } catch (e) { /* ignore */ } try { drawBye(); } catch (e) { /* ignore */ } try { padGuideTick(); if (S.padGuide) drawPadGuide(); } catch (e) { /* ignore */ }  /* 無線コントローラーが 切れたかもしれない ときの 案内(5分 ボタンなし)。 いちばん手前 */ const dt = __now() - t0; perf.n++; perf.ms += dt; if (dt > (perf.mx || 0)) perf.mx = dt;
     if (dt >= 300) { tl('slow-draw ' + Math.round(dt) + 'ms ' + perfCtx()); if (S.mode !== 'boot') evlog('slow-draw', dt, perfCtx()); /* 起動中は 画像や文字を はじめて 用意するので 重いのは ふつう(記録しない) */ } // 0.3秒以上かかった描きは、出来事の記録(mj_tl)にも残す
     if (dt >= 100 && S.mode === 'game' && S.self && t0 - (S.lastKeyT || 0) < 800 && t0 - (S.klAt || 0) > 8000) { S.klAt = t0; evlog('slow-draw', dt, 'ボタンの反応(牌): ' + (S.partialKey ? '手牌だけ' : '全体') + ' ' + perfCtx()); } // 牌を選んでいる最中に 重い描きが あったら 記録(ボタンが 遅れる 原因さがし)
     if (dt >= 80) { (perf.slow = perf.slow || []).unshift(Math.round(dt) + 'ms  ' + perfCtx()); perf.slow.length = Math.min(perf.slow.length, 4); }
