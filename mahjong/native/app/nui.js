@@ -977,10 +977,11 @@
   try { localStorage.setItem('mj_perf', '0'); } catch (e) { /* ignore */ } // 遅れの診断(テスト表示)は、起動のたびに オフにもどす(つけたままに しない)
   const perfOn = () => { try { const v = localStorage.getItem('mj_perf'); return v === '1' ? true : v === '0' ? false : !!globalThis.__perfEnv; } catch (e) { return false; } }; // 隠しコマンド・設定で切りかえたら、それを優先(MJ_PERF=1 で起動しても、オフにできる)
   const SETS = [ // gap: この項目の前に すきまを あける。 back: 下の「もどる」(見た目が ちがう)
-    { k: 'rules', label: '麻雀のルール設定' }, { k: 'teacher', label: '麻雀先生' }, { k: 'help', label: '遊び方' },
-    { k: 'speed', label: '対戦相手の速さ', gap: true }, { k: 'cpulv', label: '対戦相手の強さ' },
-    { k: 'vol', label: '音量ボリューム', gap: true }, { k: 'buzz', label: '本体ブザーの音量' }, { k: 'swap', label: '決定ボタンの入れ替え' },
-    { k: 'credits', label: '開発者', gap: true }, { k: 'reset', label: 'リセット(はじめから)' }, { k: 'logs', label: '記録(調べるとき用)' }, { k: 'dbg', label: 'デバッグ' }, // 困ったときに 持ち主が 電話で 案内して使う。 ふだんは 出さない(下の sets)
+    { k: 'help', label: '遊び方' },
+    { k: 'rules', label: '麻雀ルールの変更', gap: true }, { k: 'teacher', label: '麻雀先生' },
+    { k: 'speed', label: '対戦相手の速さ', gap: true }, { k: 'cpulv', label: '対戦相手のつよさ' },
+    { k: 'vol', label: '音量ボリューム', gap: true }, { k: 'buzz', label: '本体ブザー音' }, { k: 'swap', label: 'コントローラー設定' },
+    { k: 'credits', label: 'ゲーム開発スタッフ', gap: true }, { k: 'reset', label: 'ゲームリセット' }, { k: 'dbg', label: 'デバッグ設定' }, { k: 'logs', label: 'ログファイル' }, // 困ったときに 持ち主が 電話で 案内して使う。 ふだんは 出さない(下の sets)
    
     { k: 'back', label: 'もどる', gap: true, back: true },
   ];
@@ -1039,13 +1040,13 @@
   function drawSettings() {
     gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 120);
     text('設定', SW / 2, 6, 28, YEL, 1);
-    const list = sets(), X0 = 206, X1 = 626, PT = list.length > 11 ? 28 : 31, GAP = 11; let y = 38;
+    const list = sets(), X0 = 206, X1 = 626, dbl = list.length > 11, PT = dbl ? 28 : 31, GAP = dbl ? 7 : 11; let y = dbl ? 36 : 38;
     list.forEach((s, i) => {
-      if (s.gap) y += GAP - (i ? 0 : GAP);
+      if (s.gap) y += GAP - (i ? 0 : GAP); const dv = s.k === 'logs' || s.k === 'dbg'; if (s.k === 'dbg') y += 12; // デバッグ設定・ログファイル(隠し)は、ふつうの設定から 離して、両側に ⚠ を付ける
       const sel = S.setIdx === i && !S.volP;
       if (s.back) { const bw = 200, bx = (SW - bw) / 2; rrect(bx - (sel ? 3 : 0), y + 2 - (sel ? 3 : 0), bw + (sel ? 6 : 0), 36 + (sel ? 6 : 0), 18, sel ? YEL : [210, 225, 212]); rrect(bx + 2, y + 4, bw - 4, 32, 16, sel ? [60, 130, 100] : [40, 90, 70]); text('◀ もどる', SW / 2, y + 10, 22, [235, 245, 238], 1); y += PT + 8; return; }
       panel(X0, y, X1 - X0, PT - 3, 9, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2);
-      const rc = y + (PT - 3) / 2; text(s.label, X0 + 16, cty(rc, 22), 22, BLACK);
+      const rc = y + (PT - 3) / 2; if (dv) { const wy = Math.round(rc) - 11, lw = Math.ceil(gfx.measure(s.label, 22)); gfx.image('img/warn.webp', X0 + 14, wy, 22, 22, 255); gfx.image('img/warn.webp', X0 + 44 + lw, wy, 22, 22, 255); text(s.label, X0 + 40, cty(rc, 22), 22, BLACK); } else text(s.label, X0 + 16, cty(rc, 22), 22, BLACK);
       const R = (str, sz) => text(str, X1 - 16, cty(rc, sz || 22), sz || 22, BLACK, 2);
       if (s.k === 'speed') R(MJ.CPU_SPEED_JP[MJ.cpuSpeed()]);
       else if (s.k === 'cpulv') R(CPU_LV[cpuLv()]);
@@ -1066,7 +1067,7 @@
       });
       text('◀ ▶ で 大きさを変える　B か A: もどる', SW / 2, y0 + h - 38, 18, [210, 225, 212], 1);
     }
-    if (S.dbgToast && __now() < S.dbgToast) { rrect(156, 158, 520, 124, 16, [255, 255, 255]); rrect(159, 161, 514, 118, 14, [44, 138, 77]); text('「記録」と「デバッグ」が、設定に', 416, cty(186, 24), -24, WHITE, 1); text('一時的に 表示されるようになりました', 416, cty(218, 24), -24, WHITE, 1); text('リセットや再起動をすると、また隠れます', 416, cty(254, 19), 19, WHITE, 1); dirty(); }
+    if (S.dbgToast && __now() < S.dbgToast) { rrect(156, 158, 520, 124, 16, [255, 255, 255]); rrect(159, 161, 514, 118, 14, [44, 138, 77]); text('「デバッグ設定」と「ログファイル」が', 416, cty(186, 24), -24, WHITE, 1); text('設定に 表示されるようになりました', 416, cty(218, 24), -24, WHITE, 1); text('リセットや再起動をすると、また隠れます', 416, cty(254, 19), 19, WHITE, 1); dirty(); }
   }
   /* ---------- 記録(調べるとき用): 設定 → 記録。 「記録を取る」オン/オフ・「記録を見る」・「記録を消す」。 ふだんは オフ(余計な処理・書き込みをしない) ---------- */
   const errLog = (where, e) => { // 画面・ボタン・毎コマの処理で エラー(例外)が出たとき、記録に残す(これまで 本体の画面には 出ず、画面が止まって見えるだけだった)。 同じエラーは 4秒に1回だけ
@@ -1106,7 +1107,7 @@
   }
   function drawLogs() {
     gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 150);
-    text('記録(調べるとき用)', SW / 2, 10, 28, YEL, 1);
+    text('ログファイル', SW / 2, 10, 28, YEL, 1);
     const X0 = 166, X1 = 666, rows = [['記録を取る', diagOn() ? 'オン' : 'オフ'], ['記録を見る', '▶'], ['記録を消す', '']];
     rows.forEach((r, i) => { const y = 62 + i * 52, sel = (S.logIdx || 0) === i; panel(X0, y, X1 - X0, 44, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(r[0], X0 + 18, y + 11, 24, BLACK);
       if (i === 0) { const on = diagOn(); rrect(X1 - 118, y + 6, 100, 32, 16, on ? [200, 50, 40] : [120, 125, 120]); text(r[1], X1 - 68, y + 12, 22, WHITE, 1); } else if (r[1]) text(r[1], X1 - 18, y + 11, 24, BLACK, 2); });
@@ -1147,7 +1148,7 @@
   window.__diagMock = (pg) => { S.mode = 'diag'; for (let i = 10; i <= 19; i++) S.lay[i] = null; S.diag = { pg: pg == null ? 0 : pg, d: { good: ['役牌をしっかり 鳴けています', '押し引きの判断が 安定しています'], weak: ['リーチされたあとの 押し引き(現物が少ない)', '点数計算の 符のかぞえかた'], hands: 40, quizN: 30, bars: [], notes: [] }, sg: { total: 72, ax: [] }, dd: { hands: 40, cats: [{ name: '役と点数', items: [], warn: 0 }, { name: '鳴き', items: [], warn: 0 }, { name: '振り込み', items: [], warn: 0 }] }, dc: 0, rk: { hist: [] }, info: null, fz: null, ab: 0 }; dirty(); return true; }; // 試験用: あなたの診断を 見本のデータで 開く
   window.__mapPreview = (d) => { S.dbgMapDan = d; S.mode = 'dbg'; S.dbgIdx = 7; dbgKey('ok'); dirty(); return true; }; // 試験用
   window.__logsOpen = () => { S.mode = 'logs'; S.logIdx = 0; dirty(); return true; };
-  /* DEBUG-BEGIN(デバッグの画面: 設定の「デバッグ」。 困ったときに 持ち主が 電話で 案内して使う 隠し機能。 ふだんは 出ない) */
+  /* DEBUG-BEGIN(デバッグの画面: 設定の「デバッグ設定」。 困ったときに 持ち主が 電話で 案内して使う 隠し機能。 ふだんは 出ない) */
   const DBG_ROWS = ['経験値', '昇段の1点前にする', '東風戦 東四局から はじめる', '南風戦 南四局から はじめる', '名人にして 天下分け目を 東四局から はじめる', '東四局: 自分が逆転できる(1位と1100点差)', '東四局: CPUが逆転する(自分が1位)', '地図「いまここ」の確認(声つき)', '東四局: 自分が 2万点以上 リード(圧勝ボーナス)', '満貫以上で 上がれる 配牌(ツモ)', '麻雀先生が ボタンから出て ダンス(参考: 応援→リーチ→ピンチ)', 'もどる'];
   const tt = (str) => { const o = []; let n = []; for (const c of str) { if (c >= '1' && c <= '9') n.push(+c); else { const b = { m: 0, p: 9, s: 18, z: 27 }[c]; n.forEach((x) => o.push(b + x - 1)); n = []; } } return o; }; // 牌の書きかた: 234m=二三四萬 / p=筒 / s=索 / z=字(1東2南3西4北5白6發7中)
   const DBG_LIM = [['満貫', '234m567m888m555z4z', '4z', '9m'], ['跳満', '234m456m678m888m9m', '9m', '1z'], ['倍満', '112233m555m789m9m', '9m', '3s'], ['三倍満', '1122334455667m', '7m', '3s'], ['数え役満', '1122334455667m', '7m', '3m'], ['役満', '123m555z666z777z4z', '4z', '3s']]; // [名前, 手牌13枚, 上がり牌(最初のツモ), ドラ表示牌]。 どれも 門前ツモ(自分が親)。 数え役満は ドラ2つで 13飜
@@ -1161,7 +1162,7 @@
   }
   function drawDbg() {
     gfx.clear(32, 74, 60); gfx.image('img/menu_bg.webp', 0, 0, SW, SH, 255); fill(0, 0, SW, SH, [0, 0, 0], 150);
-    text('デバッグ', SW / 2, 8, 28, YEL, 1);
+    text('デバッグ設定', SW / 2, 8, 28, YEL, 1);
     const R = MJ.Rank, st = R.get(), DANS = R.DAN, nx = DANS[st.dan + 1];
     DBG_ROWS.forEach((l, i) => { const y = 34 + i * 28.5, sel = (S.dbgIdx || 0) === i; panel(110, y, 612, 26, 10, sel ? YEL : WHITE, sel ? [160, 110, 0] : [110, 110, 110], sel ? 3 : 2); text(l, 130, y + 1, i === 7 ? 19 : 21, BLACK); if (i === 9) { const L = DBG_LIM[S.dbgLim || 0]; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(L[0], 610, y + 2, 21, [190, 60, 40], 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); } if (i === 7) { const d = S.dbgMapDan == null ? 0 : S.dbgMapDan; text('◀', 506, y + 3, 20, [90, 90, 80], 1); text(d < 0 ? '初回(旅のはじまり)' : MJ.DAN_NAME(d) + '・' + townName(d), 610, y + 2, 19, BLACK, 1); text('▶', 712, y + 3, 20, [90, 90, 80], 1); }
       if (i === 0) { text('◀', 470, y + 2, 22, [90, 90, 80], 1); text(comma(st.pt) + '点', 560, y + 1, 23, BLACK, 1); text('▶', 664, y + 2, 22, [90, 90, 80], 1); } });
@@ -3558,7 +3559,7 @@
 
   /* ---------- クレジット(設定から) ---------- */
   const CREDITS = [
-    ['開発', 'Akihito Abe\nAnthropic Claude Code Sonnet 5.5 / Gemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
+    ['開発', 'Akihito Abe\nAnthropic Claude Opus5.6 / Gemini 4 Hydrogen'], ['SPECIAL THANKS', 'Mayumi'],
     ['音声(あなたの声・ナレーション / 麻雀先生の声)', 'VOICEVOX:ずんだもん(あなたの声・ナレーション)\nVOICEVOX:春歌ナナ(麻雀先生の声)'],
     ['音声(CPUの掛け声)', 'Open JTalk(pyopenjtalk)。音響モデル: Mei (MMDAgent Example Characters) CC BY 3.0'],
     ['ビデオ', '「7人孫爺の健康麻雀教室」(麻雀の勉強の動画・サムネイル)'],
