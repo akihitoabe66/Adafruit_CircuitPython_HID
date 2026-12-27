@@ -172,8 +172,8 @@
   const THEMES = {
     genbutsu: { name: '現物', tag: (t) => t === '現物' },
     suji: { name: 'スジ', tag: (t) => t === 'スジ' || t === 'スジ・カベ' },
-    nakasuji: { name: '中スジ(4・5・6)', tag: (t) => t === 'スジ' },
-    kabe: { name: 'カベ', tag: (t) => /カベ/.test(t) },
+    nakasuji: { name: '中スジ(4・5・6)', tag: (t, k) => t === 'スジ' && k < 27 && k % 9 >= 3 && k % 9 <= 5 },
+    kabe: { name: 'カベ', tag: (t) => t === 'カベ' || t === 'スジ・カベ' },
     honor: { name: '字牌の見え枚数', tag: (t) => /字牌/.test(t) || t === '全見え' },
     mix: { name: '総合', tag: () => true },
   };
@@ -240,7 +240,7 @@
       const safest = rank[0];
       const danger = an.evals.filter((e) => e.danger.score >= 12).length;
       if (safest.danger.score > 8 || danger < 2 || an.evals.length < 6 || safest.danger.tag === '全見え') continue;
-      if (!THEMES[theme].tag(safest.danger.tag)) continue;
+      if (!THEMES[theme].tag(safest.danger.tag, safest.t)) continue;
       if (theme !== 'genbutsu' && theme !== 'mix' && an.evals.some((e) => e.danger.tag === '現物')) continue;
       const opp = g.players[rs];
       return {

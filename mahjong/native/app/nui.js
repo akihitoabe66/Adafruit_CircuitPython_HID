@@ -53,19 +53,20 @@
   const askTeach = (snap) => { if (teacherOn()) { S.teachQ = { idx: 1, snap }; return; } S.hint = null; S.waitKey = ''; beginGame(snap); }; // 麻雀先生が「なし」のときは、確認を出さずに そのまま はじめる
   const teacherLabel = () => '麻雀先生: ' + (teacherOn() ? 'あり' : 'なし');
   const dmarkOn = () => { try { return localStorage.getItem('mj_dmark') !== '0'; } catch (e) { return true; } }; // 麻雀先生の「安全牌の印」(現物・スジ…)。ふだんは、あり
-  const DTAG = (tag) => (/^現物/.test(tag) ? '現物' : /^全見え/.test(tag) ? '全見え' : /^字牌/.test(tag) ? '字牌' : /^スジ/.test(tag) ? 'スジ' : /^半スジ/.test(tag) ? '半スジ' : /^カベ/.test(tag) ? 'カベ' : /^ワンチャンス/.test(tag) ? 'ワンC' : '無スジ');
+  const DTAG = (tag) => (/^現物/.test(tag) ? '現物' : /^全見え/.test(tag) ? '全見え' : /^字牌/.test(tag) ? '字牌' : /^スジ/.test(tag) ? 'スジ' : /^半スジ/.test(tag) ? '半スジ' : /^カベ(?!.*片側)/.test(tag) ? 'カベ' : /^ワンチャンス/.test(tag) ? 'ワンC' : '無スジ');
   const DCOL = { safe: [[44, 150, 88], [255, 255, 255]], ok: [[60, 120, 200], [255, 255, 255]], warn: [[236, 184, 40], [28, 28, 24]], danger: [[214, 62, 52], [255, 255, 255]] };
+  const tagCls = (sc, tag) => { const c = MJ.Coach.rate(sc).cls; return c === 'danger' && tag === 'スジ' && sc < 9 ? 'warn' : c; }; // 札の色。 スジの 3・7(8.48)は 境目の 8 を わずかに 超えるだけなので、赤でなく 黄(ドラなら 赤のまま)
   function dangerMarks(g, p) { // リーチをかけた人がいるとき、手牌の牌ごとの安全さ(現物・スジ・無スジ…)。同じ番の間は、1回だけ計算
     if (!teacherOn() || !dmarkOn() || g.fast || S.deal) return null;
     const rii = g.players.filter((q) => q !== p && q.riichi); if (!rii.length) return null;
     const key = g.seq + ':' + p.hand.map((h) => h.id).join(',') + ':' + rii.length; if (S._dm && S._dm.key === key && S._dmw && !S._dmw.todo.length) return S._dm.map;
     // 計算は軽いので、手牌ぶん まとめて 1回で(印が、左から順に ぱたぱた出ない)
-    let w = S._dmw; if (!w || w.key !== key) { let vis = null; try { vis = MJ.AI.visible(g, p); } catch (e) { vis = null; } w = S._dmw = { key, map: {}, todo: [...new Set(p.hand.map((h) => h.t))], vis, ss: {} }; S._dm = { key, map: w.map, hc: g.handCount, rn: rii.length }; }
-    while (w.todo.length && w.vis) { const t = w.todo.shift(); /* 1牌あたり 0.002ms ほど(測定)なので、全部まとめて計算する。 前は1コマに2種類ずつで、実機では 左から ぱたぱたと出ていた */ try { const A = MJ.AI; const per = rii.map((q) => A.danger1(g, w.vis, t, q, w.ss[q.name] || (w.ss[q.name] = A.safeSet(g, q)), 2)); const wo = per.reduce((m, x) => (x.score > m.score ? x : m), per[0]), sc = per.reduce((a, x) => a + x.score, 0), r = MJ.Coach.rate(sc); w.map[t] = { tag: DTAG(wo.tag), cls: r.cls }; } catch (e) { /* ignore */ } }
+    let w = S._dmw; if (!w || w.key !== key) { let vis = null; try { vis = MJ.AI.visible(g, p); } catch (e) { vis = null; } w = S._dmw = { key, map: {}, todo: [...new Set(p.hand.map((h) => h.t))], vis, ss: {} }; S._dm = { key, map: w.map, hc: g.handCount, rn: rii.length, g }; }
+    while (w.todo.length && w.vis) { const t = w.todo.shift(); /* 1牌あたり 0.002ms ほど(測定)なので、全部まとめて計算する。 前は1コマに2種類ずつで、実機では 左から ぱたぱたと出ていた */ try { const A = MJ.AI; const per = rii.map((q) => A.danger1(g, w.vis, t, q, w.ss[q.name] || (w.ss[q.name] = A.safeSet(g, q)), 2)); const wo = per.reduce((m, x) => (x.score > m.score ? x : m), per[0]), sc = per.reduce((a, x) => a + x.score, 0); w.map[t] = { tag: DTAG(wo.tag), cls: tagCls(sc, wo.tag) }; } catch (e) { /* ignore */ } }
     if (w.todo.length && w.vis) dirty(); // まだ計算していない牌があるあいだは、次のコマも描く(印が、途中で止まって、カーソルを動かすまで出ない、をなくす)
     return w.map;
   }
-  function staleMarks(g, p) { // 相手の番: 自分の番に計算した印を、そのまま使う(同じ局で、リーチをかけた人がいるあいだだけ)
+  function staleMarks(g, p) { if (S._dm && S._dm.g !== g) S._dm = null; /* 前の対局の札を 使わない */ // 相手の番: 自分の番に計算した印を、そのまま使う(同じ局で、リーチをかけた人がいるあいだだけ)
     if (!teacherOn() || !dmarkOn() || !S._dm || !S._dm.map || S._dm.hc !== g.handCount || g.fast || S.deal) return null;
     return g.players.filter((q) => q !== p && q.riichi).length === S._dm.rn ? S._dm.map : null; // あとから 2人目がリーチしたら 出さない
   }
@@ -265,9 +266,9 @@
       const d = pick.danger, tg = d ? d.tag : '', tn = MJ.tileName(pick.t), ip = MJ.RULES.ippatsu && an.opps.some((q) => q.ippatsu), kw = /^字牌/.test(tg) ? '字牌' : /^スジ/.test(tg) ? 'スジ' : '';
       // 言い方は、牌の上の札の色(緑・青・黄・赤)に合わせる(「わりと安全」なのに赤い札、をなくす)
       const best = d && !an.evals.some((e) => e.danger && e.danger.score < d.score - 0.5);
-      const tgJ = !d ? '' : /^現物/.test(tg) ? '現物(相手が捨てた牌)なので 安全です' : /^全見え/.test(tg) ? '全部見えているので 安全です'
-        : d.cls === 'safe' || d.cls === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
-          : (d.cls === 'warn' ? 'すこし危ない牌です' : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
+      const jc = d ? tagCls(d.score, tg) : '', tgJ = !d ? '' : /^現物/.test(tg) ? (an.opps.every((q) => q.discardTypes.has(pick.t)) ? '現物(相手が捨てた牌)なので 安全です' : '現物(リーチ後に通った牌)なので 安全です') : /^全見え/.test(tg) ? '全部見えているので 安全です'
+        : jc === 'safe' || jc === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
+          : (jc === 'warn' ? (kw ? kw + 'でも 少し注意が いる牌です' : 'すこし危ない牌です') : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
       const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
       if (stc.kind === 'fold') say = head + about + '今回は 安全に オリましょう。';
       else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? '守りを優先して、いったん 手を戻します。' : '危なくない牌を選んで、手を進めましょう。');
@@ -388,11 +389,11 @@
   window.__coachDemo = (html, tab) => { S.coach = { tab: tab || 0, scroll: 0, cards: parseCards(html) }; dirty(); return S.coach.cards.map((c) => shortTitle(c.title)).join(' | '); }; // 試験用
   const TAG_MEAN = [ // 牌の上の札の意味(手牌に 出ている札だけ 説明する)
     ['現物', 'リーチした人に ロンされない牌。'],
-    ['全見え', '4枚とも見えた字牌。ロンされない。'],
+    ['全見え', '国士無双のほかは ロンされない。'],
     ['字牌', '数牌より 当たりにくい牌。'],
     ['スジ', '現物と 3つ違いの牌。やや安全。'],
-    ['カベ', 'となりが 4枚見えた牌。やや安全。'],
-    ['ワンC', 'となりが 3枚見えた牌。少し安全。'],
+    ['カベ', '近くが 4枚見え、両面に 当たらない。'],
+    ['ワンC', '近くが 3枚見え、両面が 作りにくい。'],
     ['半スジ', '片側だけ スジの牌。注意。'],
     ['無スジ', '手がかりがない牌。いちばん注意。'],
   ];

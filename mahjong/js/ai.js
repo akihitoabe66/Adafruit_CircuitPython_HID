@@ -67,7 +67,7 @@
     const left = 4 - vis[t];
     // 字牌は両面などの待ちがなく、シャンポン・単騎は「同じ牌を持っている」ことが必要。4枚見えていれば誰も持っていない=当たらない。
     // 数牌は、4枚見えていても順子の待ち(両面・カンチャンなど)には当たる(シャンポン・単騎だけが消える)ので、安全とは言えない。
-    if (left <= 0 && t >= 27) return { score: 0, tag: '全見え', cls: 'safe', why: `${tn}は4枚全て見えているので、誰も持っていません。当たりません。` };
+    if (left <= 0 && t >= 27) return { score: 0, tag: '全見え', cls: 'safe', why: `${tn}は4枚全て見えているので、誰も持っていません。国士無双のほかには当たりません。` };
     if (t >= 27) {
       let sc = (left >= 2 ? 3.0 : 1.0) * 1.6;
       const yh = isYakuhaiFor(game, opp, t);
@@ -115,14 +115,14 @@
     let dora = false;
     for (const d of game.doraInd) if (MJ.doraOf(d.t) === t) dora = true;
     if (dora) { sc *= 1.25; }
-    const one = oneEx > 0 && oneEx >= ryCount; // 両面の形が 両側とも 作りにくいときだけ「ワンチャンス」(片側が 空いていれば、ふつうに 当たるので 無スジ。 辺張だけが 作りにくいのも 数えない)
+    const rest = ryCount - sujiEx - kabeEx, one = rest > 0 && oneEx === rest; // スジ・カベで 消えなかった両面が、全部 作りにくいときだけ「ワンチャンス」(片側が 空いていれば、ふつうに 当たる。 辺張だけが 作りにくいのも 数えない)
     let tag;
     if (sujiEx && sujiEx === ryCount && kabeEx === 0) tag = 'スジ';
     else if (sujiEx && sujiEx + kabeEx >= ryCount) tag = 'スジ・カベ';
-    else if (sujiEx) tag = '半スジ';
     else if (kabeEx && kabeEx >= ryCount) tag = 'カベ';
-    else if (kabeEx) tag = 'カベ(片側)';
     else if (one) tag = 'ワンチャンス';
+    else if (sujiEx) tag = '半スジ';
+    else if (kabeEx) tag = 'カベ(片側)'; // 反対側の両面には ふつうに 当たる(牌の上の札では「無スジ」)
     else tag = left <= 0 ? '4枚見え(無スジ)' : n === 0 || n === 8 ? '端牌(無スジ)' : '無スジ';
     if (left <= 0) why.push(`${tn}は4枚とも見えていますが、順子の待ち(両面・カンチャン)には当たります。安全牌ではありません`);
     if (one) why.push('隣の牌が3枚見えている(ワンチャンス)ので、その形の待ちは作りにくい');
