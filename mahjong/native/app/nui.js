@@ -3696,7 +3696,9 @@
       if (k === 'ok') { if (hid || nw - (S.mvShown || 0) < 120) return; } // 決定は、動かした あとの カーソルが 画面に 出てから
       else if (k !== 'back' && k !== 'menu') { if (hid) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 前に 動かした カーソルが 画面に 出るまで、次は 動かさない(引っかかった間の ぶんが、一度に 何枚も 動くのを 防ぐ)
     }
-    { const nw = __now(); if (k === 'ok' || k === 'back' || nw - (S.selT || 0) > 90) { S.selT = nw; NSND.sfx(k === 'ok' ? 'ok' : k === 'back' ? 'click' : 'select', 0.5); } } // 方向キーの連打: 「カチッ」は 0.09秒に1回まで(音の再生の ぶんだけ 遅れる・たまるのを 防ぐ)
+    const okGap = __now() - (S.okT || -9999); if (k === 'ok') S.okT = __now(); // 前の 決定からの 間(連打かどうか)
+    const early = (() => { if (S.mode !== 'game' || S.menuP || S.side || S.coach) return false; if (S.react) return keyAt() - S.react.t0 < 600; if (!S.self || k !== 'ok') return false; const on = keyAt() - (S.self.t0 || 0); return on < 250 || (on < 500 && okGap < 600); })(); // 牌や 鳴きの確認が 出た直後で、受けつけない ボタン: 音も 鳴らさない(音だけ鳴って 捨てられない のを なくす)。 自分の番の 決定は、連打でなければ 0.25秒から 受けつける
+    if (!early) { const nw = __now(); if (k === 'ok' || k === 'back' || nw - (S.selT || 0) > 90) { S.selT = nw; NSND.sfx(k === 'ok' ? 'ok' : k === 'back' ? 'click' : 'select', 0.5); } } // 方向キーの連打: 「カチッ」は 0.09秒に1回まで(音の再生の ぶんだけ 遅れる・たまるのを 防ぐ)
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
     if (S.reveal) { revealKey(k); return; }
@@ -3987,7 +3989,7 @@
       else if (k === 'back' && s.rm) { s.rm = false; }
       else if (k === 'back' && s.row === 0) { openMenu(); }
       else if (k === 'ok') {
-        if (keyAt() - (s.t0 || 0) < 500) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
+        if (early) return; // 手番が来た直後の決定は受け付けない(連打で、引いたばかりの牌を捨てないように)
         if (s.row === 0) { const live = myTiles(s.p), h = live[s.idx] || tiles[s.idx]; if (h && allowed(s, h)) { const q = discardAsk(s, h); if (q) { s.dq = q; S.full = true; } else discardNow(s, h, s.rm ? 'riichi' : 'discard'); } }
         else {
           const b = s.btns[s.idx];
