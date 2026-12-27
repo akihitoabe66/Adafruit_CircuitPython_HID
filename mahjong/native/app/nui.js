@@ -819,12 +819,13 @@
       const r = S.react; const ld = r.src || g.lastDiscard; const who = ld ? g.players[ld.by].name : ''; // src: 槍槓のときは、捨て牌ではなく 加カンの牌
       if (ld) { { const tn = MJ.tileName(ld.tile.t); panel(8, 326, 182, 50, 6, [6, 44, 26], [90, 140, 110], 2, 235); tile(ld.tile.t, 14, 335, 26, 33, ld.tile.red); const wl = who + (r.src ? ' の カン' : ' の'); text(wl, 46, 332, fitSz(wl, 16, 138, 11), [200, 225, 205]); text(tn, 46, 351, fitSz(tn, 20, 138, 14), WHITE); /* 2行の字を、板の上下の まんなかに */ } } // ボタン(x=196〜)に かくれないよう、名前と牌を 2行にして、せまい枠に収める
       const nb = r.btns.length, bgap = nb <= 2 ? 10 : nb <= 3 ? 14 : 8, bww = nb <= 2 ? 116 : nb <= 3 ? 124 : Math.floor((516 - (nb - 1) * bgap) / nb); // 4つ以上(カン・ポン・チー・見送る)でも、右の端(x=712)に はみ出さない
-      let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 330, bww, 44, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn()); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
+      let bx = 196; r.btns.forEach((b, i) => { actBtn(bx, 330, bww, 44, b.label, b.sub || '', r.idx === i && !r.pick && !S.side, b.pass, null, null, b.star && teacherOn() && !r.pick /* チーの組み合わせを えらんでいる間は 出さない: 板に 半分 かくれて、牌の下に ★が 付いたように 見える */); bx += bww + bgap; }); // 解説にカーソルがあるときは、ボタンの選択を消す
       if (r.note && !r.pick) { panel(8, 266, 182, 58, 6, [10, 30, 22], YEL, 2, 245); r.note.replace('(', ' (').split(' ').forEach((s, i) => text(s, 18, 273 + i * 25, 20, YEL)); } // 上がれない理由は、ボタンに重ねない(黄色の ボタンの上の 黄色の字は 読めない)
       if (r.pick) { // チーの組み合わせ
         const n = r.chis.length, gw = 118, pw = 170 + n * (gw + 8) + 6; panel(8, 268, pw, 58, 6, [10, 30, 22], [90, 140, 110], 2, 240); text('チーの組み合わせ', 18, 286, 18, YEL);
-        r.chis.forEach((c, i) => { const gx = 170 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1); if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.rec.idx === i) starBadge(gx + gw - 8, 272);
+        r.chis.forEach((c, i) => { const gx = 170 + i * (gw + 8), ts = c.use.concat([ld.tile.t]).sort((a, b) => a - b); panel(gx, 273, gw, 48, 5, [20, 50, 36], r.pick.idx === i ? YEL : [120, 130, 120], r.pick.idx === i ? 3 : 1);
           ts.forEach((t, k) => { const tx = gx + 6 + k * 37; if (t === ld.tile.t) rrect(tx - 2, 276, 36, 43, 3, [255, 100, 150]); tile(t, tx, 278, 32, 40, t === ld.tile.t ? ld.tile.red : false); }); });
+        if (teacherOn() && r.rec && r.rec.rec === 'call' && r.rec.kind === 'チー' && r.chis[r.rec.idx]) starBadge(170 + r.rec.idx * (gw + 8) + gw - 8, 272); // 麻雀先生の ★ は、牌を ぜんぶ 描いたあとに(先に描くと、牌の下に かくれる)
       }
     }
   }
@@ -2508,8 +2509,8 @@
     if (d.view === 'main') {
       const items = dItems(d), np = Math.max(1, Math.ceil(items.length / DPER)), pg = Math.floor(d.sel / DPER);
       quizFrame('麻雀用語じてん', '', d.foc === 1 && items.length ? (d.sel + 1) + ' / ' + items.length + ' 語' : '', '');
-      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : (items[d.sel] && items[d.sel].tbl ? '決定ボタンを押すと、早見表が ひらきます' : '決定ボタンを押すと、くわしい説明が ひらきます'), 501, 418, 22, WHITE, 1); text(d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
-      DM.forEach((c, i) => { const cur = d.m === i, f = d.foc === 0 && cur && !S.bbf; panel(14, 56 + i * 40, 176, 36, 10, f ? YEL : cur ? [60, 130, 60] : [50, 70, 60], f ? [160, 110, 0] : cur ? [150, 200, 140] : [74, 97, 84], f ? 4 : 2, 255); text(c, 102, cty(56 + i * 40 + 18, c.length > 6 ? 17 : 20), c.length > 6 ? 17 : 20, f ? INK : cur ? WHITE : [185, 201, 189], 1); });
+      rrect(204, 410, 594, 38, 10, d.foc === 1 ? [160, 110, 0] : [40, 90, 60]); text(S.bbf ? '決定ボタンを押すと、勉強に もどります' : d.foc === 0 ? '▶ を押すと、右の 言葉を えらべます' : (items[d.sel] && items[d.sel].tbl ? '決定ボタンを押すと、早見表が ひらきます' : '決定ボタンを押すと、くわしい説明が ひらきます'), 501, 418, 22, WHITE, 1); text(S.bbf ? '▼ 分類へ' : d.foc === 0 ? '▲▼ 分類  戻る: 勉強へ' : '◀(左はし)で分類へ', 100, 417, 15, [210, 225, 205], 1);
+      DM.forEach((c, i) => { const cur = d.m === i && !S.bbf, f = d.foc === 0 && cur; /* 「もどる」に合わせているときは、分類に 色を付けない(2つ 選ばれているように 見えるため) */ panel(14, 56 + i * 40, 176, 36, 10, f ? YEL : cur ? [60, 130, 60] : [50, 70, 60], f ? [160, 110, 0] : cur ? [150, 200, 140] : [74, 97, 84], f ? 4 : 2, 255); text(c, 102, cty(56 + i * 40 + 18, c.length > 6 ? 17 : 20), c.length > 6 ? 17 : 20, f ? INK : cur ? WHITE : [185, 201, 189], 1); });
       { // 一覧は 1段ずつ動く(学習の一覧と同じ): カーソルは4段めで止まり、下の2段は うすく(まだ先があると分かる)
         const VR = 6, rowsN = Math.ceil(items.length / 2), selRow = Math.floor(d.sel / 2), topRow = rowsN <= VR ? 0 : Math.max(0, Math.min(selRow - 3, rowsN - VR));
         for (let r = 0; r < VR; r++) for (let c = 0; c < 2; c++) { const idx = (topRow + r) * 2 + c; if (idx >= items.length) break; const it = items[idx]; dBtn(204 + c * 302, 54 + r * 58, 292, 54, it.n, it.r, d.foc === 1 && !S.bbf && idx === d.sel, it.star, !!it.tbl); }
@@ -3186,11 +3187,11 @@
   function drawVideoBody(V) {
     quizFrame('ビデオ', '', '', V.view === 'home' ? '▲ ▼ でえらんで 決定ボタン    戻る: もどる' : '▲ ▼ でえらぶ   ◀ ▶ でページ   決定ボタンで 見る   戻る: もどる');
     if (V.view === 'home') {
-      const f = V.files[V.last], pos = V.d.pos[f.name] || 0;
-      panel(40, 70, SW - 80, 190, 16, V.hs === 0 ? YEL : WHITE, V.hs === 0 ? [160, 110, 0] : GREEN, V.hs === 0 ? 4 : 2, 255);
+      const f = V.files[V.last], pos = V.d.pos[f.name] || 0, hs = S.bbf ? -1 : V.hs; // 「もどる」に合わせているときは、どちらも 黄色にしない
+      panel(40, 70, SW - 80, 190, 16, hs === 0 ? YEL : WHITE, hs === 0 ? [160, 110, 0] : GREEN, hs === 0 ? 4 : 2, 255);
       vThumb(f, 64, 92, 240, 135); text('つづきから 見る', 330, 88, 32, INK); const sz = fitSz(f.title, 26, SW - 40 - 330 - 30, 16); text(f.title, 332, 140, sz, INK);
       text(vfmt(pos) + ' の ところから', 332, 188, 24, [140, 100, 0]);
-      panel(40, 284, SW - 80, 96, 16, V.hs === 1 ? YEL : WHITE, V.hs === 1 ? [160, 110, 0] : GREEN, V.hs === 1 ? 4 : 2, 255); text('一覧から えらぶ', SW / 2, 312, 34, INK, 1);
+      panel(40, 284, SW - 80, 96, 16, hs === 1 ? YEL : WHITE, hs === 1 ? [160, 110, 0] : GREEN, hs === 1 ? 4 : 2, 255); text('一覧から えらぶ', SW / 2, 312, 34, INK, 1);
       return;
     }
     if (!V.files.length) {
@@ -3400,7 +3401,7 @@
   const DIAG_ORDER = [0, 2, 1, 3]; // 下の札の並び: 強さ / アドバイス / ポイント / 学習の記録(中の番号は、0=強さ 1=ポイント 2=アドバイス 3=学習の記録 のまま)
   function diagTabs(pg, hint) { // 下の、ページの札
     const foc = !S.bbf && S.diag && diagFi(S.diag) < 0 && S.diag.fz !== 'btn'; // 下の札に カーソルがあるとき(上の項目や「もどる」に あるときは、いまのページを 目立たせない)
-    ['強さ', 'アドバイス', 'ポイント', '学習の記録'].forEach((t, i) => { const x = 14 + i * 130, on = DIAG_ORDER[i] === pg; panel(x, 428, 122, 32, 9, on ? (foc ? [60, 130, 60] : [40, 84, 54]) : [50, 70, 60], on ? (foc ? [255, 222, 96] : [112, 150, 112]) : [74, 97, 84], on && foc ? 4 : 2, 255); text(t, x + 61, cty(428 + 16, 18), 18, on ? WHITE : [185, 201, 189], 1); });
+    ['強さ', 'アドバイス', 'ポイント', '学習の記録'].forEach((t, i) => { const x = 14 + i * 130, on = DIAG_ORDER[i] === pg && !S.bbf; /* 「もどる」に合わせているときは、札に 色を付けない */ panel(x, 428, 122, 32, 9, on ? (foc ? [60, 130, 60] : [40, 84, 54]) : [50, 70, 60], on ? (foc ? [255, 222, 96] : [112, 150, 112]) : [74, 97, 84], on && foc ? 4 : 2, 255); text(t, x + 61, cty(428 + 16, 18), 18, on ? WHITE : [185, 201, 189], 1); });
     text(hint, 806, 428 + 8, 16, [210, 225, 205], 2);
   }
   const diagFi = (D) => (S.bbf ? -1 : D.fi == null ? -1 : D.fi); // 「もどる」に合わせているときは、項目の枠を出さない
@@ -3426,7 +3427,7 @@
       D.wait = false; const tot = __now() - (D.t0 || __now()); if (tot >= 300) { tl('diag-open ' + Math.round(tot) + 'ms data ' + Math.round(D.tData || 0)); evlog('slow-draw', tot, '診断を開く data ' + Math.round(D.tData || 0) + 'ms'); } // 開くまでに 0.3秒以上かかったら 記録
     }
     if (!D.bg) diagWarmBg(D);
-    if (typeof gfx.layerBegin !== 'function') { drawDiagBody(); } else cached(diagSlot(D), 'dg' + D.pg + ':' + (D.pg === 0 ? diagFi(D) : D.pg === 2 ? (D.sub ? 's' + (D.dc || 0) : 'a') : 0) + (S.bbf && D.pg !== 2 ? 'b' : ''), drawDiagBody);
+    if (typeof gfx.layerBegin !== 'function') { drawDiagBody(); } else cached(diagSlot(D), 'dg' + D.pg + ':' + (D.pg === 0 ? diagFi(D) : D.pg === 2 ? (D.sub ? 's' + (D.dc || 0) : 'a') : 0) + (S.bbf ? 'b' : ''), drawDiagBody);
     if (D.pg === 2) { diagTabs(2, D.sub ? '▲▼ 項目  戻る: アドバイスへ' : D.fz === 'btn' ? '◀ ▶ えらぶ  決定  ▼ 札へ' : '決定: くわしく見る  ◀▶ ページ'); if (!D.sub) drawAdviceBtns(D); } // 札と ボタンは、絵の使い回しの外で描く(カーソルを動かしても 全部は描きなおさない)
   }
   function drawDiagBody() {
@@ -3629,7 +3630,7 @@
   function drawSlots() {
     gfx.clear(32, 74, 60); text('セーブデータをえらぶ', 360, 18, 28, YEL, 1);
     if (!S.slots.length) text('セーブデータがありません', 360, 180, 20, WHITE, 1);
-    S.slots.forEach((q, i) => { const sn = q.v.snap, y = 62 + i * 56; panel(80, y, 560, 48, 10, S.slotIdx === i ? YEL : WHITE, [120, 120, 120], 1, 235);
+    S.slots.forEach((q, i) => { const sn = q.v.snap, y = 62 + i * 56; panel(80, y, 560, 48, 10, S.slotIdx === i && !S.bbf ? YEL : WHITE, [120, 120, 120], 1, 235);
       text((i === 0 ? '最新  ' : (i + 1) + '番目  ') + kyokuText(sn), 94, y + 3, 22, BLACK); text('持ち点 ' + sn.scores.map(comma).join(' / '), 94, y + 29, 17, [60, 60, 60]); });
     text('↑↓ えらぶ   決定 ロード   もどる でタイトルへ', 360, 398, 20, WHITE, 1);
   }
@@ -3686,10 +3687,14 @@
     if (S.ura) { if (k === 'ok' || k === 'back') uraSkip(); dirty(); return; } // 裏ドラ確認のアニメ中
     S.dirty = true; if (S.locked) return;
     if (S.guardUntil && __now() < S.guardUntil) return; // 保存のあと、次の画面に変わった直後の押しまちがいを無視する
+    if (S.mode === 'game' && (k === 'left' || k === 'right' || k === 'up' || k === 'down')) { // 相手の番に 押していた 方向キー(連打・押しっぱなし)の 続きで、自分の番の カーソルが 勝手に 動くのを 防ぐ
+      const nw = __now(), q = S.self || S.react, gap = nw - (S.dirT || 0); S.dirT = nw;
+      if (q && !q.armed && !S.menuP && !S.side && !S.coach) { const on = q.live ? nw - q.live : -1; if (on < 150 || (gap < 300 && on < 1200)) return; q.armed = true; } // 牌が 画面に 出てから 0.15秒までと、指が 0.3秒 止まるまでは 動かさない(押し続けても、1.2秒 たったら 動かす)
+    }
     if (S.mode === 'game' && (S.self || S.react)) { // 画面が 一瞬 止まった間に 押した分が たまり、画面に 出ないまま 一気に 動いて 隣の牌を 捨てるのを 防ぐ
       const nw = __now(), hid = S.mvSeq === (S.drawSeq || 0); // hid: 前に 動かした カーソルが、まだ 画面に 出ていない
       if (k === 'ok') { if (hid || nw - (S.mvShown || 0) < 120) return; } // 決定は、動かした あとの カーソルが 画面に 出てから
-      else if (k !== 'back' && k !== 'menu') { if (hid && nw - (S.lastFr0 || nw) > 250) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 0.25秒より 長く 止まっていた間の 方向キーは、1回ぶんだけ 動かす
+      else if (k !== 'back' && k !== 'menu') { if (hid) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 前に 動かした カーソルが 画面に 出るまで、次は 動かさない(引っかかった間の ぶんが、一度に 何枚も 動くのを 防ぐ)
     }
     { const nw = __now(); if (k === 'ok' || k === 'back' || nw - (S.selT || 0) > 90) { S.selT = nw; NSND.sfx(k === 'ok' ? 'ok' : k === 'back' ? 'click' : 'select', 0.5); } } // 方向キーの連打: 「カチッ」は 0.09秒に1回まで(音の再生の ぶんだけ 遅れる・たまるのを 防ぐ)
     if (S.map) { mapKey(k); return; }
@@ -4267,7 +4272,7 @@
       try { return k0(k); } catch (e) { errLog('ボタン処理', e); S.dirty = true; } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); const is = scrName(); if (was && was !== is) { S.swAt = S.leftAt = __now(); evlog('scene', dt, '画面を切りかえた: ' + was + '→' + (is || S.mode) + ' (ボタンの処理 ' + Math.round(dt) + 'ms)'); try { const km = gfx.mem(); evlog('scene', 0, '  空き ' + Math.round(km[1]) + 'MB 画面用 ' + (km[6] >= 0 ? Math.round(km[6]) : '?') + 'MB 絵' + km[4] + '枚'); } catch (e) { /* ignore */ } } }
     }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
-    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
+    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; { const q = S.self || S.react; if (q && q.seen && !q.live) q.live = now; } /* live: 牌が 画面に 出て、それまでに たまっていた ボタンを 受けとり終えた時刻 */ // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
     __runTimers(now);
     { const fdt = S.lastFr ? Math.min(now - S.lastFr, 200) : 0; S.lastFr = now; if (S.menuP && fdt > 0) Object.keys(S.bub || {}).forEach((k) => { S.bub[k].until += fdt; }); } // メニューが開いている間は、吹き出しの表示時間も 止める
     if (S.tlDirty && now - (S.tlLast || 0) > 4000) { S.tlLast = now; S.tlDirty = false; try { localStorage.setItem('mj_tl', S.tl.join('|')); } catch (e) { /* ignore */ } }
@@ -4451,7 +4456,7 @@
   const PF = {
     video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' && !pfBusy() },
     credits: { pre: 'img/credits.webp', files: () => ['img/credits.webp'], need: () => S.mode === 'credits', soon: () => S.mode === 'menu' && !pfBusy() },
-    map: { pre: 'img/map/', files: () => gfx.ls('img/map', '.webp'), need: () => !!S.map, soon: () => !!(S.end || S.cert || S.reveal || (S.rankScr && S.rankScr.rk && !S.mapViewed)) },
+    map: { pre: 'img/map/', files: () => { let d = 0; try { d = MJ.Rank.get().dan || 0; } catch (e) { /* ignore */ } const o = (f) => /\/w\df?g\./.test(f) ? 0 : /scroll2/.test(f) ? 1 : /\/wa\d/.test(f) ? 2 : /\/zp_/.test(f) ? 3 : d >= 10 ? 4 : 9; return gfx.ls('img/map', '.webp').filter((f) => o(f) < 9).sort((x, y) => o(x) - o(y)); }, /* 地図で 使う絵だけを、使う順に(歩く絵→巻物→海→ポーズ。 お祝い・家康・黄門の絵は 名人から)。 使っていない古い絵(w0.webp など)は 読まない */ need: () => !!S.map, soon: () => !!(S.end || S.cert || S.reveal || (S.rankScr && S.rankScr.rk && !S.mapViewed)) },
     cert: { pre: 'img/cert', files: () => { let cur = 1; try { cur = Math.max(S.cert && S.cert.rk ? (S.cert.rk.to || 1) : 1, MJ.Rank.info().i || 1); } catch (e) { /* ignore */ } const ds = [cur]; for (let d = cur + 1; d >= 1; d--) if (d !== cur) ds.push(d); return ['img/cert_stamp.webp', 'img/cert.webp'].concat(ds.filter((d) => d >= 1 && d <= 11).map(certFace)); }, /* いまの段位の顔を先に、あとは ひとつ上の段位(昇段のとき)と、これまでの段位の顔 */ need: () => !!S.cert, soon: () => !!(S.end || S.rankScr || S.map) },
   };
   setInterval(() => {
@@ -4466,7 +4471,7 @@
       Object.keys(PF).forEach((k) => {
         const g = PF[k], want = g.need() || g.soon();
         if (g.need()) g.used = now;
-        if (want && !g.done) { g.used = g.used || now; if (idle && av >= (k === 'video' && S.mode === 'video' ? 38 : 55) && !loadedOne && (now - (S.readyT || 0) > 25000 || now - (S.pfT || 0) > 450)) { /* 起動して25秒は、先読みを ゆっくり(0.45秒に1枚): 起動の直後は SDカードが いそがしく、曲の読みこみと ぶつかって 音が止まる */ if (!g.q) g.q = g.files().slice(); if (k === 'video' && S.mode === 'video' && S.vid && S.vid.files) { const pos = (q) => { const i = S.vid.files.findIndex((x) => x.png === q); return i < 0 ? 999 : Math.abs(i - S.vid.sel); }; g.q.sort((x, y) => pos(x) - pos(y)); } /* ビデオの一覧のあいだは、カーソルの近くの絵から先に読む(空きが少なくても 読む): カーソルを動かすたびに 絵を読み込むと、ボタンが引っかかる */ const f = g.q.shift(); if (f) { tkWhat = 'preload ' + f; gfx.preload(f); loadedOne = true; S.pfT = now; } if (!g.q.length) { g.done = true; g.q = null; } } }
+        if (want && !g.done) { g.used = g.used || now; if (idle && !S.map /* 地図が 出ている間は 先読みしない: 使わない絵まで 読みつづけて、画面と曲が 4秒 止まっていた(実機の記録 12月27日)。 要る絵は 描くときに 読む */ && av >= (k === 'video' && S.mode === 'video' ? 38 : 55) && !loadedOne && (now - (S.readyT || 0) > 25000 || now - (S.pfT || 0) > 450)) { /* 起動して25秒は、先読みを ゆっくり(0.45秒に1枚): 起動の直後は SDカードが いそがしく、曲の読みこみと ぶつかって 音が止まる */ if (!g.q) g.q = g.files().slice(); if (k === 'video' && S.mode === 'video' && S.vid && S.vid.files) { const pos = (q) => { const i = S.vid.files.findIndex((x) => x.png === q); return i < 0 ? 999 : Math.abs(i - S.vid.sel); }; g.q.sort((x, y) => pos(x) - pos(y)); } /* ビデオの一覧のあいだは、カーソルの近くの絵から先に読む(空きが少なくても 読む): カーソルを動かすたびに 絵を読み込むと、ボタンが引っかかる */ const f = g.q.shift(); if (f) { tkWhat = 'preload ' + f; gfx.preload(f); loadedOne = true; S.pfT = now; } if (!g.q.length) { g.done = true; g.q = null; } } }
         else if (g.done && !want && idle && now - (g.used || 0) > 20000) { tkWhat = 'unload ' + g.pre; gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; } // 使い終わった絵は、メモリから捨てる
       });
     } catch (e) { /* ignore */ } finally { const dt = __now() - tk0; if (dt >= 250) { tl('slow-tick ' + Math.round(dt) + 'ms ' + (tkWhat || '?') + ' ' + perfCtx()); evlog('slow-draw', dt, '見はり: ' + (tkWhat || '?') + ' ' + perfCtx()); } }
