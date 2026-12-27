@@ -70,6 +70,11 @@
     if (!teacherOn() || !dmarkOn() || !S._dm || !S._dm.map || S._dm.hc !== g.handCount || g.fast || S.deal) return null;
     return g.players.filter((q) => q !== p && q.riichi).length === S._dm.rn ? S._dm.map : null; // あとから 2人目がリーチしたら 出さない
   }
+  const reactRec = (g, q, o, btns) => { // 麻雀先生のおすすめ(鳴く/見送る)を、ボタンに ★ で出す。 確認が 出たときと、確認の途中で 先生を つけたときに 使う
+    let rec = null; if (teacherOn() && !g.fast && !g.watching) { const ta = __now(); try { rec = MJ.Coach.reactBrief(g, q, o); } catch (e) { print('react brief err ' + e); } tl('react-brief ' + Math.round(__now() - ta) + 'ms'); }
+    const sk = rec ? (rec.rec === 'ron' ? 'ロン' : rec.rec === 'pass' ? '見送る' : rec.rec === 'call' ? rec.kind : '') : ''; btns.forEach((b) => { b.star = !!sk && b.label === sk; });
+    return rec;
+  };
   const toggleTeacher = () => { try { localStorage.setItem('mj_teacher', teacherOn() ? '0' : '1'); } catch (e) { /* ignore */ } S.hint = null; S.waitKey = ''; if (teacherOn() && S.game && !S.game.watching) { S.tmsg = { text: 'おまかせください。おすすめの牌に ★ をつけます', until: __now() + 6000 }; setTimeout(dirty, 6100); } }; // あいさつは、はじめの1局めか、途中で先生を つけた直後だけ
   const speedLabel = () => 'CPUの速さ: ' + MJ.CPU_SPEED_JP[MJ.cpuSpeed()];
   const COMMON_RULES = { yakitori: false, length: 'east', kuitan: true, aka: 0, ippatsu: true, ura: true, tobi: true, doubleRon: true, sanchahou: true, suchaRiichi: false, suukaikan: false, kuikae: false, kazoe: true, flower: false, start: 25000 }; // 全国的な(一般的な)ルール。ただし赤ドラは、はじめはなし
@@ -3694,7 +3699,7 @@
     if (S.mode === 'game' && (S.self || S.react)) { // 画面が 一瞬 止まった間に 押した分が たまり、画面に 出ないまま 一気に 動いて 隣の牌を 捨てるのを 防ぐ
       const nw = __now(), hid = S.mvSeq === (S.drawSeq || 0); // hid: 前に 動かした カーソルが、まだ 画面に 出ていない
       if (k === 'ok') { if (hid || nw - (S.mvShown || 0) < 120) return; } // 決定は、動かした あとの カーソルが 画面に 出てから
-      else if (k !== 'back' && k !== 'menu') { if (hid) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 前に 動かした カーソルが 画面に 出るまで、次は 動かさない(引っかかった間の ぶんが、一度に 何枚も 動くのを 防ぐ)
+      else if (k !== 'back' && k !== 'menu') { if (hid && !(S.side && (k === 'up' || k === 'down'))) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 前に 動かした カーソルが 画面に 出るまで、次は 動かさない(引っかかった間の ぶんが、一度に 何枚も 動くのを 防ぐ)
     }
     const okGap = __now() - (S.okT || -9999); if (k === 'ok') S.okT = __now(); // 前の 決定からの 間(連打かどうか)
     const early = (() => { if (S.mode !== 'game' || S.menuP || S.side || S.coach) return false; if (S.react) return keyAt() - S.react.t0 < 600; if (!S.self || k !== 'ok') return false; const on = keyAt() - (S.self.t0 || 0); return on < 250 || (on < 500 && okGap < 600); })(); // 牌や 鳴きの確認が 出た直後で、受けつけない ボタン: 音も 鳴らさない(音だけ鳴って 捨てられない のを なくす)。 自分の番の 決定は、連打でなければ 0.25秒から 受けつける
@@ -3955,7 +3960,7 @@
         else if (i === 4 && S.game) { S.game.openHands = !S.game.openHands; S.dirty = true; S.full = true; }
         else if (i === 1 && S.game && S.game.watching) { if (S.wnote) S.wnote.until = __now() + 14000; else S.toast = { text: 'CPUが 打つと、ここに 解説が 出ます', until: __now() + 2200 }; dirty(); setTimeout(dirty, 2300); } // 観戦: 解説を、もう少し長く出す
         else if (i === 1) S.coach = { tab: 0, scroll: 0, cards: teacherOn() ? buildCoach() : [] };
-        else { toggleTeacher(); if (teacherOn() && S.self && !S.self.p.riichi && !S.game.fast) { try { S.hint = teacherAdvice(S.game, S.self.p, S.self.opts); } catch (e) { /* ignore */ } } else S.hint = null; }
+        else { toggleTeacher(); if (teacherOn() && S.self && !S.self.p.riichi && !S.game.fast) { try { S.hint = teacherAdvice(S.game, S.self.p, S.self.opts); } catch (e) { /* ignore */ } } else S.hint = null; if (S.react && S.reactArgs) S.react.rec = reactRec(S.game, S.reactArgs.q, S.reactArgs.o, S.react.btns); }
       }
       return;
     }
@@ -4092,8 +4097,7 @@
         if (o.chi.length === 1) btns.push({ label: 'チー', d: { act: 'chi', use: o.chi[0].use } });
         else if (o.chi.length > 1) btns.push({ label: 'チー', sub: '▼ 牌をえらぶ', pick: true, d: { act: 'chi' } });
         btns.push({ label: '見送る', pass: true, d: { act: 'pass' } });
-        let rec = null; if (teacherOn() && !g.fast && !g.watching) { const ta = __now(); try { rec = MJ.Coach.reactBrief(g, q, o); } catch (e) { print('react brief err ' + e); } tl('react-brief ' + Math.round(__now() - ta) + 'ms'); } // 麻雀先生のおすすめ(鳴く/見送る)を、ボタンに ★ で出す
-        const sk = rec ? (rec.rec === 'ron' ? 'ロン' : rec.rec === 'pass' ? '見送る' : rec.rec === 'call' ? rec.kind : '') : ''; btns.forEach((b) => { b.star = !!sk && b.label === sk; });
+        const rec = reactRec(g, q, o, btns);
         S.side = null;
         S.react = { t0: __now(), res, btns, chis: o.chi, src: o.chankan ? { tile: o.tile, by: o.from } : null, pick: null, idx: o.ron ? 0 : btns.length - 1, note: o.ronBlock === 'noyaku' ? '役がないので ロンできません' : o.ronBlock ? 'フリテンです(ロンできません)' : '', rec };
         dirty();
@@ -4274,7 +4278,7 @@
       try { return k0(k); } catch (e) { errLog('ボタン処理', e); S.dirty = true; } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); const is = scrName(); if (was && was !== is) { S.swAt = S.leftAt = __now(); evlog('scene', dt, '画面を切りかえた: ' + was + '→' + (is || S.mode) + ' (ボタンの処理 ' + Math.round(dt) + 'ms)'); try { const km = gfx.mem(); evlog('scene', 0, '  空き ' + Math.round(km[1]) + 'MB 画面用 ' + (km[6] >= 0 ? Math.round(km[6]) : '?') + 'MB 絵' + km[4] + '枚'); } catch (e) { /* ignore */ } } }
     }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
-    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; { const q = S.self || S.react; if (q && q.seen && !q.live) q.live = now; } /* live: 牌が 画面に 出て、それまでに たまっていた ボタンを 受けとり終えた時刻 */ // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
+    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; padQuickNow(); { const q = S.self || S.react; if (q && q.seen && !q.live) q.live = now; } /* live: 牌が 画面に 出て、それまでに たまっていた ボタンを 受けとり終えた時刻 */ // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
     __runTimers(now);
     { const fdt = S.lastFr ? Math.min(now - S.lastFr, 200) : 0; S.lastFr = now; if (S.menuP && fdt > 0) Object.keys(S.bub || {}).forEach((k) => { S.bub[k].until += fdt; }); } // メニューが開いている間は、吹き出しの表示時間も 止める
     if (S.tlDirty && now - (S.tlLast || 0) > 4000) { S.tlLast = now; S.tlDirty = false; try { localStorage.setItem('mj_tl', S.tl.join('|')); } catch (e) { /* ignore */ } }
@@ -4391,6 +4395,9 @@
     return ql + 'cp=' + cp + '\ncyc=' + P.cyc + '\nf1=' + P.f1 + '\nf2=' + P.f2 + '\nlean=' + lean + '\n';
   }
   let bootN = 0; try { bootN = (parseInt(localStorage.getItem('mj_boots'), 10) || 0) + 1; localStorage.setItem('mj_boots', String(bootN)); } catch (e) { /* ignore */ } // 電源を入れた回数(時計がないので、季節やペットは、回数で決める)
+  const padQuick = () => S.mode !== 'game' || !!(S.result || S.menuP || S.side || S.coach);
+  let stTxt = '', stQ = null; const putStatus = (t) => { stTxt = t; stQ = /^quickpad=1$/m.test(t); gfx.status(t); };
+  const padQuickNow = () => { try { const q = padQuick(); if (typeof gfx.status !== 'function' || stQ == null || q === stQ) return; putStatus((q ? 'quickpad=1\n' : '') + stTxt.replace(/^quickpad=1\n/m, '')); } catch (e) { /* ignore */ } }; // 右の列に 入った・出た すぐ後に、誤操作よけの 切・入を 知らせる(0.4秒ごとの 見はりを 待つと、入ってすぐの ▼ が 捨てられる)
   function oledState() {
     const m = S.mode, g = S.game; let scene = 'HOME', pose = 'home', msg = '';
     if (m === 'boot') { scene = 'BOOT'; pose = 'hello'; } else if (m === 'title') { scene = 'TITLE'; pose = 'hello'; } else if (m === 'menu') { scene = 'HOME'; pose = 'home'; }
@@ -4420,9 +4427,9 @@
     let pet = ''; try { const rs = MJ.Rank.get(), rk = rs.ranks || [0, 0, 0, 0]; pet = 'plays=' + (rs.games || 0) + '\nwins=' + (rk[0] || 0) + '\nboots=' + bootN + '\nqc=' + (rs.qc || 0) + '\npt=' + (rs.pt || 0) + '\ndan=' + (rs.dan || 0) + '\nteacher=' + (teacherOn() ? 1 : 0) + '\nbuzz=' + buzzLv() + '\ncos=' + oledCos() + '\n' + petStr + 'idle=' + Math.floor((__now() - Math.max(S.lastKeyT || 0, S.readyT || 0)) / 1000) + '\n'; } catch (e) { /* ignore */ } // ペット用: 遊んだ回数・1位の数・電源を入れた回数・クイズの数・経験値・段位
     const o = perf.o || {}, jp = (k) => (k ? (OLED_JP[k] || k) : '');
     let vp = ''; try { if (m === 'video' && S.vid && S.vid.view === 'play' && S.vid.p) { const q = S.vid.p, st = q.st || [], mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2); }; vp = 'vpos=' + mmss(st[0]) + '\nvdur=' + mmss(st[1] || q.dur) + '\n'; } } catch (e) { vp = ''; } // ビデオ再生中: 何分何秒めを 見ているか(OLEDに出す)
-    return (S.padGuide ? 'padguide=1\n' : '') + (S.mode !== 'game' || S.result || S.menuP ? 'quickpad=1\n' : '') /* 誤操作よけ(mjpad: 横の直後の上下を捨てる)を切る画面: 麻雀の対局中(牌を選ぶとき)以外ぜんぶ。 診断などで 下が 反応しない、をなくす */ + 'scene=' + jp(scene) + '\npose=' + pose + '\nmsg=' + jp(msg) + '\nspd=' + (o.spd == null ? '' : o.spd) + '\ndraw=' + (o.draw == null ? '' : o.draw) + '\nmax=' + (o.max == null ? '' : o.max) + '\nkey=' + (o.key == null ? '' : o.key) + '\naudio=' + audio + '\nrss=' + mm[0] + '\navail=' + mm[1] + '\nminav=' + mm[2] + '\nswap=' + mm[3] + '\nup=' + Math.floor(__now() / 1000) + '\n' + vp + pet;
+    return (S.padGuide ? 'padguide=1\n' : '') + (padQuick() ? 'quickpad=1\n' : '') /* 誤操作よけ(mjpad: 横の直後の上下を捨てる)を切る画面: 麻雀の対局中(牌を選ぶとき)以外ぜんぶ。 診断などで 下が 反応しない、をなくす。 対局中でも、右の列(解説・麻雀先生・メニュー)と 解説の画面では 切る */ + 'scene=' + jp(scene) + '\npose=' + pose + '\nmsg=' + jp(msg) + '\nspd=' + (o.spd == null ? '' : o.spd) + '\ndraw=' + (o.draw == null ? '' : o.draw) + '\nmax=' + (o.max == null ? '' : o.max) + '\nkey=' + (o.key == null ? '' : o.key) + '\naudio=' + audio + '\nrss=' + mm[0] + '\navail=' + mm[1] + '\nminav=' + mm[2] + '\nswap=' + mm[3] + '\nup=' + Math.floor(__now() / 1000) + '\n' + vp + pet;
   }
-  let oledT = 0; setInterval(() => { if (S.mode === 'game' && __now() - (S.lastKeyT || 0) < 350) return; /* 牌を選んでいる最中(ボタンを 押して0.35秒)は、OLEDの文字づくりなどを しない */ try { padGuideTick(); } catch (e) { /* ignore */ } try { sceneTick(); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') { gfx.status(oledState()); } } catch (e) { /* ignore */ } }, 400); /* 案内の判定は 画面を描かないときも 動かす(描きなおしは 案内が出る瞬間に dirty で) */
+  let oledT = 0; setInterval(() => { if (S.mode === 'game' && __now() - (S.lastKeyT || 0) < 350) return; /* 牌を選んでいる最中(ボタンを 押して0.35秒)は、OLEDの文字づくりなどを しない */ try { padGuideTick(); } catch (e) { /* ignore */ } try { sceneTick(); } catch (e) { /* ignore */ } try { if (typeof gfx.status === 'function') { putStatus(oledState()); } } catch (e) { /* ignore */ } }, 400); /* 案内の判定は 画面を描かないときも 動かす(描きなおしは 案内が出る瞬間に dirty で) */
   const perfCtx = () => { // いま どの画面で なにをしていたか(遅れの記録に添える)
     let t = S.mode || '?'; const g = S.game;
     if (S.mode === 'game' && g) t += ' 番' + g.turn + (S.self ? ' 自分' : '') + (S.react ? ' 鳴き' : '') + (S.banner ? ' 演出' : '') + (S.result ? ' 結果' : '') + (S.intro ? ' 開始' : '') + (S.dice ? ' サイコロ' : '') + (S.deal ? ' 配牌' : '') + (S.coach ? ' 解説' : '');
