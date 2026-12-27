@@ -266,7 +266,7 @@
     let raw = parts.reduce((a, x) => a + x[1], 0), ans = Math.ceil(raw / 10) * 10; if (!menzen && ans === 20) ans = 30;
     const opts = Array.from(new Set([ans, ans + 10, Math.max(20, ans - 10), ans + 20, raw])).filter((v) => v >= 20).slice(0, 4); while (opts.length < 4) opts.push(opts[opts.length - 1] + 10);
     const sum = parts.map((x) => x[1]).join(' + ') + ' = ' + raw;
-    return { cat: 'learn', tag: 'fu', kind: 'choice', title: '符を 数えよう', sit: '', prompt: '次の手は、<b>何符</b>?(七対子・ピンフ以外)<br>' + lines.join('<br>'), hand: [],
+    return { cat: 'learn', tag: 'fu', kind: 'choice', title: '符を 数えよう', sit: '', prompt: '次の手は、<b>何符</b>?(七対子・ピンフ以外)<br>' + lines.map((x) => x.replace(/^・/, '')).join(' / '), hand: [],
       options: shuf(Array.from(new Set(opts))).slice(0, 4).map((o) => ({ id: String(o), html: o + '符' })),
       grade(id) { return { r: +id === ans ? 'ok' : 'ng', html: '<p>正解は <b>' + ans + '符</b>。</p><p>' + parts.map((x) => x[0] + ' ' + x[1]).join(' / ') + '</p><p>' + sum + (raw !== ans ? ' → 10符単位に切り上げて ' + ans + '符' : '') + '</p>' }; } };
   };
@@ -487,7 +487,7 @@
       ] },
       { id: 'total', t: '点数を 計算してみよう', lv: '上級', sum: '飜と符から 点数を出す', n: 6, peek: 'fu', gens: [fromScore('点数はいくつ?', false), fromScore('何符?'), fromScore('何飜?')], pages: [
         { h: '総合問題', items: ['これまでの 総まとめです。', '手牌と 飜・符が 出るので、点数を 答えてみましょう。', '分からなくても 大丈夫。答えのあとに、計算の流れが 出ます。', '(順番: 役を探す → 飜を数える → 符を数える → 点数表)'] },
-        { h: 'ここまで 来たら', items: ['何度か クイズを くりかえすと、数字が 自然に 覚えられます。', 'ゲームの 中の 上がり画面の「この役で 学ぶ」も 使えます。', '麻雀クイズの「点数計算ドリル」も 練習に なります。'] },
+        { h: 'ここまで 来たら', items: ['何度か クイズを くりかえすと、数字が 自然に 覚えられます。'] },
       ] },
     ],
   };
