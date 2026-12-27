@@ -184,7 +184,70 @@
     return (e.tenv = { wait: wt ? wsum / wt : 0, pt: wsum ? sum / wsum : 0, v: wt ? sum / wt / 8 : 0 });
   }
   const TEN_W = 2 / 1000;
-  C.teacherPick = function (game, p, an, pick) { // ★の牌: 役の順で選んだ牌より、有効牌を減らさずに テンパイの時の 待ちか点が はっきり良くなる牌が あれば、そちら(理由を 言えないほどの 小さな差では 替えない)
+  /* テンパイの時の 切り方ごとの 見込み → { n: あたり牌の残り, pt: ロンした時の点の平均, v: 上がれる見込み × 点 }
+     上がれる見込みは、残りの山の枚数と あたり牌の枚数から。 ほかの人が あたり牌を 切ってくれる割合(OUT)は 仮の目安: ドラは 警戒されて出にくく、字牌と端の牌は 出やすい */
+  const OUT = (t, dora) => (dora.includes(t) ? 0.15 : t >= 27 || MJ.isTerminal(t) ? 0.5 : 0.4);
+  const RIVAL = 0.012; // ほかの人が 先に上がってしまう割合(山1枚ごと。 仮の目安)
+  function tenView(game, p, an, e) {
+    if (e.tv) return e.tv;
+    const c = an.c.slice(), dora = game.doraInd.map((d) => MJ.doraOf(d.t)), men = game.menzen(p), reds = p.hand.concat(...p.melds.map((m) => m.tiles)).filter((h) => h.red).length - (p.hand.some((h) => h.t === e.t && h.red) && !p.hand.some((h) => h.t === e.t && !h.red) ? 1 : 0);
+    c[e.t]--;
+    let n = 0, sum = 0, rate = 0, rv = 0; const rf = e.furiten || p.tempFuriten;
+    for (const w of MJ.waits(c.slice(), an.f)) {
+      const left = 4 - an.vis[w]; if (left <= 0) continue;
+      c[w]++; const r = MJ.evaluate({ counts: c.slice(), melds: p.melds, winTile: w, tsumo: false, riichi: men, ippatsu: false, roundWind: game.roundWind, seatWind: game.seatWindOf(p), dora, ura: [], aka: reds }); c[w]--;
+      if (!r) continue;
+      const pt = MJ.payments(r, p.seat === game.dealer, false, 0).ron, q = left * (0.25 + (rf ? 0 : 0.75 * OUT(w, dora)));
+      n += left; sum += left * pt; rate += q; rv += q * pt;
+    }
+    const unseen = an.vis.reduce((a, v) => a + Math.max(0, 4 - v), 0) || 1;
+    return (e.tv = { n, pt: n ? sum / n : 0, q: n ? rate / n : 0, v: rate ? (1 - Math.exp(-Math.max(1, game.live.length) * (rate / unseen + RIVAL))) * (rate / unseen) / (rate / unseen + RIVAL) * rv / rate : 0 });
+  }
+  function tenpaiPick(game, p, an, now) { // テンパイの★: 見込み × 点が はっきり(5%以上)良い切り方へ。 ドラを切る損は、点の計算に もう入っている
+    let best = now; const v0 = tenView(game, p, an, now).v;
+    for (const x of an.evals) if (x !== now && x.sh === 0 && !x.noYaku && (!x.furiten || now.furiten) && tenView(game, p, an, x).v > Math.max(v0 * 1.05, tenView(game, p, an, best).v)) best = x;
+    return best;
+  }
+  const tenRival = (game, p, an, best) => an.evals.filter((x) => x !== best && x.sh === 0 && !x.noYaku).sort((a, b) => tenView(game, p, an, b).v - tenView(game, p, an, a).v)[0]; // 2番目に良い テンパイの切り方
+  const tenPt = (game, p, an, e) => { const v = Math.round(tenView(game, p, an, e).pt / 100) * 100; return `${v.toLocaleString('en-US')}点`; };
+  const tenWhy = (a, b, same) => (a.n > b.n && a.pt < b.pt * 0.98 ? '点は下がっても、<b>上がりやすい方が得</b>です。' : a.n < b.n && a.pt > b.pt ? '待ちは減っても、<b>点が高い方が得</b>です。' : a.n === b.n && same && a.q > b.q + 0.01 ? '★の方が、<b>ほかの人が切りやすい牌</b>で待てます。' : '');
+  function tenWhyCard(game, p, an, best, o) { // テンパイの「どうして?」: 一般の話はせず、もう1つのテンパイとの 比較だけ
+    const li = [], a = tenView(game, p, an, best), b = tenView(game, p, an, o), pa = tenPt(game, p, an, best), pb = tenPt(game, p, an, o), dora = game.doraInd.map((d) => MJ.doraOf(d.t));
+    const wt = (e) => { const c = an.c.slice(); c[e.t]--; return MJ.waits(c, an.f).filter((w) => an.vis[w] < 4); }, wa = wt(best), wb = wt(o);
+    li.push('どちらを切っても<b>テンパイ</b>です。');
+    li.push(`★${ic(best.t)}${tn(best.t)}を切る: あたり牌 <b>${a.n}枚</b>(${icons(wa, 6)})・約${pa}`);
+    li.push(`${ic(o.t)}${tn(o.t)}を切る: あたり牌 <b>${b.n}枚</b>(${icons(wb, 6)})・約${pb}`);
+    const w = tenWhy(a, b, pa === pb) || (a.n > b.n ? 'あたり牌が多い方が、<b>上がりやすい</b>です。' : ''); if (w) li.push(w);
+    const dw = wb.filter((x) => dora.includes(x)); if (dw.length && !wa.some((x) => dora.includes(x))) li.push(`${dw.map((x) => ic(x) + tn(x)).join('・')}は<b>ドラ</b>です。ほかの人が警戒するので、出にくい牌です。`);
+    return card('🧠 どうして?(考え方)', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
+  }
+  /* 対子と刻子の手(対々和の道): 刻子があって 対子も多い手は、七対子の有効牌の枚数だけで決めず、刻子と対子を残して 1枚だけの牌を切る。
+     打ち比べ: 刻子1つ+対子4つの手は、刻子を崩すより、残して ポンもする方が よく上がれた(序盤・中盤。山が残り28枚では 差がなかった) */
+  const TOI_WALL = 36; // 鳴いていない手で この道を選ぶのは、山が これ以上 残っている時だけ
+  const toiSh = (c, m) => { let t = m, q = 0; for (let i = 0; i < 34; i++) if (c[i] >= 3) t++; else if (c[i] === 2) q++; return 8 - 2 * t - Math.min(q, 5 - t); }; // 対々和のテンパイまで あと何歩
+  function toiPath(game, p, c) { // c: 手牌 → { s: 対々和まで, s7: 七対子まで }。 この道を考えない手なら null
+    const f = p.melds.length; if (p.melds.some((m) => m.kind === 'chi')) return null;
+    const s = toiSh(c, f), trips = c.filter((n) => n >= 3).length, open = !game.menzen(p), sd = MJ.shantenDetail(c, f), s7 = f ? 99 : sd.chiitoi;
+    if (s > 2 || s < 0 || trips + f < 1) return null;
+    if (open) return s <= sd.std ? { s, s7, open } : null;
+    return s <= sd.std && game.live.length >= TOI_WALL ? { s, s7, open } : null;
+  }
+  C.toitoiPick = function (game, p, an, pick) { // この道で切る牌。 いまの★(pick)のままで よければ null
+    if (!pick || an.opps.length || an.minSh < 1) return null;
+    const tp = toiPath(game, p, an.c); if (!tp) return null;
+    if (tp.open && p.melds.some((m) => A.isYakuhaiFor(game, p, m.t)) && tp.s > an.minSh) return null;
+    if (!tp.open && !(tp.s7 <= an.minSh)) return null; // 鳴いていない手: ふつうの形の方が 近いなら、いままで通り
+    if (an.c[pick.t] === 1) return null; // もう 1枚だけの牌を 切っている
+    const c = an.c, far = (e) => { c[e.t]--; const v = MJ.shantenDetail(c, an.f).std; c[e.t]++; return v; };
+    const list = an.evals.filter((e) => c[e.t] === 1 && (tp.open || e.sh === an.minSh)); if (!list.length) return null;
+    const left = (e) => Math.max(0, 4 - an.vis[e.t]), near = (e) => (e.t >= 27 ? 0 : [-2, -1, 1, 2].filter((d) => Math.floor((e.t + d) / 9) === Math.floor(e.t / 9) && e.t + d >= 0 && c[e.t + d] === 1).length);
+    return list.sort((a, b) => far(a) - far(b) || left(a) - left(b) || near(a) - near(b) || A.effScore(b) - A.effScore(a))[0]; // 重なりにくい牌から 切る
+  };
+  const toiCut = (game, p, an, e) => (e && an.c[e.t] === 1 && !an.opps.length && an.minSh > 0 ? toiPath(game, p, an.c) : null); // ★が この道の牌か(説明用)
+  const toiAim = (tp) => (tp.open ? '<b>対々和</b>(2飜)' : tp.s7 < 99 ? '<b>七対子</b>だけでなく、<b>対々和</b>や<b>三暗刻</b>(どちらも2飜)' : '<b>対々和</b>や<b>三暗刻</b>(どちらも2飜)');
+  C.teacherPick = function (game, p, an, pick) { const e = starPick(game, p, an, pick); return C.toitoiPick(game, p, an, e) || e; };
+  function starPick(game, p, an, pick) { // ★の牌: 役の順で選んだ牌より、有効牌を減らさずに テンパイの時の 待ちか点が はっきり良くなる牌が あれば、そちら(理由を 言えないほどの 小さな差では 替えない)
+    if (pick && pick.sh === 0 && !an.opps.length) return pick.noYaku ? pick : tenpaiPick(game, p, an, pick);
     const now = yakuPick(game, p, an, pick);
     if (!valueOk(an, now) || now.sh !== 1) return now;
     const list = an.evals.filter((x) => x.sh === 1 && !x.noYaku && x.ukeire.n >= now.ukeire.n);
@@ -194,7 +257,48 @@
     let best = now, bs = score(now);
     for (const x of list) { if (Date.now() - t0 > 120) return now; const s = x === now ? bs : score(x); if (s > bs + 1e-9 && tenGain(game, p, an, x, now)) { best = x; bs = s; } }
     return best;
+  }
+  /* 自分の番の カン(暗カン・加カン)を すすめるか。 すすめるなら { t, act, sh, w, a, b }(w: あたり牌、a→b: それでロンした時の点)、すすめないなら null
+     すすめるのは、テンパイか あと1歩の手で、リーチの人がいなくて、カンしても 手が遠くならず 有効牌も減らない時だけ */
+  C.kanAdvice = function (game, p, an, opts, pick) {
+    const cand = (opts.ankan || []).map((t) => ({ t, act: 'ankan' })).concat((opts.kakan || []).map((t) => ({ t, act: 'kakan' })));
+    if (!cand.length || !pick || p.riichi || opts.tsumo || an.opps.length || an.minSh > 1 || pick.sh !== an.minSh) return null;
+    if (pick.sh === 0 && (pick.noYaku || !(pick.wl > 0))) return null;
+    if (game.kans >= 3) return null; // 4回目のカンは 流局に なることがある
+    const R = A.rankInfo(game, p); if (R.oras && R.rank === 1) return null; // 最後の局で1位: 相手のドラを 増やさない
+    let best = null;
+    for (const k of cand) {
+      const c = an.c.slice(), f = an.f + (k.act === 'ankan' ? 1 : 0); c[k.t] -= k.act === 'ankan' ? 4 : 1;
+      if (MJ.shanten(c, f) > an.minSh) continue;
+      const n = A.ukeireOf(c, f, an.minSh, an.vis).n; if (n < pick.ukeire.n || (best && n <= best.n)) continue;
+      best = Object.assign({ sh: an.minSh, n, c, f }, k);
+    }
+    if (!best) return null;
+    if (best.sh === 0) { // テンパイ: あたり牌で ロンした時の点を、カンの前と後で くらべる(いま見えているドラだけで)
+      const c0 = an.c.slice(); c0[pick.t]--;
+      const w0 = MJ.waits(c0.slice(), an.f), left = (w) => 4 - an.vis[w], w = MJ.waits(best.c.slice(), best.f).filter((x) => w0.includes(x) && left(x) > 0).sort((x, y) => left(y) - left(x))[0];
+      if (w != null) {
+        const melds = p.melds.map((m) => (best.act === 'kakan' && m.kind === 'pon' && m.t === best.t ? Object.assign({}, m, { kind: 'kakan', tiles: m.tiles.concat(p.hand.filter((h) => h.t === best.t).slice(0, 1)) }) : m));
+        if (best.act === 'ankan') melds.push({ kind: 'ankan', t: best.t, tiles: p.hand.filter((h) => h.t === best.t), from: -1 });
+        const reds = p.hand.concat(...p.melds.map((m) => m.tiles)).filter((h) => h.red).length, cutRed = p.hand.some((h) => h.t === pick.t && h.red) ? 1 : 0;
+        const pt = (c, ms, aka) => { const q = c.slice(); q[w]++; const r = MJ.evaluate({ counts: q, melds: ms, winTile: w, tsumo: false, riichi: false, ippatsu: false, roundWind: game.roundWind, seatWind: game.seatWindOf(p), dora: game.doraInd.map((d) => MJ.doraOf(d.t)), ura: [], aka }); return r ? MJ.payments(r, p.seat === game.dealer, false, 0).ron : 0; };
+        const a = pt(c0, p.melds, reds - cutRed), b = pt(best.c, melds, reds);
+        if (b < a) return null; // カンで 役が消えたり、点が下がったりする
+        best.w = w; best.a = a; best.b = b;
+      }
+    }
+    return best;
   };
+  const kanName = (k) => (k.act === 'kakan' ? '加カン' : 'カン');
+  function kanCards(k, best, rch) { // 解説: カンをすすめる時の「おすすめ」と「どうして?」
+    const ten = k.sh === 0, up = k.w != null && k.a && k.b > k.a;
+    return card('★ おすすめ: ' + kanName(k), `<b>${ic(k.t)} ${tn(k.t)}</b> を${kanName(k)}する。<br>${ten ? 'テンパイのまま' : '手を遠ざけずに'}、もう1枚引けます。${up ? `<br>${ic(k.w)}${tn(k.w)}でロンした時の点: ${k.a.toLocaleString('en-US')}点 → <b>${k.b.toLocaleString('en-US')}点</b>` : ''}<br>新しいドラが手に乗れば、もっと高くなります。<br>カンしないなら、${ic(best.t)}${tn(best.t)}を切${rch ? 'ってリーチします' : 'ります'}。`, 'rec')
+      + card('🧠 どうして?(考え方)', ul([
+        ten ? 'カンしても、待ちは減りません。引いた牌で上がれば、<b>嶺上開花</b>の役も付きます。' : `いまは1シャンテン。カンしても、有効牌は減りません(${k.n}枚)。`,
+        'リーチの人がいないので、カンしやすい場面です。',
+        '気を付ける点: 新しいドラは、相手の手にも乗ります。',
+      ]), 'rec');
+  }
   const near100 = (v) => `${(Math.round(v / 100) * 100).toLocaleString('en-US')}点`;
   function tenGain(game, p, an, best, e) { // テンパイの時、e より best の方が はっきり良い所の 言い方(無ければ '')
     if (!valueOk(an, best) || best.sh !== 1 || e.sh !== 1 || best.ukeire.n < e.ukeire.n) return '';
@@ -214,6 +318,17 @@
   }
   const gainWord = (y) => (y.high ? `高い手(<b>${y.name}</b>)を狙える余地が残ります` : `<b>${y.name}</b>を狙える余地が残ります`);
   function valueNote(game, p, an, best) { // ★の理由の ひとこと(有効牌が 同じ枚数の牌が ある時)
+    if (best && best.sh === 0 && !best.noYaku && !an.opps.length) { // テンパイ: 待ちの枚数と 点を ならべて見せる
+      const o = tenRival(game, p, an, best); if (!o) return '';
+      const a = tenView(game, p, an, best), b = tenView(game, p, an, o), rch = game.menzen(p) ? 'リーチして' : '';
+      if (!a.n || !b.n) return '';
+      const pa = tenPt(game, p, an, best), pb = tenPt(game, p, an, o);
+      return `<br>${rch}ロンした時の点は約${pa}です。<br>${tn(o.t)}を切ると、${pa === pb ? '点は同じ' : `約${pb}`}で、あたり牌は${b.n}枚です。${tenWhy(a, b, pa === pb)}`;
+    }
+    { const tp = toiCut(game, p, an, best); if (tp && (tp.open || tp.s7 <= an.minSh)) {
+      const was = starPick(game, p, an, A.byEff(an.evals)[0]), d = was && was.sh === best.sh ? was.ukeire.n - best.ukeire.n : 0, tr = an.c.findIndex((n) => n >= 3);
+      return `<br>${tr >= 0 ? `${tn(tr)}の刻子と` : ''}対子を残すと、${toiAim(tp)}も狙えます。${was && was.t !== best.t && d > 0 ? `<br>${tn(was.t)}を切る方が有効牌は${d}枚多いですが、${an.c[was.t] >= 3 ? '刻子が崩れて' : '対子が減って'}、狙えるのが${tp.open ? '遠くなります' : 'ほぼ七対子だけになります'}。` : ''}`.replace('(2飜)も狙えます', '(2飜)が狙えます');
+    } }
     if (!valueOk(an, best)) return '';
     const was = best.sh === 1 ? yakuPick(game, p, an, A.byEff(an.evals)[0]) : best; // 待ちと点を見て ★を替えた時は、替えた理由を 言う
     if (was !== best) { const g = tenGain(game, p, an, best, was), d = best.ukeire.n - was.ukeire.n; if (g) return `<br>${tn(was.t)}${d ? `より有効牌が<b>${d}枚多く</b>、` : 'と有効牌は同じですが、'}テンパイした時の${g}です。`; }
@@ -236,14 +351,12 @@
       if (d > 0) parts.push(`${lab(best)}の比較: ${nm(best)}を切ると<b>${best.ukeire.n}枚</b>(${icons(best.ukeire.tiles, 6)}) / ${nm(e)}を切ると${e.ukeire.n}枚(${icons(e.ukeire.tiles, 6)})。<b>${d}枚多い</b>ほうが上がりやすい`);
       else if (d < 0) parts.push(`${lab(e)}は${nm(e)}のほうが${-d}枚多いが、ほかの条件(下記)で★を優先`);
       else parts.push(`${lab(best)}の<b>枚数は同じ</b>(${best.ukeire.n}枚)。ここは枚数では差がつきません`);
-      if (best.sh === 0 && e.sh === 0) {
-        const val = (x) => { const c13 = an.c.slice(); c13[x.t]--; const tv = A.tenpaiValue(game, p, c13, an.f, false); return tv; };
-        const vb = val(best), ve = val(e);
-        const hb = vb && vb.best ? vb.best.res.han : 0, he = ve && ve.best ? ve.best.res.han : 0;
-        if (hb !== he) parts.push(`ダマテンの打点は ${nm(best)}を切る→${hb ? hb + '飜' : '役なし'} / ${nm(e)}を切る→${he ? he + '飜' : '役なし'}`);
-      }
+      if (best.sh === 0 && e.sh === 0 && !best.noYaku && !e.noYaku && tenView(game, p, an, best).n && tenView(game, p, an, e).n) {
+        const pa = tenPt(game, p, an, best), pb = tenPt(game, p, an, e), rch = game.menzen(p) ? 'リーチして' : '';
+        parts.push(pa === pb ? `${rch}ロンした時の点は、どちらも約${pa}` : `${rch}ロンした時の点は ${nm(best)}を切る→約${pa} / ${nm(e)}を切る→約${pb}`);
+      } else if (best.sh === 0 && e.sh === 0 && e.noYaku) parts.push(`${nm(e)}を切ると<b>役がなく</b>、ロンで上がれません`);
     }
-    const weak = (x) => /^(孤立|端牌)/.test(x), nb = tileNotes(game, p, an.c, best.t).filter(weak), ne = tileNotes(game, p, an.c, e.t).filter((x) => !weak(x)); // nb: ★を 先に切る理由 / ne: 相手の牌を 残す理由(ドラなど)。 「順子を作りにくいので 残す」とは 言わない
+    const weak = (x) => /^(孤立|端牌)/.test(x), nb = tileNotes(game, p, an.c, best.t).filter(weak), ne = best.sh === 0 && e.sh === 0 ? [] : tileNotes(game, p, an.c, e.t).filter((x) => !weak(x)); // nb: ★を 先に切る理由 / ne: 相手の牌を 残す理由(ドラなど)。 「順子を作りにくいので 残す」とは 言わない
     if (ne.length && !nb.length) parts.push(`${nm(e)}は<b>${ne.join('・')}</b>なので、手に残しておく価値があります`);
     else if (nb.length && !ne.length) parts.push(`${nm(best)}は${nb.join('・')}なので、先に切る候補です`);
     if (an.opps.length && best.danger && e.danger) {
@@ -261,21 +374,29 @@
 
   /* ---------- 「なぜその牌を切るのか」の考え方 ---------- */
   function whyCard(game, p, an, e, eff) {
+    if (e.sh === 0 && !e.noYaku && !an.opps.length) { const o = tenRival(game, p, an, e); if (o && tenView(game, p, an, e).n && tenView(game, p, an, o).n) return tenWhyCard(game, p, an, e, o); }
     const c = an.c, t = e.t, li = [];
     const left = (x) => Math.max(0, 4 - (an.vis[x] || 0));
     const pairs = c.reduce((n, v, i) => n + (v === 2 ? 1 : 0), 0);
     const sh = an.minSh, kp = kokushiPath(an), tie = !!e.ukeire && an.evals.some((x) => x !== e && x.sh === e.sh && x.ukeire.n >= e.ukeire.n); // tie: 同じ枚数の牌が ほかにもある(「多く残るから」とは 言わない)
+    const tp0 = toiCut(game, p, an, e), tpw = tp0 && (tp0.open || tp0.s7 <= sh) ? tp0 : null, sdw = MJ.shantenDetail(c, an.f); // tpw: 対々和の道の★
     if (kp) li.push(`<b>ゴール</b>: いまの手は<b>国士無双</b>(役満)の形がいちばん近いです(1・9・字牌が<b>${kp.kinds}種類</b>そろい、あと<b>${sh}歩</b>)。13種類を1枚ずつ+どれか1つを2枚そろえる役で、ふつうの形(面子4つ+雀頭)では もっと遠くなります。`);
+    else if (tpw) li.push(`<b>ゴール</b>: ${tpw.open ? '' : '「対子7組」の<b>七対子</b>か、'}「刻子4つ+雀頭」の<b>対々和</b>。${tpw.open ? '' : '三暗刻(ポンしない刻子が3つ)になることもあります。'}`);
+    else if (!an.f && sdw.chiitoi === sh && sdw.chiitoi < sdw.std) li.push(`<b>ゴール</b>: いまの手は「対子7組」の<b>七対子</b>がいちばん近い形です(${sh === 0 ? 'テンパイ' : sh + 'シャンテン'})。`);
     else li.push(`<b>ゴール</b>: 上がりは「<b>面子</b>(3枚1組)を4つ+<b>雀頭</b>(同じ牌2枚)を1つ」。いまは<b>${sh === 0 ? 'テンパイ' : sh + 'シャンテン'}</b>。${sh > 0 ? `完成に近づく牌を引ける形ほど良い形です。` : ''}`);
     if (kp && !MJ.isYaochu(t)) li.push(`<b>なぜ${tn(t)}?</b> 2〜8の数牌は、国士無双には使えない牌だからです。これを切ると、1・9・字牌を引くたびに手が進みます。<br><span class="cc-s">13種類そろえるのは むずかしいので、リーチ者がいるときは 無理に狙わず、安全な牌を切って かまいません。</span>`);
-    else if (t >= 27) {
+    else if (tpw) {
+      li.push(`<b>なぜ${tn(t)}?</b> 1枚だけの牌だからです。刻子と対子は、そのまま残します。`);
+      if (tpw.s > 0) li.push(`<b>この後</b>: 対子の牌が出たら<b>ポン</b>もできます。${tpw.open ? '' : 'ポンすると、七対子・三暗刻・リーチは 狙いにくくなりますが、対々和には 近づきます。'}`);
+    } else if (t >= 27) {
       if (c[t] === 1) li.push(`<b>なぜ${tn(t)}?</b> 字牌は<b>順子(連続する3枚)が作れず</b>、使うには同じ牌をあと2枚そろえて刻子にするしかありません(まだ見えていない残りは${left(t)}枚)。他の牌とつながらない孤立牌なので、手を進める力が小さいのです。`);
       else li.push(`<b>なぜ${tn(t)}?</b> 対子を崩しますが、${tie ? 'ほかの候補と 手の進み方は同じです。' : '他に切れる牌より有効牌が多く残るためです。'}`);
     } else if (c[t] === 2) {
       li.push(`<b>なぜ対子を1枚減らす?</b> 雀頭は<b>1組</b>あれば足ります。いま対子が<b>${pairs}組</b>${pairs >= 3 ? 'あり、余りが出ています' : ''}。対子から面子にするには<b>同じ牌をもう1枚</b>引く必要があり、${tn(t)}のまだ見えていない残りは最大${left(t)}枚だけ。`);
       li.push(`一方、連続する牌(例: 4と5)は<b>両側</b>(3と6)のどちらを引いても順子になるので、<b>最大8枚</b>が味方します。だから「ペアを増やす」より「つながる形に広げる」ほうが早く完成します。`);
     } else if (c[t] >= 3) {
-      li.push(`<b>なぜ刻子を崩す?</b> 通常は完成した面子は崩しません。それでも崩すのは、ほかに切れる牌がほとんど無く、これで有効牌が最も多く残るためです。`);
+      if (!an.f && sdw.chiitoi === sh && sdw.chiitoi < sdw.std) li.push(`<b>なぜ刻子を崩す?</b> 七対子は同じ牌を2枚ずつ使う役で、3枚目は余るからです。`);
+      else li.push(`<b>なぜ刻子を崩す?</b> 通常は完成した面子は崩しません。それでも崩すのは、ほかに切れる牌がほとんど無く、これで有効牌が最も多く残るためです。`);
     } else {
       const near = [-2, -1, 1, 2].filter((d) => Math.floor((t + d) / 9) === Math.floor(t / 9) && t + d >= 0 && c[t + d] > 0).length;
       if (!near) li.push(`<b>なぜ${tn(t)}?</b> 前後2つ以内(${tn(t)}の隣と1つ飛ばし)に牌が無い<b>孤立牌</b>。順子を作るには、あと2枚を自力で引かなければならず、完成までがとても遠いからです。`);
@@ -283,10 +404,10 @@
       else li.push(`<b>なぜ${tn(t)}?</b> ほかの牌と比べて、この牌を残しても${tie ? 'つながりが少ないからです。' : 'つながりが少なく、切ったあとの<b>有効牌が多く残る</b>からです。'}`);
     }
     const others = eff.filter((x) => x !== e).slice(0, 2);
-    others.forEach((x) => { const df = diffWhy(game, p, an, e, x); if (df.length) li.push(`<b>${ic(e.t)}${tn(e.t)} と ${ic(x.t)}${tn(x.t)} の違い</b><br><span class="cc-s">${df.join('。<br>')}。</span>`); });
-    if (e.ukeire.n && sh > 0) li.push(`<b>この後</b>: ${icons(e.ukeire.tiles, 6)}のどれかを引くと<b>${sh - 1}シャンテン</b>に進みます。`);
+    if (!tpw) others.forEach((x) => { const df = diffWhy(game, p, an, e, x); if (df.length) li.push(`<b>${ic(e.t)}${tn(e.t)} と ${ic(x.t)}${tn(x.t)} の違い</b><br><span class="cc-s">${df.join('。<br>')}。</span>`); });
+    if (e.ukeire.n && sh > 0 && !tpw) li.push(`<b>この後</b>: ${icons(e.ukeire.tiles, 6)}のどれかを引くと<b>${sh - 1}シャンテン</b>に進みます。`);
     const yao = c.reduce((n, v, i) => n + (MJ.isYaochu(i) ? v : 0), 0);
-    if (MJ.isYaochu(t) && yao <= 5) li.push(`<b>おまけ</b>: 1・9・字牌を減らすと「<b>タンヤオ</b>(1飜)」が付けやすくなります。`);
+    if (MJ.isYaochu(t) && yao <= 5 && !tpw) li.push(`<b>おまけ</b>: 1・9・字牌を減らすと「<b>タンヤオ</b>(1飜)」が付けやすくなります。`);
     return card('🧠 どうして?(考え方)', `<ul class="cc-ul">${li.slice(0, 6).map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
   }
 
@@ -305,7 +426,7 @@
       else if (MJ.isTerminal(t)) parts.push('端の牌(1・9)は順子を作れる形が少ない');
       else parts.push('形が余っている部分です');
     }
-    if (e.ukeire.n) parts.push(`切った後の有効牌は<b>${e.ukeire.n}枚</b>(${icons(e.ukeire.tiles)})`);
+    if (e.ukeire.n) parts.push(`切った後の${e.sh === 0 ? 'あたり牌' : '有効牌'}は<b>${e.ukeire.n}枚</b>(${icons(e.ukeire.tiles)})`);
     return parts.join('。');
   }
 
@@ -356,7 +477,10 @@
       if (grp.every((x) => x >= 2)) { out.push({ pri: 4, n: '一気通貫', t: `${['萬子', '筒子', '索子'][s]}で123・456・789がそろいそう。<b>一気通貫(2飜)</b>の可能性。` }); break; }
     }
     const trip = c.filter((n) => n >= 3).length + p.melds.filter((m) => m.kind !== 'chi').length;
-    if (trip + pairs >= 4 && trip >= 2) out.push({ pri: 4, n: '対々和', t: '刻子・対子が多い手。ポンで進めて<b>対々和(2飜)</b>が狙えます。' });
+    const tpt = c.filter((n) => n >= 3).length, twos = c.filter((n) => n === 2).length, tph = tpt + p.melds.length >= 1 && twos + tpt + p.melds.length >= 5 ? toiPath(game, p, c) : null;
+    if (tph) {
+      out.push(menzen ? { pri: 6, n: '対々和・三暗刻', t: `刻子と対子が${tpt + twos}組あり、ポンして進めると対々和、ポンしないで刻子を3つ作ると三暗刻(どちらも2飜)です。` } : { pri: 6, n: '対々和', t: `ポンした牌と合わせて、刻子と対子が${tpt + twos + p.melds.length}組あり、対々和(2飜)が狙えます。` });
+    } else if (trip + pairs >= 4 && trip >= 2) out.push({ pri: 4, n: '対々和', t: '刻子・対子が多い手。ポンで進めて<b>対々和(2飜)</b>が狙えます。' });
     if (menzen) {
       // 一盃口: 同じ順子を2組
       for (let t = 0; t < 27; t++) if (t % 9 <= 6 && c[t] >= 2 && c[t + 1] >= 2 && c[t + 2] >= 2) { out.push({ pri: 5, n: '一盃口', t: `${ic(t)}${ic(t + 1)}${ic(t + 2)}が2組。門前でテンパイすれば<b>一盃口(1飜)</b>がつきます(鳴くと消えるので門前で進める)。` }); break; }
@@ -438,7 +562,8 @@
     }
     if (st.pickT != null) { const e = an.evals.find((x) => x.t === st.pickT); if (e) best = e; } // 手牌の下の★と 同じ牌にそろえる(考える時間の違いで ずれないように)
     else if (!stance) best = C.teacherPick(game, p, an, best); // 有効牌が同じ枚数なら、打点の余地も見て 選ぶ
-    let recId = best ? best.tile.id : null;
+    const kan = st.kan !== undefined ? st.kan : st.afterCall ? null : C.kanAdvice(game, p, an, opts, best); // カンをすすめる時は、切る牌の★は 付けない
+    let recId = best && !kan ? best.tile.id : null;
 
     // ツモ・役なし
     if (opts.tsumo) {
@@ -465,9 +590,11 @@
 
     const bestCard = () => {
       if (!best) return '';
-      const list = [best].concat(eff.filter((e) => e.t !== best.t)).slice(0, 3);
-      const top = list.map((e) => `<li>${e.t === best.t ? '★' : ''}${ic(e.t)} ${tn(e.t)} → ${e.sh === an.minSh ? `有効牌 ${e.ukeire.n}枚` : `シャンテンが戻る(${e.sh}シャンテン)`}</li>`).join('');
-      return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${reasonFor(game, p, an, best)}。${valueNote(game, p, an, best)}<ul class="cc-ul">${top}</ul><div class="cc-s">「有効牌」=引くとシャンテンが進む牌の残り枚数。多いほど手が進みやすい。</div>`, 'rec') + whyCard(game, p, an, best, eff);
+      if (kan) return kanCards(kan, best, !!st.riichiRec);
+      const list = [best].concat(eff.filter((e) => e.t !== best.t && (best.sh > 0 || e.sh === 0))).slice(0, 3); // テンパイの時は、テンパイになる切り方だけ
+      const top = list.map((e) => `<li>${e.t === best.t ? '★' : ''}${ic(e.t)} ${tn(e.t)} → ${e.sh === an.minSh ? `${e.sh === 0 ? 'あたり牌' : '有効牌'} ${e.ukeire.n}枚` : `シャンテンが戻る(${e.sh}シャンテン)`}</li>`).join('');
+      { const tp = toiCut(game, p, an, best); if (tp && (tp.open || tp.s7 <= an.minSh)) return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。${valueNote(game, p, an, best)}`, 'rec') + whyCard(game, p, an, best, eff); } // 対子と刻子の手: 有効牌の枚数の表より、役の話だけにする
+      return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${reasonFor(game, p, an, best)}。${valueNote(game, p, an, best)}${best.sh === 0 && list.length < 3 && valueNote(game, p, an, best) ? '' : `<ul class="cc-ul">${top}</ul>`}${best.sh === 0 ? '' : '<div class="cc-s">「有効牌」=引くとシャンテンが進む牌の残り枚数。多いほど手が進みやすい。</div>'}`, 'rec') + whyCard(game, p, an, best, eff);
     };
 
     const defenseWarn = () => {
@@ -514,6 +641,7 @@
       const e = info.e, dead = !(e.wl > 0), dbl = isDoubleRiichi(game, p);
       if (dead) body += '<br><b>あたり牌が もう残っていないので、リーチはおすすめしません。</b>';
       else if (e.furiten) body += '<br><b>フリテン(自分で捨てた牌が待ち)なので ロンできません。</b>リーチはおすすめしません。';
+      else if (kan) body += '<br>麻雀先生のおすすめ: <b>先にカンして、もう1枚引いてから リーチ</b>';
       else if (st.riichiRec != null) body += st.riichiRec ? `<br>麻雀先生のおすすめ: <b>${dbl ? 'ダブルリーチ' : 'リーチ'}</b>` : '<br>麻雀先生のおすすめ: <b>今は リーチしない</b>';
       if (info.v) {
         const w = info.v.info.waits;
@@ -765,7 +893,9 @@
     const verdict = (e, kind, idx) => {
       const lines = [];
       lines.push(`シャンテン: ${e.before} → <b>${e.after}</b>${e.after < e.before ? '(1歩前進!)' : '(進まない)'}`);
-      lines.push(e.yaku.ok ? `<span class="good">役: ${e.yaku.why}</span>` : `<span class="bad">${e.yaku.why}</span>`);
+      const toi = kind === 'pon' && brief && brief.rec === 'call' && /対々和/.test(brief.text);
+      if (toi) { lines.length = 0; lines.push('対子と刻子が多い手です。ポンすると、<span class="good"><b>対々和</b>(刻子4つ+雀頭・2飜)</span>に1歩近づきます。'); }
+      else lines.push(e.yaku.ok ? `<span class="good">役: ${e.yaku.why}</span>` : `<span class="bad">${e.yaku.why}</span>`);
       if (e.menzen) lines.push('鳴くと<b>門前</b>でなくなり、リーチ・ピンフ・メンゼンツモ・一盃口が使えなくなります。点数が下がり、守りも弱くなります。');
       let rec;
       if (!e.yaku.ok) rec = '見送り(ノー)がおすすめ';
@@ -781,6 +911,15 @@
     return cards.join('');
   };
 
+  function toiPon(game, p, cnt, t) { // t をポンして 対々和へ進むのが よいか。 → { s: ポンした後 あと何歩, wl: テンパイなら あたり牌の枚数 }
+    const tp = cnt[t] === 2 ? toiPath(game, p, cnt) : null; if (!tp || tp.s7 === 0) return null;
+    const f = p.melds.length + 1, c = cnt.slice(), vis = A.visible(game, p), left = (w) => Math.max(0, 4 - vis[w]); c[t] -= 2;
+    const s = toiSh(c, f); if (s >= tp.s || s > 1) return null;
+    if (s > 0) return { s };
+    let best = null; // テンパイ: あたり牌が いちばん多い切り方(フリテンは のぞく)
+    for (let d = 0; d < 34; d++) { if (!c[d] || d === t) continue; c[d]--; if (toiSh(c, f) === 0) { const w = MJ.waits(c.slice(), f), n = w.reduce((a, x) => a + left(x), 0); if (n && !w.some((x) => x === d || p.discardTypes.has(x)) && (!best || n > best.wl)) best = { s: 0, wl: n }; } c[d]++; }
+    return best;
+  }
   /* 鳴きの確認用の、短いアドバイス(麻雀先生のひとこと)。rec: 'call'=鳴いてOK / 'pass'=見送り */
   C.reactBrief = function (game, p, o) {
     const t = o.tile.t;
@@ -798,11 +937,12 @@
     const riichiOthers = game.players.some((q) => q !== p && q.riichi);
     if (before === 0) return { rec: 'pass', text: 'もうテンパイです。鳴かずに、見送りましょう。' };
     // 鳴いたあとに切る牌まで読んで、ほんとうに得かを調べる
-    const ok = [];
+    const ok = [], toi = o.pon && !riichiOthers ? toiPon(game, p, cnt, t) : null; // toi: 対々和へ進むポン
     let why = null;
     for (const x of evs) {
       const pl = x.e.plan;
       if (!pl) continue;
+      if (toi && x.kind === 'ポン' && pl.yaku.level !== 'sure') { ok.push(Object.assign({}, x, { toi })); continue; }
       if (pl.yaku.level === 'none' || !x.e.yaku.ok) { why = why || '鳴いても役がつかないので、見送りましょう。'; continue; }
       // 役が「確実」でない鳴き(么九牌が残る・テンパイしても役が未定)は勧めない
       if (pl.yaku.level !== 'sure') { why = why || '役がまだ確実ではないので、見送りましょう。'; continue; }
@@ -820,6 +960,7 @@
     if (ok.length) {
       ok.sort((a, b) => b.e.plan.score - a.e.plan.score);
       const g = ok[0], pl = g.e.plan;
+      if (g.toi) return { rec: 'call', kind: 'ポン', idx: g.idx, text: g.toi.s === 0 ? `ポンしてOK! 対々和で役あり、テンパイ(待ち${g.toi.wl}枚)。` : 'ポンしてOK! 対々和に近づきます。' };
       const state = pl.sh === 0 ? `テンパイ(待ち${pl.wl}枚)` : '手が進みます';
       const kk = g.kind;
       return { rec: 'call', kind: kk, idx: g.idx, text: `${kk}してOK! ${pl.yaku.why.replace('鳴くと役がありません', '')}、${state}。` };

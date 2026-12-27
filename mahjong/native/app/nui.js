@@ -204,11 +204,21 @@
   /* 副露: 席ごとの向きで並べ、鳴いた牌は90度回して、鳴かれた相手の側に置く */
   function meldWH(p, w, h) { let L = 0; for (const m of p.melds) { const n = m.tiles.length, ci = calledIdx(p, m); for (let i = 0; i < n; i++) L += (i === ci ? h : w) + 1; L += 6; } return L; }
   function calledIdx(p, m) { if (!m.from && m.from !== 0) return -1; if (m.from < 0 || m.from === p.seat) return -1; const n = m.tiles.length, rel = (m.from - p.seat + 4) % 4; return rel === 3 ? 0 : rel === 1 ? n - 1 : Math.min(1, n - 1); }
-  function drawMelds(p, ax, ay, w, h) { // (ax,ay): 副露の置き場の左上。長さは meldWH
+  const doraTag = (x, y, w, h, str, sz) => { rrect(x, y, w, h, 4, [255, 214, 50]); text(str, x + w / 2, y + Math.round((h - sz) / 2), sz, [30, 20, 0], 1); };
+  function meldDora(p, tags) { // 鳴いた牌の「ドラ」の札。 自分は1枚ずつ、ほかの人は牌が小さいので 組ごとに1つ(2枚以上は「ドラ3」のように 枚数も)
+    if (p.seat === 0) { tags.forEach((q) => q.forEach((b) => doraTag(b.x + b.w - 29, b.y + b.h - 13, 28, 13, 'ドラ', 12))); return; }
+    tags.forEach((q) => {
+      const str = 'ドラ' + (q.length > 1 ? q.length : ''), L = q.length > 1 ? 34 : 27, x0 = Math.min(...q.map((b) => b.x)), x1 = Math.max(...q.map((b) => b.x + b.w)), y0 = Math.min(...q.map((b) => b.y)), y1 = Math.max(...q.map((b) => b.y + b.h));
+      if (p.seat === 2) { doraTag(Math.round((x0 + x1 - L) / 2), y1 - 7, L, 13, str, 12); return; }
+      const x = p.seat === 3 ? 22 : 681, cy = Math.round((y0 + y1) / 2); rrect(x, cy - Math.round(L / 2), 13, L, 4, [255, 214, 50]); gfx.textRot(str, x + 6, cy, 12, 30, 20, 0, p.seat === 3 ? 90 : 270); // 牌と名札の あいだ
+    });
+  }
+  function drawMelds(p, ax, ay, w, h) { // (ax,ay): 副露の置き場の左上。長さは meldWH。 返り値: ドラの牌の場所(組ごと)
+    const g = S.game, isD = (t) => !!(g && g.doraInd && g.doraInd.some((d) => MJ.doraOf(d.t) === t)), tags = [];
     const seat = p.seat, rot0 = [0, 270, 180, 90][seat], horiz = seat === 0 || seat === 2, total = meldWH(p, w, h);
     let pos = 0;
     for (const m of p.melds) {
-      const n = m.tiles.length, ci = calledIdx(p, m);
+      const n = m.tiles.length, ci = calledIdx(p, m), ds = [];
       for (let i = 0; i < n; i++) {
         const side = i === ci, len = side ? h : w, tl = m.tiles[i];
         const off = (seat === 0 || seat === 3) ? pos : total - pos - len; // 席の左から右へ並べた位置 → 画面の位置
@@ -218,10 +228,13 @@
         rot = side ? (rot0 + 90) % 360 : rot0;
         if (m.kind === 'ankan' && (i === 0 || i === 3)) back(bx, by, bw, bh, seat === 0 ? 'self' : seat === 3 ? 'l' : seat === 1 ? 'r' : undefined);
         else tileR(tl.t, bx, by, w, h, tl.red, false, rot);
+        if (isD(tl.t)) ds.push({ x: bx, y: by, w: bw, h: bh });
         pos += len + 1;
       }
+      if (ds.length) tags.push(ds);
       pos += 6;
     }
+    return tags;
   }
   const sideY0 = (p) => { const m = p.melds.length ? meldWH(p, 16, 22) : 0; return m ? Math.min(66, 312 - m - 29 - (13 - 3 * p.melds.length) * 17) : 66; }; // 上家・下家の手牌(伏せ牌)の いちばん上。 副露(下から上へ のびる)と、ツモ牌(上がったときは 8ピクセルずらして 枠つき)が かさならないように
   function drawRiver(g, p) {
@@ -262,7 +275,8 @@
       else if (an.minSh === 0 && pick.sh > 0) say = head + '今のテンパイは上がりにくいので、崩して 作り直します。';
       else say = head + (pick.sh === 0 ? 'テンパイしています。' : 'まだ テンパイでは ありませんが、') + (stc.ev ? '上がれる見込みは 約' + Math.round(stc.pw * 100) + '%、 ロンされる危険は 約' + Math.round(stc.pd * 100) + '%。 前に出ましょう。' : (pick.sh === 0 && pick.wl ? '待ちは あと' + pick.wl + '枚、山は のこり' + g.live.length + '枚。 ' : '') + '手が整っているので、思い切って 勝負しましょう。');
     }
-    return { tile: pick.tile, t: pick.t, sh: pick.sh, n: pick.ukeire ? pick.ukeire.n : 0, label: stc ? stc.label : '', why: stc ? stc.why : '', say, note, broke, riichi: rch, dbl, minSh: an.minSh };
+    const kan = MJ.Coach.kanAdvice(g, p, an, opts, pick); // カンをすすめる時は、牌ではなく カンのボタンに★
+    return { kan, tile: kan ? null : pick.tile, t: pick.t, sh: pick.sh, n: pick.ukeire ? pick.ukeire.n : 0, label: stc ? stc.label : '', why: stc ? stc.why : '', say, note, broke, riichi: rch, dbl, minSh: an.minSh };
   }
   function waitInfoOf(g) { // いまの手牌がテンパイなら、あたり牌と、見えていない残りの枚数
     if (S._wdemo) return S._wdemo; // 試験用: window.__waitDemo(n)
@@ -371,11 +385,12 @@
     while ((m = re.exec(html))) out.push({ title: htmlText(m[1], true), text: htmlText(m[2]) });
     return out;
   }
+  window.__rubyDemo = (t) => richWrap(t, 20, 1e9, 't').map((l) => l.filter((k) => k.r).map((k) => k.s + '=' + k.r)); // 試験用
   window.__coachDemo = (html, tab) => { S.coach = { tab: tab || 0, scroll: 0, cards: parseCards(html) }; dirty(); return S.coach.cards.map((c) => shortTitle(c.title)).join(' | '); }; // 試験用
   function buildCoach() {
     const g = S.game; if (!g) return [];
     try {
-      if (S.self) { const h = S.hint && !S.hint.tsumo ? S.hint : null; const a = MJ.Coach.selfAdvice(g, S.self.p, S.self.opts, Object.assign({}, S.self.st, h ? { pickT: h.t, riichiRec: h.riichi } : null)); return parseCards(a.html); } // 解説の★と 手牌の下の★を そろえる
+      if (S.self) { const h = S.hint && !S.hint.tsumo ? S.hint : null; const a = MJ.Coach.selfAdvice(g, S.self.p, S.self.opts, Object.assign({}, S.self.st, h ? { pickT: h.t, riichiRec: h.riichi, kan: h.kan || null } : null)); return parseCards(a.html); } // 解説の★と 手牌の下の★を そろえる
       if (S.react && S.reactArgs) return parseCards(MJ.Coach.reactAdvice(g, S.reactArgs.q, S.reactArgs.o));
     } catch (e) { print('coach err ' + (e && e.stack || e)); }
     return [];
@@ -399,18 +414,28 @@
     if (!teacherOn()) { text('麻雀先生が「なし」です。右の「麻雀先生」ボタンで「あり」にしてください。', 28, 80, 18, WHITE); text('決定・もどる で とじる', 360, 392, 20, GREY, 1); return; }
     if (!cards.length) { text('あなたの番(または、ポン・チーなどの選択)のときに、開いてください。', 28, 80, 18, WHITE); text('決定・もどる で とじる', 360, 392, 20, GREY, 1); return; }
     const tw = Math.min(110, Math.floor(540 / cards.length));
-    cards.forEach((cd, i) => { const on = c.tab === i; fill(150 + i * (tw + 4), 14, tw, 30, on ? YEL : [60, 90, 80]); { const st = shortTitle(cd.title), sz = fitSz(st, 18, tw - 8, 12); text(st, 150 + i * (tw + 4) + tw / 2, cty(29, sz), sz, on ? BLACK : WHITE, 1); } });
+    cards.forEach((cd, i) => { const on = c.tab === i; fill(150 + i * (tw + 4), 11, tw, 35, on ? YEL : [60, 90, 80]); { const o = rtFit([shortTitle(cd.title)], 18, tw - 6, 12); rtDraw(o, 150 + i * (tw + 4) + Math.round((tw - o.ws[0]) / 2), o.ru ? 24 : cty(28, o.sz), on ? BLACK : WHITE); } });
     const cd = cards[c.tab];
     if (!cd.fit) { // 入りきる いちばん大きな字で(スクロールさせない)。最後まで入らないときだけ、小さな字で、スクロール
-      for (const sz of [26, 24, 22, 20, 18]) {
-        const lines = []; wrapText(cd.title, sz + 2, 650).forEach((l) => lines.push({ t: l, h: 1 })); lines.push({ t: '', h: 0 }); richWrap(cd.text, sz, 650, true).forEach((l) => lines.push({ r: l, h: 0 })); // 本文は 牌の絵(⟦番号⟧)入り
-        const hh = lines.reduce((a2, l) => a2 + (l.h ? Math.round((sz + 2) * 1.4) : Math.round(sz * 1.4)), 0); cd.fit = { sz, lines, hh }; if (hh <= 352) break;
+      // 読みがなは 1枚に1回だけ(場所をとるので)。 20でも入らない長い文は スクロールするので、字は 20のまま、読みがなは 段落ごとに付ける(前の行が 見えなくなるため)
+      for (const [sz, md, gk] of [[26, 'T1', 0.5], [24, 'T1', 0.5], [22, 'T1', 0.4], [20, 'T1', 0.4], [20, 'T1', 0.1], [19, 'T1', 0.1], [20, 't', 0.5]]) {
+        const lines = [], gap = Math.round(sz * gk); richWrap(cd.title, sz + 2, 650, 't').forEach((l) => lines.push({ r: l, h: 1, ht: lineH(sz + 2, lineRu(l)) })); lines.push({ ht: gap }); // 空いた行は 半分の高さ(読みがなの分の 場所を作る)
+        richWrap(cd.text, sz, 650, md).forEach((l) => lines.push(l.length ? { r: l, ht: lineH(sz, lineRu(l)) + 2 } : { ht: gap })); // 本文は 牌の絵(⟦番号⟧)入り
+        const hh = lines.reduce((a2, l) => a2 + l.ht, 0); cd.fit = { sz, lines, hh }; if (hh <= 322) break; /* 322: 窓の中で 見える高さ。 これより大きいと 最後の行が 半分 切れる */
       }
     }
     const F = cd.fit, top = c.scroll || 0; let y = 54; gfx.clip(10, 50, 700, 330);
-    F.lines.slice(top).forEach((l) => { if (l.r) richDraw([l.r], 28, y, F.sz, WHITE); else text(l.t, 28, y, l.h ? F.sz + 2 : F.sz, l.h ? YEL : WHITE); y += l.h ? Math.round((F.sz + 2) * 1.4) : Math.round(F.sz * 1.4); }); gfx.clip();
+    for (const l of F.lines.slice(top)) { if (y + l.ht > 380) break; if (l.r) richDraw([l.r], 28, y, l.h ? F.sz + 2 : F.sz, l.h ? YEL : WHITE); y += l.ht; } gfx.clip(); // 入りきらない行は 半分だけ 出さない
     text(F.hh > 322 ? '← → カードをえらぶ   ↑ ↓ つづきを読む▼   決定・もどる とじる' : '← → カードをえらぶ     決定・もどる とじる', 360, 392, 18, GREY, 1); // 「つづき」を 別の場所に出すと「とじる」に重なる
   }
+  /* 読みがなつきの1行(麻雀先生の板)。 y は 文字の上の端で、読みがなは その上に出る。 parts: 部品に分けて渡すと、実機で 作りおきを使える */
+  const rtC = {}; let rtN = 0;
+  const rtW = (ln, sz) => ln.reduce((a, tk) => a + (tk.r ? Math.max(gfx.measure(tk.s, sz), gfx.measure(tk.r, rsz(sz))) : gfx.measure(tk.s, sz)), 0);
+  function rtFit(parts, sz, maxw, min) { const k = parts.join('|') + '#' + sz + '#' + maxw; if (rtC[k]) return rtC[k]; if (++rtN > 80) { Object.keys(rtC).forEach((q) => delete rtC[q]); rtN = 1; } let o; for (;;) { const ps = parts.map((q) => richWrap(q, sz, 1e9, 't')[0]), ws = ps.map((l) => rtW(l, sz)); o = { ps, ws, sz, ru: ps.some(lineRu) }; if (sz <= min || ws.reduce((a, b) => a + b, 0) <= maxw) break; sz--; } return (rtC[k] = o); }
+  function rtDraw(o, x, y, col, noRu) { // 板は 高さに余裕がないので、読みがなは 小さめ(11まで)で、文字の すぐ上
+    const rs = Math.min(11, rsz(o.sz)); o.ps.forEach((l) => { let run = ''; const flush = () => { if (run) { text(run, x, y, o.sz, col); x += gfx.measure(run, o.sz); run = ''; } }; l.forEach((tk) => { if (!tk.r || noRu) { run += tk.s; return; } flush(); const w0 = gfx.measure(tk.s, o.sz), w = Math.max(w0, gfx.measure(tk.r, rs)); text(tk.r, x + w / 2, y - rs, rs, col, 1); text(tk.s, x + Math.round((w - w0) / 2), y, o.sz, col); x += w; }); flush(); });
+  }
+  const opTop = (g) => { const op = g.players[2]; let t = 1e9; op.discards.forEach((d, i) => { t = Math.min(t, riverPos(2, i, op).y); }); return t; }; // 対面の捨て牌の いちばん上
   const fitSz = (str, sz, maxw, min) => { while (sz > min && gfx.measure(str, sz) > maxw) sz--; return sz; }; // 幅に入るまで、字を小さくする
   let tBot = 0; // 画面の上に出した麻雀先生の板の 下の端(出ていない時は 0)。 対面の吹き出しは、その下へ
   function drawTeacher(g) {
@@ -419,31 +444,32 @@
      if (S.wnote && __now() < S.wnote.until && S.game && S.game.watching) { const w = S.wnote; panel(6, 262, 700, 74, 10, [6, 44, 26], [255, 220, 40], 2, 240); text('麻雀先生の解説', 18, 266, 16, YEL); text(w.a, 18, 286, fitSz(w.a, 21, 676, 15), WHITE); text(w.b, 18, 312, fitSz(w.b, 18, 676, 14), [200, 225, 205]); return; } // 観戦中: CPUが捨てた理由
     // 板は 画面の上に出す: 自分の捨て牌を かくさない。 透かすと 字が読みにくいので、透かさない
     const G = [6, 44, 26], EDGE = [255, 220, 40], box = (ht) => { tBot = 1 + ht; panel(70, 1, 566, ht, 10, G, EDGE, 2, 255); };
-    if ((!h || !s || s.row !== 0) && !S.react && S.tmsg && __now() < S.tmsg.until) { box(64); tFace('advice', 'm' + S.tmsg.until, 76, 3, 60); text('麻雀先生', 144, 5, 16, YEL); text(S.tmsg.text, 144, 27, fitSz(S.tmsg.text, 21, 480, 16), WHITE); return; }
-    if (!h || !s || s.row !== 0) return;
+    if ((!h || !s || s.row !== 0) && !S.react && S.tmsg && __now() < S.tmsg.until) { box(64); tFace('advice', 'm' + S.tmsg.until, 76, 3, 60); text('麻雀先生', 144, 3, 16, YEL); rtDraw(rtFit([S.tmsg.text], 21, 480, 16), 144, 34, WHITE); return; }
+    const two = (face, k, p1, p2) => { const a = rtFit(p1, 24, 484, 18), b = rtFit(p2, 19, 484, 14), hi = b.ru && opTop(g) > 76; box(hi ? 72 : 60); tFace(face, k, 76, hi ? 9 : 3, 56); rtDraw(a, 144, 14, YEL); rtDraw(b, 144, hi ? 49 : 38, WHITE, !hi); }; // 2行の板。 対面の捨て牌が 3段目に届いたら、下の行の 読みがなは 出さずに 低くする
+    if (!h || !s || (s.row !== 0 && !h.kan)) return; // カンのすすめは、ボタンを選んでいる間も 出しておく
     if (h.tsumo) { box(60); tFace('ok', 'tsumo', 76, 3, 56); text('★ ツモで 上がれます!', 144, 5, 24, YEL); text('「ツモ」ボタンを 押しましょう。', 144, 34, 19, WHITE); return; }
+    if (h.kan) { two('ok', 'k' + h.kan.t, ['★ おすすめ: ', MJ.tileName(h.kan.t) + (h.kan.act === 'kakan' ? ' を加カン' : ' をカン')], [(h.kan.sh === 0 ? 'テンパイのまま' : '手を遠ざけずに') + '、もう1枚引けて ドラも増えます']); return; }
     const act = h.riichi ? (h.dbl ? ' を切ってダブルリーチ' : ' を切ってリーチ') : ' を切る';
     const l1 = '★ おすすめ: ' + MJ.tileName(h.t) + act, key = 'h' + h.t + (h.riichi ? 'r' : '');
     if (h.say) { // リーチを受けているとき: 理由つきの 横長の板
       const wr = (str, sz, mw) => { const o = []; let c = ''; for (const ch of str) { if (gfx.measure(c + ch, sz) > mw) { o.push(c); c = ch; } else c += ch; } if (c) o.push(c); return o; };
-      const op = S.game.players[2]; let top = 1e9; op.discards.forEach((d, i) => { top = Math.min(top, riverPos(2, i, op).y); }); // 対面の捨て牌の いちばん上
+      const top = opTop(S.game), rl = richWrap(h.say, 19, 612, 't'), rH = rl.reduce((a, l) => a + (lineRu(l) ? 29 : 22), 0), up = 2 + 47 + rH <= top ? 14 : 0, rOk = 2 + 33 + up + rH <= top; // rOk: 読みがなを付けても、対面の捨て牌に かからない / up: 上の行にも 付けられる
       let ls = wr(h.say, 19, 612), ht = 62 + 25 * (ls.length - 1);
+      if (rOk) ht = 33 + up + rH;
       const low = 2 + ht > top; // ふつうの高さだと 対面の捨て牌に かかる(3段目が できた)ときは、行を詰めて 低くする。 字の大きさは 変えない
       if (low) { ls = wr(h.say, 19, 694); ht = 42 + 18 * (ls.length - 1); } // 2行で 下の端が 61(対面の3段目の すぐ上)
       const X = low ? 3 : 6, W = low ? 714 : 708, hx = low ? 38 : 82;
       const Y = low ? 1 : 2; tBot = Y + ht; panel(X, Y, W, ht, 10, G, EDGE, 2, 255); if (low) tFace('ok', key, 9, 2, 23); else tFace('ok', key, 12, 8, 60);
       let right = X + W - 8; // 対面の名札が かくれるので、だれが リーチしているかを 板にも出す
       const who = S.game.players.map((q, i) => (i && q.riichi ? ['', '下家', '対面', '上家'][i] : '')).filter(Boolean).join('・');
-      if (who) { const t = who + ' リーチ中', tw = Math.ceil(gfx.measure(t, 19)) + 20; right -= tw; rrect(right, low ? 3 : 5, tw, low ? 21 : 25, 8, [190, 40, 30]); text(t, right + tw / 2, low ? 4 : 8, 19, WHITE, 1); }
+      if (who) { const o = rtFit([who + ' リーチ中'], 19, 300, 19), ru = rOk && up, tw = Math.ceil(ru ? o.ws[0] : gfx.measure(who + ' リーチ中', 19)) + 20; right -= tw; rrect(right, low ? 3 : 5, tw, low ? 21 : ru ? 34 : 25, 8, [190, 40, 30]); rtDraw(o, right + 10, low ? 4 : ru ? 17 : 8, WHITE, !ru); }
+      if (rOk) { rtDraw(rtFit([l1], 24, right - 8 - hx, 18), hx, up || 4, YEL, !up); let y = 29 + up; rl.forEach((l) => { const ru = lineRu(l); rtDraw({ ps: [l], sz: 19 }, 82, y + (ru ? 9 : 0), WHITE); y += ru ? 29 : 22; }); return; }
       text(l1, hx, low ? 1 : 6, fitSz(l1, 24, right - 8 - hx, 18), YEL);
       ls.forEach((ln, i) => text(ln, low ? 14 : 82, low ? 24 + i * 18 : 37 + i * 25, 19, WHITE));
       return;
     }
-    const l2 = h.broke ? '役がないので、テンパイを くずします' : h.note ? 'テンパイですが、' + h.note : (h.sh === 0 ? 'テンパイです' : 'あと' + h.sh + '歩で テンパイ') + (h.n && h.sh <= 1 ? '。 前に進める牌が あと' + h.n + '枚' : ''); // 数が大きすぎるとき(まだ遠いとき)は 出さない // むずかしい言葉(受け入れ)は使わない
-    box(60); tFace('ok', key, 76, 3, 56);
-    const run = (parts, x, y, sz, col) => { let cx = x; parts.forEach((q) => { text(q, cx, y, sz, col); cx += gfx.measure(q, sz); }); }; // 文章を部品に分けて描く: 毎回ちがう文字の並びを 1行まるごと作ると 実機で 重い(0.2秒ほど)。 部品なら、2回目から 作りおきを使える
-    const p1 = ['★ おすすめ: ', MJ.tileName(h.t), act], p2 = h.broke ? ['役がないので、テンパイを くずします'] : h.note ? ['テンパイですが、', h.note] : h.sh === 0 ? ['テンパイです'] : ['あと', String(h.sh), '歩で テンパイ'].concat(h.n && h.sh <= 1 ? ['。 前に進める牌が あと', String(h.n), '枚'] : []);
-    run(p1, 144, 5, fitSz(l1, 24, 484, 18), YEL); run(p2, 144, 34, fitSz(l2, 19, 484, 14), WHITE);
+    // 文章を部品に分けて描く: 毎回ちがう文字の並びを 1行まるごと作ると 実機で 重い(0.2秒ほど)。 部品なら、2回目から 作りおきを使える / 残り枚数は、数が大きすぎるとき(まだ遠いとき)は 出さない。 むずかしい言葉(受け入れ)は使わない
+    two('ok', key, ['★ おすすめ: ', MJ.tileName(h.t), act], h.broke ? ['役がないので、テンパイを くずします'] : h.note ? ['テンパイですが、', h.note] : h.sh === 0 ? ['テンパイです'] : ['あと', String(h.sh), '歩で テンパイ'].concat(h.n && h.sh <= 1 ? ['。 前に進める牌が あと', String(h.n), '枚'] : []));
   }
 
   /* ---------- 軽い動き(牌が河へ飛ぶ・配牌・札の拡大) ---------- */
@@ -603,9 +629,10 @@
     cached(1, okey, () => {
     // 副露
     // 対面の副露は、長い時は左へ寄せる(右の席の名札 x=644 の下に隠れないように)
-    drawMelds(P[2], Math.min(520, 640 - meldWH(P[2], 16, 22)), 34, 16, 22); drawMelds(P[3], 3, 312 - meldWH(P[3], 16, 22), 16, 22); drawMelds(P[1], 694, 312 - meldWH(P[1], 16, 22), 16, 22);
+    const mt2 = drawMelds(P[2], Math.min(520, 640 - meldWH(P[2], 16, 22)), 34, 16, 22), mt3 = drawMelds(P[3], 3, 312 - meldWH(P[3], 16, 22), 16, 22), mt1 = drawMelds(P[1], 694, 312 - meldWH(P[1], 16, 22), 16, 22);
     // 名札(横長の板)
     drawBar(g, P[2], 190, 3, 322, 28, 0); drawBar(g, P[3], 35, 21, 27, 280, 90); drawBar(g, P[1], 643, 21, 27, 280, 270); drawBar(g, P[0], 446, 317, 262, 34, 0);
+    meldDora(P[2], mt2); meldDora(P[3], mt3); meldDora(P[1], mt1); // 名札の光る枠の下に かくれないよう、名札のあとに描く
     // 季節牌(花牌)をもっている人は、名札のそばに小さく並べる
     P.forEach((p) => { const fl = p.flowers || []; fl.forEach((f, i) => { const [fx, fy] = p.seat === 0 ? [448 - (i + 1) * 20, 324] : p.seat === 2 ? [518 + i * 20, 5] : p.seat === 3 ? [36 + i * 20, 304] : [640 + i * 20, 304]; tile(f.t, fx, fy, 16, 22, false); }); });
     if (!S.deal) { // 配牌のあいだは、中央の情報を出さない(山の輪を見せるため)
@@ -770,10 +797,10 @@
     L.forEach((o) => { if (!o.sel && !o.hl) one(o); });
     L.forEach((o) => { if (o.sel || o.hl) one(o); }); // 枠のある牌は、あとから描く(となりの牌に、枠が隠れないように)
     if (!p.drawn && DS.sorted && hs.length % 3 === 1 && !S.result) { const px = handX(hs.length, true), onSlot = !s && !S.react && !S.side && S.mode === 'game' && !S.deal && S.curIdx != null && S.curIdx >= hs.length; if (onSlot) { rrect(px - 3, HY - 3, HW + 6, HH + 6, 5, YEL); rrect(px, HY, HW, HH, 4, [60, 70, 60]); } else rrect(px, HY, HW, HH, 4, [0, 0, 0], 95); } // 14枚目の場所(まだ引いていない)。カーソルがあれば、そこに残る // まだ引いていない14枚目の場所に、黒い半透明の影(Edge版と同じ)
-    drawMelds(p, 713 - meldWH(p, 31, 40), 398, 31, 40);
+    meldDora(p, drawMelds(p, 713 - meldWH(p, 31, 40), 398, 31, 40));
     if (s) {
       const bw = b0w(s.btns), tot = s.btns.length * bw + (s.btns.length - 1) * 14; let bx = Math.round(360 - tot / 2); // 雀卓の中央、自牌のすぐ上に、大きく出す
-      if (!(s.rm && s.row === 0)) s.btns.forEach((b, i) => { actBtn(bx, 332, bw, 44, b.label, b.sub || '', s.row === 1 && s.idx === i, false, b.act, b.subCol); bx += bw + 14; });
+      if (!(s.rm && s.row === 0)) s.btns.forEach((b, i) => { actBtn(bx, 332, bw, 44, b.label, b.sub || '', s.row === 1 && s.idx === i, false, b.act, b.subCol, teacherOn() && !!(S.hint && S.hint.kan && S.hint.kan.act === b.act && S.hint.kan.t === b.t)); bx += bw + 14; });
       if (s.rm && s.row === 0) { rrect(8, 318, 264, 60, 8, [0, 0, 0], 215); text('リーチする牌を選んで決定', 140, 324, 20, YEL, 1); text('もどる: やめる', 140, 351, 20, WHITE, 1); } // 案内は 捨て牌の左の 空いた所へ: 自分の捨て牌に かぶせない
     }
     if (S.react) {
@@ -2126,16 +2153,24 @@
   const CREAM = [244, 241, 228], GREEN = [44, 90, 26], GREEN2 = [30, 66, 18], INK = [28, 28, 24], QRED = [226, 62, 42];
   let rubyRE = null, rubyN = -1;
   function rubyMatch() { const d = (MJ.Ruby && MJ.Ruby.dict) || {}, ks = Object.keys(d); if (ks.length !== rubyN) { rubyN = ks.length; ks.sort((a, b) => b.length - a.length); rubyRE = ks.length ? new RegExp(ks.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null; } return rubyRE; }
+  /* 麻雀先生の板・解説の窓だけで使う 読みがな(MJ.Ruby の辞書に足す) */
+  const T_RUBY = { 役: 'やく', 端牌: 'はしはい', 打牌: 'だはい', 安全牌: 'あんぜんはい', 么九: 'やおちゅう', 他家: 'たーちゃ', 上家: 'かみちゃ', 下家: 'しもちゃ', 対面: 'といめん', 無スジ: 'むすじ', 半スジ: 'はんすじ', 加カン: 'かかん', 暗カン: 'あんかん', 一色手: 'いっしょくて', 染め手: 'そめて', 打点: 'だてん', 高打点: 'こうだてん', 良形: 'りょうけい', 悪形: 'あくけい', 供託: 'きょうたく', 罰符: 'ばっぷ', 飜数: 'はんすう', 白發中: 'はくはつちゅん', 混一色: 'ほんいつ', 清一色: 'ちんいつ', 場に: 'ばに',
+    孤立: 'こりつ', 警戒: 'けいかい', 候補: 'こうほ', 崩す: 'くずす', 崩し: 'くずし', 崩れ: 'くずれ', 崩さ: 'くずさ', 隣: 'となり', 隣接: 'りんせつ', 終盤: 'しゅうばん', 慎重: 'しんちょう', 維持: 'いじ', 互角: 'ごかく', 天秤: 'てんびん', 禁物: 'きんもつ', 厳禁: 'げんきん', 押し引き: 'おしひき', 揃え: 'そろえ', 脅威: 'きょうい', 間際: 'まぎわ', 控え: 'ひかえ', 稼げ: 'かせげ', 余地: 'よち', 薄め: 'うすめ', 薄い: 'うすい', 途中経過: 'とちゅうけいか', 自力: 'じりき' };
+  let tRE = null, tN = -1, tDict = {};
+  function tRuby() { const d = (MJ.Ruby && MJ.Ruby.dict) || {}, n = Object.keys(d).length; if (n !== tN) { tN = n; tDict = Object.assign({}, d, T_RUBY, { 東: 'とん', 南: 'なん', 西: 'しゃー', 北: 'ぺー', 白: 'はく', 發: 'はつ', 中: 'ちゅん' });
+    const one = /^[東南西北白發中]$/, ks = Object.keys(tDict).filter((k) => !one.test(k)).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    tRE = new RegExp(ks.join('|') + '|(?<![一-鿿ぁ-んァ-ヶー])[東南西北白發中](?=\\s?(?:[をはがとの・→、。))??]|で(?!す)|$))', 'g'); } return tRE; } // 字牌の1文字は、牌の名前として 出てくるときだけ(「真ん中」「この中で」「リーチ中」には 付けない)
   const rsz = (sz) => Math.max(10, Math.round(sz * 0.5));
   const tileK = () => (S.mode === 'quiz' || S.coach ? [0.92, 1.26] : [0.8, 1.12]); // 文章の中の牌の絵の大きさ(文字の大きさ×): クイズでは 少しだけ 大きく(行の高さ 1.28 に おさまる)
-  function richWrap(str, sz, maxw, noRuby) { // 文字・牌の絵(⟦番号⟧)・ふりがなつきの言葉を、幅に収まるように、行に分ける
-    const lines = []; const tw = Math.round(sz * tileK()[0]), dict = (MJ.Ruby && MJ.Ruby.dict) || {}, re = noRuby ? null : rubyMatch();
+  function richWrap(str, sz, maxw, noRuby) { // noRuby: true = ふりがなを付けない / 't' = 麻雀先生用(言葉を足した辞書。 同じ言葉は 1段落に1回だけ。 'T1' = 全体で1回だけ)
+    // 文字・牌の絵(⟦番号⟧)・ふりがなつきの言葉を、幅に収まるように、行に分ける
+    const lines = []; const tw = Math.round(sz * tileK()[0]), T = noRuby === 't' || noRuby === 'T1', once = {}, re = T ? tRuby() : noRuby ? null : rubyMatch(), dict = T ? tDict : (MJ.Ruby && MJ.Ruby.dict) || {};
     String(str).split('\n').forEach((para) => {
-      let cur = [], w = 0;
+      let cur = [], w = 0; const done = noRuby === 'T1' ? once : {};
       const push = (tk, ww) => { if (w + ww > maxw && cur.length && !(tk.s && tk.s.length === 1 && '。、,.」』)）!?!?…ー'.includes(tk.s))) { lines.push(cur); cur = []; w = 0; } cur.push(tk); w += ww; }; // 「。」などが、行の先頭に1つだけ残らないように
       para.split(/(⟦\d+⟧)/).filter((x) => x !== '').forEach((seg) => {
         const m = /^⟦(\d+)⟧$/.exec(seg); if (m) { push({ tile: +m[1] }, tw + 2); return; }
-        let last = 0; if (re) { re.lastIndex = 0; let mm; while ((mm = re.exec(seg))) { const nx = seg[mm.index + mm[0].length]; if (nx === '(' || nx === '(') continue; for (const ch of seg.slice(last, mm.index)) push({ s: ch }, gfx.measure(ch, sz)); const rd = dict[mm[0]]; push({ s: mm[0], r: rd }, Math.max(gfx.measure(mm[0], sz), gfx.measure(rd, rsz(sz)))); last = mm.index + mm[0].length; } }
+        let last = 0; if (re) { re.lastIndex = 0; let mm; while ((mm = re.exec(seg))) { const nx = seg[mm.index + mm[0].length]; if (T ? done[mm[0]] || /^[((][ぁ-んァ-ヶー]+[))]/.test(seg.slice(mm.index + mm[0].length)) : nx === '(' || nx === '(') continue; if (mm[0] === '子' && /[一-鿿]/.test(seg[mm.index - 1] || '')) continue; /* 「様子」など */ done[mm[0]] = 1; for (const ch of seg.slice(last, mm.index)) push({ s: ch }, gfx.measure(ch, sz)); const rd = dict[mm[0]]; push({ s: mm[0], r: rd }, Math.max(gfx.measure(mm[0], sz), gfx.measure(rd, rsz(sz)))); last = mm.index + mm[0].length; } }
         for (const ch of seg.slice(last)) push({ s: ch }, gfx.measure(ch, sz));
       });
       lines.push(cur);
@@ -3909,7 +3944,7 @@
         else s.idx = wrap(s.idx + step, n);
         if (s.row === 0) S.partialKey = true;
       } else if (k === 'up') { // ボタンがあるとき: どの牌からでも、上でボタン(リーチなど)へ。ないとき: 1枚目の牌へ
-        if (s.row === 0 && s.btns.length) { s.back = s.idx; s.row = 1; const ri = s.btns.findIndex((b) => b.act === 'riichi'); s.idx = ri >= 0 ? ri : 0; }
+        if (s.row === 0 && s.btns.length) { s.back = s.idx; s.row = 1; const hk = teacherOn() && S.hint && S.hint.kan, ri = s.btns.findIndex((b) => (hk ? b.act === hk.act && b.t === hk.t : b.act === 'riichi')); s.idx = ri >= 0 ? ri : 0; }
         else if (s.row === 0) { s.idx = 0; S.partialKey = true; }
       }
       else if (k === 'down') { if (s.row === 1) { s.row = 0; s.idx = Math.min(s.back != null ? s.back : tiles.length - 1, tiles.length - 1); } else { s.idx = tiles.length - 1; S.partialKey = true; } } // 下: ボタンからは、もといた牌へ。牌の上では、いちばん右の牌(14枚目。まだ引いていなければ13枚目)へ
@@ -4006,7 +4041,7 @@
         opts.kakan.forEach((t) => btns.push({ label: '加カン ' + MJ.tileName(t), act: 'kakan', t }));
         S.side = null; S.coach = null;
         tl('self-start'); S.hint = null; if (teacherOn() && !p.riichi && !g.fast) { const ta = __now(); try { S.hint = teacherAdvice(g, p, opts); } catch (e) { print('teacher err ' + e); } tl('advice ' + Math.round(__now() - ta) + 'ms'); }
-        S.self = { p, opts, t0: __now(), st: st || {}, res, tiles, btns, rm: false, back: (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1), row: (opts.tsumo || btns.some((b) => b.act === 'riichi')) ? 1 : 0, idx: opts.tsumo ? 0 : btns.some((b) => b.act === 'riichi') ? btns.findIndex((b) => b.act === 'riichi') : (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1) };
+        S.self = { p, opts, t0: __now(), st: st || {}, res, tiles, btns, rm: false, back: (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1), row: (opts.tsumo || btns.some((b) => b.act === 'riichi')) ? 1 : 0, idx: opts.tsumo ? 0 : S.hint && S.hint.kan && btns.some((b) => b.act === 'riichi') ? btns.findIndex((b) => b.act === S.hint.kan.act && b.t === S.hint.kan.t) : btns.some((b) => b.act === 'riichi') ? btns.findIndex((b) => b.act === 'riichi') : (S.curIdx != null && !p.riichi ? Math.min(S.curIdx, tiles.length - 1) : tiles.length - 1) };
         dirty();
       });
     },
@@ -4249,7 +4284,7 @@
     gfx.view(S.vx, S.vy);
     if (S.mode === 'title') drawTitle(); else if (S.mode === 'menu') drawHome(); else if (S.mode === 'dbg') drawDbg(); else if (S.mode === 'logs') drawLogs(); else if (S.mode === 'logview') drawLogView(); else if (S.mode === 'settings') drawSettings(); else if (S.mode === 'promo') drawPromo(); else if (S.mode === 'rules') drawRules(); else if (S.mode === 'slots') { gfx.clear(32, 74, 60); drawSlots(); drawBack(80); }
     else if (S.game && S.cutin && S.ciSnap === S.cutin && typeof gfx.grab === 'function') { gfx.clear(32, 74, 60); gfx.layer(27); } // カットインの間は、卓の絵を 1枚にして貼るだけ(毎コマ 卓ぜんぶを描かない)
-    else if (S.game) { gfx.clear(32, 74, 60); drawTable(S.game); drawUra(); if (inGame) { fill(720, 0, 112, 468, [28, 32, 34]); gfx.view(0, 20); drawSide(S.game); if (S.coach) drawCoach(); gfx.view(0, 0); } }
+    else if (S.game) { gfx.clear(32, 74, 60); drawTable(S.game); drawUra(); if (inGame) { fill(720, 0, 112, 468, [28, 32, 34]); gfx.view(0, 20); drawSide(S.game); if (S.coach) { gfx.view(0, 0); fill(0, 0, 720, 468, [0, 0, 0], 150); gfx.view(0, 20); drawCoach(); } gfx.view(0, 0); } } // 解説の間は 後ろの卓を暗くする: 卓の上の 先生の板や「リーチ中」と 同じ明るさだと、見分けがつかない
     if (S.rankP) drawRankP();
     if (S.result) { drawResult(S.result); drawResSay(); if (__auto && globalThis.__shotDir) gfx.shot(__shotDir + '/res' + (++S.shotN) + '.bmp'); }
     if (__auto && globalThis.__shotDir && (S.react || (S.self && S.self.btns.length)) && S.shotR < 6) { gfx.shot(__shotDir + '/act' + (++S.shotR) + '.bmp'); }

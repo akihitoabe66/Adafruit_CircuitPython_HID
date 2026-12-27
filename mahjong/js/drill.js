@@ -144,6 +144,7 @@
       if (an.minSh < 1 || an.minSh > 2 || an.evals.length < 6) continue;
       const rank = A.byEff(an.evals);
       const best = MJ.Coach.teacherPick(g, g.players[0], an, rank[0]); // 同じ枚数の時の 選び方は、麻雀先生と そろえる
+      if (MJ.Coach.toitoiPick(g, g.players[0], an, rank[0])) continue; // 有効牌の枚数で 答えを決める問題なので、役を優先する手(対子と刻子の手)は 出さない
       const second = rank.find((e) => A.effScore(e) < A.effScore(best) - 0.01);
       if (!second || A.effScore(best) - A.effScore(second) < 4) continue;
       return {
@@ -294,7 +295,7 @@
       const evs = usable.map((o) => ({ o, ev: A.callEval(g, me, o.kind, cd.t, o.use, true) }));
       const offer = (xs) => ({ pon: xs.some((o) => o.kind === 'pon'), chi: xs.filter((o) => o.kind === 'chi').map((o) => ({ use: o.use })), kan: false, ron: false, tile: offered });
       const brief = MJ.Coach.reactBrief(g, me, offer(usable)); // 正解は、対局中の 麻雀先生と 同じ判断
-      if (!brief) continue;
+      if (!brief || (brief.rec === 'call' && /対々和/.test(brief.text))) continue; // 対々和へのポンは、下の説明(鳴いた時点の役)と 合わないので 出さない
       const wantCall = brief.rec === 'call';
       if (tries < 400 && wantCall !== (target === 'call')) continue; // 問題の偏りを避ける: 鳴く・見送るを 半分ずつ
       const labels = evs.map((x, i) => ({ id: 'c' + i, label: x.o.kind === 'pon' ? `ポン(${ic(cd.t)}${ic(cd.t)}+${ic(cd.t)})` : `チー(${ic(x.o.use[0])}${ic(x.o.use[1])}+${ic(cd.t)})`, x }));
