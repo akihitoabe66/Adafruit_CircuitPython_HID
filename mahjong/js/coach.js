@@ -148,12 +148,64 @@
     const d = A.effScore(a) - A.effScore(b);
     return Math.abs(d) < 1e-9 ? 0 : d;
   }
-  C.teacherPick = function (game, p, an, pick) { // いまの★(pick)と 有効牌が同じ枚数の中で、役の順に 選ぶ
+  function yakuPick(game, p, an, pick) { // いまの★(pick)と 有効牌が同じ枚数の中で、役の順に 選ぶ
     if (!valueOk(an, pick)) return pick;
     let best = pick;
     for (const x of rivals(an, pick)) if (x.adj >= pick.adj - 1e-9 && better(game, p, an, x, best) > 0) best = x;
     return best;
+  }
+  /* テンパイした時の 待ちの広さと点(1シャンテンの時だけ)。 有効牌を1枚引いて、(待ちの枚数 × リーチしてロンした時の点) が いちばん大きい切り方をした時の 平均。
+     裏ドラ・一発は 数えない(見えないもの・運のものは 見ない) */
+  function tenpaiView(game, p, an, e) { // → { wait: 待ちの枚数の平均, pt: 1回あがった時の点の平均, v: 8枚待ちに直した点 }
+    if (e.tenv) return e.tenv;
+    const c = an.c.slice(), dora = game.doraInd.map((d) => MJ.doraOf(d.t)), sw = game.seatWindOf(p), dealer = p.seat === game.dealer, memo = an.ptMemo || (an.ptMemo = new Map());
+    const point = (w) => { // c(13枚)で w を ロンした時の点
+      c[w]++; const key = c.join('') + w; let v = memo.get(key);
+      if (v === undefined) { const r = MJ.evaluate({ counts: c.slice(), melds: [], winTile: w, tsumo: false, riichi: true, ippatsu: false, roundWind: game.roundWind, seatWind: sw, dora, ura: [], aka: 0 }); v = r ? MJ.payments(r, dealer, false, 0).ron : 0; memo.set(key, v); }
+      c[w]--; return v;
+    };
+    c[e.t]--;
+    let sum = 0, wsum = 0, wt = 0;
+    for (const t of e.ukeire.tiles) {
+      const left = 4 - an.vis[t]; if (left <= 0) continue;
+      c[t]++;
+      let bv = 0, bw = 0;
+      for (let x = 0; x < 34; x++) {
+        if (!c[x]) continue; c[x]--;
+        if (MJ.shanten(c, 0) === 0) {
+          let v = 0, n = 0;
+          for (const w of MJ.waits(c, 0)) { const m = 4 - an.vis[w] - (w === t ? 1 : 0); if (m > 0) { const q = point(w); if (q) { v += m * q; n += m; } } }
+          if (v > bv) { bv = v; bw = n; }
+        }
+        c[x]++;
+      }
+      c[t]--; sum += left * bv; wsum += left * bw; wt += left;
+    }
+    return (e.tenv = { wait: wt ? wsum / wt : 0, pt: wsum ? sum / wsum : 0, v: wt ? sum / wt / 8 : 0 });
+  }
+  const TEN_W = 2 / 1000;
+  C.teacherPick = function (game, p, an, pick) { // ★の牌: 役の順で選んだ牌より、有効牌を減らさずに テンパイの時の 待ちか点が はっきり良くなる牌が あれば、そちら(理由を 言えないほどの 小さな差では 替えない)
+    const now = yakuPick(game, p, an, pick);
+    if (!valueOk(an, now) || now.sh !== 1) return now;
+    const list = an.evals.filter((x) => x.sh === 1 && !x.noYaku && x.ukeire.n >= now.ukeire.n);
+    if (list.length < 2) return now;
+    const score = (x) => A.effScore(x) + TEN_W * tenpaiView(game, p, an, x).v;
+    const t0 = Date.now(); // 非力な機械で 番が引っかからないよう、長くかかる手では いままでの★のまま
+    let best = now, bs = score(now);
+    for (const x of list) { if (Date.now() - t0 > 120) return now; const s = x === now ? bs : score(x); if (s > bs + 1e-9 && tenGain(game, p, an, x, now)) { best = x; bs = s; } }
+    return best;
   };
+  const near100 = (v) => `${(Math.round(v / 100) * 100).toLocaleString('en-US')}点`;
+  function tenGain(game, p, an, best, e) { // テンパイの時、e より best の方が はっきり良い所の 言い方(無ければ '')
+    if (!valueOk(an, best) || best.sh !== 1 || e.sh !== 1 || best.ukeire.n < e.ukeire.n) return '';
+    const a = tenpaiView(game, p, an, best), b = tenpaiView(game, p, an, e); if (a.v <= b.v) return '';
+    const wide = a.wait >= b.wait + 0.5 && Math.round(a.wait) > Math.round(b.wait), high = a.pt >= b.pt * 1.08 && a.pt - b.pt >= 200, less = a.wait < b.wait - 0.5, low = a.pt < b.pt * 0.92;
+    const w = `待ちが広く(約${Math.round(b.wait)}枚→<b>約${Math.round(a.wait)}枚</b>)`, h = `点が高く(約${near100(b.pt)}→<b>約${near100(a.pt)}</b>)`;
+    if (wide && high) return `${w}、点も高くなりやすい`;
+    if (wide && !low) return `${w}なりやすい`;
+    if (high && !less) return `${h}なりやすい`;
+    return '';
+  }
   function gainOver(game, p, an, best, others) { // best の方が 狙いやすく残る役(どれにも 負けず、どれかには勝つ)
     const bp = potential(game, p, an, best).parts, op = others.map((x) => potential(game, p, an, x).parts);
     let top = null, gap = 1e-9;
@@ -163,11 +215,13 @@
   const gainWord = (y) => (y.high ? `高い手(<b>${y.name}</b>)を狙える余地が残ります` : `<b>${y.name}</b>を狙える余地が残ります`);
   function valueNote(game, p, an, best) { // ★の理由の ひとこと(有効牌が 同じ枚数の牌が ある時)
     if (!valueOk(an, best)) return '';
+    const was = best.sh === 1 ? yakuPick(game, p, an, A.byEff(an.evals)[0]) : best; // 待ちと点を見て ★を替えた時は、替えた理由を 言う
+    if (was !== best) { const g = tenGain(game, p, an, best, was), d = best.ukeire.n - was.ukeire.n; if (g) return `<br>${tn(was.t)}${d ? `より有効牌が<b>${d}枚多く</b>、` : 'と有効牌は同じですが、'}テンパイした時の${g}です。`; }
     const list = rivals(an, best); if (list.length < 2) return '';
     const others = list.filter((x) => x !== best), each = list.length === 2 ? 'どちら' : 'どれ';
     const y = gainOver(game, p, an, best, others);
-    if (y) return `<br>有効牌は${each}も<b>${best.ukeire.n}枚</b>で同じですが、${tn(best.t)}を切ると、${gainWord(y)}。`;
-    if (others.every((x) => better(game, p, an, x, best) === 0)) return `<br>${list.map((x) => tn(x.t)).join('・')}は、${each}も同じくらい良いので、<b>好きな方で大丈夫です</b>。`;
+    if (y && was === best) return `<br>有効牌は${each}も<b>${best.ukeire.n}枚</b>で同じですが、${tn(best.t)}を切ると、${gainWord(y)}。`;
+    if (others.every((x) => better(game, p, an, x, best) === 0 && (best.sh !== 1 || Math.abs(tenpaiView(game, p, an, x).v - tenpaiView(game, p, an, best).v) < 1))) return `<br>${list.map((x) => tn(x.t)).join('・')}は、${each}も同じくらい良いので、<b>好きな方で大丈夫です</b>。`;
     return '';
   }
 
@@ -189,14 +243,16 @@
         if (hb !== he) parts.push(`ダマテンの打点は ${nm(best)}を切る→${hb ? hb + '飜' : '役なし'} / ${nm(e)}を切る→${he ? he + '飜' : '役なし'}`);
       }
     }
-    const nb = tileNotes(game, p, an.c, best.t), ne = tileNotes(game, p, an.c, e.t);
+    const weak = (x) => /^(孤立|端牌)/.test(x), nb = tileNotes(game, p, an.c, best.t).filter(weak), ne = tileNotes(game, p, an.c, e.t).filter((x) => !weak(x)); // nb: ★を 先に切る理由 / ne: 相手の牌を 残す理由(ドラなど)。 「順子を作りにくいので 残す」とは 言わない
     if (ne.length && !nb.length) parts.push(`${nm(e)}は<b>${ne.join('・')}</b>なので、手に残しておく価値があります`);
     else if (nb.length && !ne.length) parts.push(`${nm(best)}は${nb.join('・')}なので、先に切る候補です`);
     if (an.opps.length && best.danger && e.danger) {
       const ds = Math.round(e.danger.score - best.danger.score);
       if (Math.abs(ds) >= 2) parts.push(`安全度は ${nm(best)}=${best.danger.tag}(約${Math.round(best.danger.score)}%) / ${nm(e)}=${e.danger.tag}(約${Math.round(e.danger.score)}%)`);
     }
-    if (best.sh === e.sh && best.ukeire.n === e.ukeire.n && !nb.length && !ne.length) { // 同じ枚数の時: ★の理由と 食いちがわない言い方に
+    const g = tenGain(game, p, an, best, e);
+    if (g) parts.push(`★の方が、テンパイした時の${g}です`);
+    else if (best.sh === e.sh && best.ukeire.n === e.ukeire.n && !nb.length && !ne.length) { // 同じ枚数の時: ★の理由と 食いちがわない言い方に
       const value = valueOk(an, best), y = value ? gainOver(game, p, an, best, [e]) : null;
       parts.push(y ? `手の進み方は同じくらいですが、★の方は${gainWord(y)}` : value && better(game, p, an, best, e) === 0 ? 'どちらを切ってもほぼ互角なので、好きな方で大丈夫です' : 'どちらを切っても ほぼ互角です');
     }
