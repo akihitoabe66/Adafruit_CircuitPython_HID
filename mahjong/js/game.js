@@ -662,11 +662,21 @@
       return { delta, pay };
     }
 
+    /* 結果の画面の 下ごしらえを、「ツモ」「ロン」の札が出ている間から 始める(専用機だけ。 点数などは まだ動かさない) */
+    resPre(list, from, delta) {
+      if (this.fast || !this.ui || !this.ui.resPre) return;
+      try {
+        this.ui.resPre(this, list.map((x, i) => ({ winner: x.q, loser: from, res: x.res, tsumo: !!x.tsumo, pay: MJ.payments(x.res, x.q.seat === this.dealer, !!x.tsumo, i ? 0 : this.honba), view: this.handView(x.q, x.tile, !!x.tsumo), winTile: x.tile,
+          ura: x.q.riichi ? this.uraAll.slice(0, this.doraInd.length) : [], kyotaku: i ? 0 : this.kyotaku, honba: i ? 0 : this.honba })), delta);
+      } catch (e) { /* ignore */ }
+    }
+
     async winTsumo(p, res, rinshan) {
       const { delta, pay } = this.tsumoDelta(p, res), cb = !this.fast && this.comebackOf(p.seat, delta);
       const gy = await this.preWin(p, true, res, cb);
       if (!gy) { if (!(this.ui && this.ui.winFxOn && this.ui.winFxOn() && !this.fast)) this.speak(p, 'win', true); } // 派手な演出では、決めゼリフはカットインの中に出す
       this.sync();
+      this.resPre([{ q: p, res, tile: p.drawn, tsumo: true }], null, delta);
       await this.banner(p, 'ツモ'); // 逆転のカットインのあとも、ふつうの「ツモ」の文字を出す(カットインに札がないので)
       const win = { winner: p, loser: null, res, tsumo: true, pay, view: this.handView(p, p.drawn, true), winTile: p.drawn,
         ura: p.riichi ? this.uraAll.slice(0, this.doraInd.length) : [], kyotaku: this.kyotaku, honba: this.honba };
@@ -685,6 +695,7 @@
         if (first) { try { const t0 = cbq || q; gy = await this.preWin(t0, false, MJ.evaluate(this.buildCtx(t0, tile, false)), !!cbq); } catch (e) { /* ignore */ } }
         if (!fxOn && !(gy && first)) this.speak(q, 'win');
         this.sync();
+        if (first) { try { const pd = [0, 0, 0, 0], L = winners.map((x, i) => { const r = MJ.evaluate(this.buildCtx(x, tile, false)), v = MJ.payments(r, x.seat === this.dealer, false, i ? 0 : this.honba).ron; pd[from.seat] -= v; pd[x.seat] += v + (i ? 0 : this.kyotaku * 1000); return { q: x, res: r, tile }; }); this.resPre(L, from, pd); } catch (e) { /* ignore */ } }
         if (first || !fxOn) await this.banner(q, 'ロン', fxOn ? { all: winners } : undefined); // ダブロンの演出は、1回にまとめる
         const res = MJ.evaluate(this.buildCtx(q, tile, false));
         const pay = MJ.payments(res, q.seat === this.dealer, false, first ? this.honba : 0);
@@ -714,9 +725,10 @@
 
     async finishWin(wins, delta, extra = {}) {
       // CPUが上がったら、手牌を「ダッ」と倒して見せる(少し間をおいて、そのあと 裏ドラ・結果の画面へ)
-      if (this.ui && this.ui.winReveal && !this.fast && wins.some((w) => !w.winner.isHuman)) { try { await this.ui.winReveal(this, wins); } catch (e) { /* ignore */ } }
+      if (this.ui && this.ui.winReveal && !this.fast && wins.some((w) => !w.winner.isHuman)) { try { await this.ui.winReveal(this, wins, delta); } catch (e) { /* ignore */ } }
       // 裏ドラの権利がある人(リーチ者)が上がったら、結果の画面の前に、裏ドラを見せるアニメ(画面側にあるときだけ)
       if (this.ui && this.ui.uraReveal && !this.fast && MJ.RULES.ura && this.uraAll && this.doraInd && wins.some((w) => w.winner.riichi)) { try { await this.ui.uraReveal(this, wins); } catch (e) { /* ignore */ } }
+      if (this.ui && this.ui.resReady && !this.fast) { try { await this.ui.resReady(this, wins, delta); } catch (e) { /* ignore */ } } // 結果の画面の 文字と絵を、画面を止めずに 先に作る(専用機だけ)
       wins.forEach((w) => { this.winCnt[w.winner.seat]++; });
       const before = this.players.map((p) => p.score);
       this.players.forEach((p, i) => { p.score += delta[i]; });

@@ -1206,7 +1206,8 @@
     gfx.clear(16, 66, 50);
     [[0.05, 0.05, 0.9, 0.9, 14], [0.12, 0.12, 0.76, 0.76, 14], [0.2, 0.2, 0.6, 0.6, 14], [0.3, 0.3, 0.4, 0.4, 14]].forEach((r) => fill(Math.round(SW * r[0]), Math.round(SH * r[1]), Math.round(SW * r[2]), Math.round(SH * r[3]), [60, 150, 110], r[4]));
   }
-  const stageC = () => { if (typeof gfx.layerBegin === 'function') cached(29, 'stage', stage); else stage(); }; // 背景(重ね塗りが 重い)を 1枚の絵にして、使いまわす
+  let stageSkip = false; // 結果画面の下ごしらえの間だけ true(画面に出さないモードで 背景の層を作ると、まっさらな絵が 残ってしまうため)
+  const stageC = () => { if (stageSkip) return; if (typeof gfx.layerBegin === 'function') cached(29, 'stage', stage); else stage(); }; // 背景(重ね塗りが 重い)を 1枚の絵にして、使いまわす
   function battleStage() { gfx.image('img/battle_bg.webp', 0, 0, SW, SH, 255); } // 対局のはじまり(顔の登場・サイコロ・「東一局」「勝負!」)の背景: 夕焼けの江戸の城下の絵(tools/make_battle_bg.py。 名札や文字が読めるよう、中央を暗くして 焼きこんである)。 1枚の絵を貼るだけなので、キャッシュの面は いらない
   /* 対局のはじまりの 大きな文字(東一局・勝負!)は 明朝体。 本体の字体は ゴシックだけなので、 使う12字を 1字ずつ 絵にしてある(tools/make_mincho_art.py → img/mincho/)。 kind: 'y' 黄色(東南西北 一二三四 局) / 'r' 赤に白ぶち(勝 負 !)。 E: 字の大きさ。 絵に ない字が まざるときは ふつうの字(ゴシック)で 出す */
   const MINCHO = { y: '東南西北一二三四局', r: '勝負!' }, mchFile = (k, c) => 'img/mincho/' + k + '_' + c.codePointAt(0).toString(16).padStart(4, '0') + '.webp';
@@ -1878,8 +1879,42 @@
     { const nt = r.tenpai.filter((t) => t).length, move = nt > 0 && nt < 4; text(move ? 'テンパイの人が、ノーテンの人から 合計3,000点を 受け取ります' : '点のやりとりは ありません', 60, 422, 17, WHITE); } if (!rd.reading && r.tenpai.some((t, i) => !t && !(rd.open && rd.open[i]))) text('▲ ▼ ← → えらぶ    決定: ふせた牌を めくる(ひらいたままになります)', 60, 440, 15, GREY);
     if (!rd.reading) button(600, 414, 192, 38, '次へ', rd.sel === 4);
   }
+  /* 結果の画面の 下ごしらえ: 結果が出る最初の1コマは、新しい文字が 25個・絵が 10枚ほど あり、実機では 一度に作ると 約4秒 止まっていた。
+     CPUの手牌を見せている間(2.4秒)に、少しずつ(1回 40ms まで)先に作る。 間に合わなかった分は、結果を出す前に、画面を止めずに 作りおえる。 */
+  let resWarm = null;
+  function resWarmStart(g, wins, delta) {
+    if (resWarm && resWarm.g === g && resWarm.kc === g.handCount) return; // もう「ツモ」「ロン」の札の時から 始めている
+    resWarm = null; if (!g || g.fast || !delta || typeof gfx.dry !== 'function') return;
+    const before = g.players.map((p) => p.score), r = { type: 'win', wins, delta, before, after: before.map((v, i) => v + delta[i]) };
+    const W = { g, kc: g.handCount, wi: 0, n: wins.length, pics: new Set(), run(i) { drawResult(Object.assign({}, r, { wins: [wins[i]], all: wins, idx: i, total: wins.length, sel: 0, cnt: null })); if (mkCnt(wins[i])) scoreCards(r, 396, { cardP: 0 }); /* 本場・供託があるときに さいしょに出る、動く前の点数も */ } };
+    resWarm = W; const step = () => { if (resWarm !== W || W.fin || g.stopped) return; if ((S.banner && __now() - (S.banner.t0 || 0) < 450) || !resWarmStep(W)) setTimeout(step, S.ura ? 200 : 30); /* 札が 飛び出す間は 休む。 裏ドラのアニメの間は ゆっくり */ }; setTimeout(step, 60);
+  }
+  function resWarmStep(W) { // 1回ぶん。 ぜんぶ できたら true
+    if (W.end) return true;
+    if (W.wi < W.n) { const im = gfx.image, it = gfx.imageTop, pic = (s) => { W.pics.add(String(s)); return true; }; stageSkip = true; gfx.image = pic; gfx.imageTop = pic; try { warmSlice(W, 40); } catch (e) { W.wi = W.n; } finally { stageSkip = false; gfx.image = im; gfx.imageTop = it; } return false; }
+    const t0 = __now(); for (const s of W.pics) { W.pics.delete(s); try { gfx.preload(s); } catch (e) { /* ignore */ } if (__now() - t0 >= 40) return false; }
+    W.end = true; return true;
+  }
+  async function resWarmFinish(g, wins, delta) { // 点数を動かす前に、のこりを 作りおえる(長くても 8秒で あきらめて、結果を出す)
+    if (g.fast) return; if (!resWarm) resWarmStart(g, wins, delta);
+    const W = resWarm; if (!W) return; W.fin = true; const t0 = __now();
+    while (resWarm === W && !g.stopped && !resWarmStep(W) && __now() - t0 < 8000) await sleep(16);
+    resWarm = null;
+  }
+  function resAfterWarm(g, r) { // 結果を見ている間に、少しずつ: ひとことの文字 → つぎの「じゅんい」の画面 → つぎの局の卓に出る 新しい点数
+    if (g.fast || typeof gfx.dry !== 'function') return; const R = S.resSay && S.resSay.lines, n0 = R ? R.length : 0;
+    const W = { wi: 0, n: n0 + 2, run(i) {
+      if (i < n0) { const l = S.resSay; try { S.resSay = { on: true, lines: [R[i]], t0: __now() - 800 }; drawResSay(); } finally { S.resSay = l; } }
+      else if (i === n0) { const k = S.rankP; try { S.rankP = { r }; drawRankP(); } finally { S.rankP = k; } }
+      else g.players.forEach((p) => barPieces(g, p).slice(2, 3).forEach((q) => { [22, 19].forEach((z) => gfx.text(q.s, 0, 0, z, q.c[0], q.c[1], q.c[2], 0)); }));
+    } };
+    const tn = NSND._talkN || 0, t0 = __now(), quiet = () => { const e = __now() - t0; return e > 20000 || ((NSND._talkN || 0) > tn ? __now() > (NSND._talkEnd || 0) + 300 : e > 6000); }; let lt = 0; // 声が いちばん大事: 曲の切りかえと 声の出だしには 重ねない。 読み上げの間は 0.25秒に 1つずつ、終わったら 続けて
+    const step = () => { if (S.game !== g || g.stopped || !(S.result || S.rankP)) return; const q = W.wi < n0 || quiet(); if (!q && ((NSND._talkN || 0) === tn || __now() - lt < 250)) { setTimeout(step, 50); return; } lt = __now(); const gi = gfx.image, gt = gfx.imageTop; stageSkip = true; gfx.image = gfx.imageTop = () => true; let ok = true; try { ok = warmSlice(W, 40); } catch (e) { /* ignore */ } finally { stageSkip = false; gfx.image = gi; gfx.imageTop = gt; } if (!ok) setTimeout(step, 40); }; setTimeout(step, 60);
+  }
   function drawResSay() { // 結果画面の上(見出しの右)に、上がった人・放銃した人のひとこと(小さな吹き出し)。 交代で出る
-    const R = S.resSay; if (!R || !R.lines.length) return; const t = __now() - R.t0;
+    const R = S.resSay; if (!R || !R.lines.length) return;
+    if (!R.on) { R.on = true; setTimeout(() => { R.t0 = __now(); R.lines.forEach((l, i) => { const st = 700 + i * 3800; setTimeout(dirty, st + 10); setTimeout(dirty, st + 3510); }); }, 0); return; } // 結果の画面が はじめて 出おわってから 数える(画面を作るのに 時間がかかっても、セリフが 一瞬で 消えない)
+    const t = __now() - R.t0;
     for (let i = 0; i < R.lines.length; i++) {
       const st = 700 + i * 3800; if (t < st || t >= st + 3500) continue; const l = R.lines[i], bx = 456, by = 14, bw = 330, bh = 62;
       rrect(bx + 2, by + 3, bw, bh, 9, [0, 0, 0], 70); rrect(bx, by, bw, bh, 9, [240, 243, 238]);
@@ -2001,9 +2036,13 @@
     text('＝', x, cty(360, m.se), m.se, WHITE); x += m.w2 + 8; text('合計', x, cty(360, m.sl), m.sl, [205, 224, 208]); x += m.w3 + 6;
     text(comma(cv ? cv.num : fin) + '点', x, cty(360, m.st), m.st, cv ? (cv.roll === 'hb' ? HON_RED : cv.roll === 'kt' ? [140, 190, 255] : cv.gold && !cv.fin ? YEL : WHITE) : WHITE);
   }
+  const RES_LK = [150, 170, 156]; // 「読み上げ中」の字
+  function resLock(r) { // 役の読み上げが 終わるまで「次へ」を 押せない(長くても 15秒)。 一度 聞いた結果に もどったときは、すぐ押せる
+    const L = r && r.lk; if (!L || L.off) return false; const n = __now(); if (n - L.t0 > 15000 || (L.h && L.h.end && n >= L.h.end)) { L.off = true; return false; } return true;
+  }
   function resButtons(r) { // 結果画面の右がわに、たての2つのボタン: 上が「早見表」、下が「次へ」。 ふだんは「次へ」が えらばれている(決定ボタンだけで、今までどおり すすむ)。 ▲で「早見表」、▼で「次へ」
     const bx = 618, bw = 156, bh = 46, on1 = r.sel === 1; // 2つのボタンは 横長(右はしは 「満貫」の字と そろえる)
-    const mk = (y, h, lab, sz, on) => { if (on) rrect(bx - 5, y - 5, bw + 10, h + 10, BTN_R + 5, [255, 255, 255]); bpanel(bx, y, bw, h, on ? YEL : [236, 240, 226], on ? [160, 110, 0] : [120, 140, 120], on ? 4 : 2); text(lab, bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, BLACK, 1); };
+    const mk = (y, h, lab, sz, on) => { if (on && !(lab === '次へ' && resLock(r))) rrect(bx - 5, y - 5, bw + 10, h + 10, BTN_R + 5, [255, 255, 255]); if (lab === '次へ' && resLock(r)) { rrect(bx, y, bw, h, BTN_R, [34, 62, 52]); text('読み上げ中', bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, RES_LK, 1); return; } bpanel(bx, y, bw, h, on ? YEL : [236, 240, 226], on ? [160, 110, 0] : [120, 140, 120], on ? 4 : 2); text(lab, bx + bw / 2, y + Math.round((h - sz) / 2) + 1, sz, BLACK, 1); };
     if (r.total > 1) { // 上がった人が 2人・3人: 人数分の札(ボタンではないので、平らに・黄色は 使わない)。 左右で 切りかえる
       const n = r.total, w = n === 2 ? 74 : 48, z = n === 2 ? 20 : 17, gp = n === 2 ? 8 : 6;
       for (let i = 0; i < n; i++) { const x = bx + i * (w + gp), cur = i === r.idx, col = cur ? WHITE : [120, 158, 138]; text((i + 1) + '人目', x + w / 2, cty(202, z), z, col, 1); rrect(x, 218, w, cur ? 6 : 3, 2, col); }
@@ -3920,6 +3959,7 @@
       if (rr.type === 'win') {
         if (k === 'ok' && rr.sel !== 1 && cntBusy(rr.cnt)) { cntSkip(rr.cnt); dirty(); return; } // 点数が上がっている途中の決定ボタンは、最後の数字まで進めるだけ(次の画面へは進まない)
         if (rr.total > 1 && k === 'left') { if (rr.idx > 0) { S.result = null; rr.done('back'); } return; } // ダブロンなど: 左右で 前の人・次の人(端では 何もしない)
+        if (resLock(rr) && ((k === 'ok' && rr.sel !== 1) || k === 'right')) return; // 役を 読んでいる間は、まだ 次へ 進まない
         if (rr.total > 1 && k === 'right') { if (rr.idx < rr.total - 1) { S.result = null; rr.done(); } return; }
         if (k === 'up') { rr.sel = 1; dirty(); return; } if (k === 'down') { rr.sel = 0; dirty(); return; }
         if (k === 'ok' && rr.sel === 1) { if (cntBusy(rr.cnt)) cntSkip(rr.cnt); rr.tbl = {}; dirty(); return; }
@@ -4024,9 +4064,9 @@
       const ci = (() => { try { return MJ.CutIn ? ((cb && MJ.CutIn.gyaku(g, { winner: p, tsumo, res })) || (!p.isHuman ? MJ.CutIn.pick(g, { winner: p, tsumo, res }) : null)) : null; } catch (e) { return null; } })();
       return ci ? cutinShow(g, ci).then(() => !!ci.gyaku) : Promise.resolve(false);
     },
-    winReveal(g, wins) { // CPUが上がったとき: 手牌を「ダッ」と倒して見せる → 少し間 → (裏ドラ →) 結果の画面
+    winReveal(g, wins, delta) { // CPUが上がったとき: 手牌を「ダッ」と倒して見せる → 少し間 → (裏ドラ →) 結果の画面
       return Promise.resolve().then(() => new Promise((res) => {
-        S.winTag = wins;
+        S.winTag = wins; resWarmStart(g, wins, delta);
         const ws = wins.filter((w) => !w.winner.isHuman && w.view && w.view.concealed); if (!ws.length) { res(); return; }
         S.bub = {}; S.sayQ = []; S.winRvHold = null; S.winRv = { ws, t0: __now(), res }; NSND.sfx('hand_open'); dirty(); setTimeout(() => { if (S.winRv && S.winRv.res === res) winRvDone(); }, 2400);
       }));
@@ -4103,6 +4143,8 @@
         dirty();
       });
     },
+    resPre(g, wins, delta) { resWarmStart(g, wins, delta); },
+    resReady(g, wins, delta) { return resWarmFinish(g, wins, delta); }, // 結果の画面の 下ごしらえを 終わらせる(点数を動かす前。 後ろの卓の点数が、結果より先に 変わらないように)
     uraReveal(g, wins) { // 裏ドラを見せる: ドラ表示牌が上へ出る → 下の牌が少し浮いて → トンッと置かれて表になる(左の列から順に)
       return new Promise((res) => {
         const n = Math.min(5, (g.doraInd || []).length, (g.uraAll || []).length); if (!n) { res(); return; }
@@ -4117,7 +4159,7 @@
     showResult(g, r) {
       S.bub = {}; S.sayQ = []; S.banner = null; try { if (!g.practice) MJ.Stats.hand(g, r); } catch (e) { /* ignore */ }
       try { if (MJ.Banter && MJ.Banter.noteResult) MJ.Banter.noteResult(g, r); } catch (e) { /* ignore */ } // 直前の局のことを、覚えておく
-      S.resSay = { lines: [], t0: __now() }; try { if (MJ.Banter && MJ.Banter.afterWin && !g.fast) { S.resSay.lines = MJ.Banter.afterWin(g, r); if (r.comeback && r.comeback.p && r.comeback.text && MJ.Banter.on !== false) S.resSay.lines.unshift({ p: r.comeback.p, text: r.comeback.text }); S.resSay.lines.forEach((l, i) => { const st = 700 + i * 3800; setTimeout(dirty, st); setTimeout(dirty, st + 3500); }); } } catch (e) { /* ignore */ } // 上がったあとの、煽り・悔しがり
+      S.resSay = { lines: [], t0: __now() }; try { if (MJ.Banter && MJ.Banter.afterWin && !g.fast) { S.resSay.lines = MJ.Banter.afterWin(g, r); if (r.comeback && r.comeback.p && r.comeback.text && MJ.Banter.on !== false) S.resSay.lines.unshift({ p: r.comeback.p, text: r.comeback.text }); } } catch (e) { /* ignore */ } // 上がったあとの、煽り・悔しがり
       NSND.result(r.type === 'draw' ? 'draw' : r.wins.some((w) => w.winner.isHuman) ? 'win' : r.delta[0] < 0 ? 'lose' : 'calm');
       if (r.type === 'win' && !r.wins.some((w) => w.winner.isHuman) && !(r.delta[0] < 0) && r.wins.some((w) => !w.tsumo)) NSND.resultCpuRon(); // CPUが、別のCPUからロン(自分は関係ない)
       const iWon = r.type === 'win' && r.wins.some((w) => w.winner.isHuman), iLost = r.type === 'win' && !iWon && r.delta && r.delta[0] < 0;
@@ -4155,8 +4197,8 @@
           if (g.stopped) return;
           let dir;
           if (i < n) {
-            try { NSND.readWin(g, { wins: [r.wins[i]] }); } catch (e) { /* ignore */ }
-            dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], all: r.wins, idx: i, total: n, sel: 0, cnt: g.fast ? null : mkCnt(r.wins[i]), done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); });
+            let lk = null; try { const h = NSND.readWin(g, { wins: [r.wins[i]] }), hd = r.heard || (r.heard = {}); if (!g.fast && h && !hd[i]) { hd[i] = true; lk = { t0: __now(), h }; const w = () => { if (!S.result || S.result.lk !== lk) return; if (resLock(S.result)) setTimeout(w, 100); else dirty(); }; setTimeout(w, 100); } } catch (e) { /* ignore */ }
+            dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], all: r.wins, idx: i, total: n, sel: 0, lk, cnt: g.fast ? null : mkCnt(r.wins[i]), done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); if (!r.warmed) { r.warmed = true; resAfterWarm(g, r); } });
           } else {
             setMood(iWon ? 'win' : iLost ? 'lose' : 'normal');
             dir = await new Promise((done) => { S.rankP = { r, canBack: true, done: (d) => { S.rankP = null; done(d); } }; dirty(); });
@@ -4256,10 +4298,12 @@
       const L = []; const WH = [[255, 255, 255], [0, 0, 0]];
       g.players.forEach((q) => { const ts = q.isHuman ? MJ.CutIn.gyakuTexts(null, true) : MJ.CutIn.allTexts(q.char).concat(MJ.CutIn.gyakuTexts(q.char)); ts.forEach((t) => L.push({ t, sz: ciSize(t), cols: WH })); L.push({ t: q.name, sz: 19, cols: [CI_COL.ron.edge, CI_COL.tsumo.edge] }); });
       L.push({ t: 'ロン', sz: 26, cols: [[255, 255, 255]] }, { t: 'ツモ', sz: 26, cols: [[255, 255, 255]] }, { img: 'img/cutin_ron.webp' }, { img: 'img/cutin_tsumo.webp' });
-      let i = 0; const st = () => { if (i >= L.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.deal || S.dice || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(st, 300); return; }
-        const it = L[i]; if (it.img) { try { if (typeof gfx.preload === 'function') gfx.preload(it.img); } catch (e) { /* ignore */ } } else { gfx.dry(1); try { it.cols.forEach((c) => gfx.text(it.t, 0, 0, -it.sz, c[0], c[1], c[2], 0)); } catch (e) { /* ignore */ } gfx.dry(0); }
+      { const W1 = [[255, 255, 255]], P = []; /* 結果の画面で 毎回 同じ文字(名前・東南西北・ボタンなど)も。 先に進める */
+        g.players.forEach((q) => { P.push({ t: q.name, sz: 30, n: 1, cols: W1 }, { t: q.name, sz: 18, n: 1, cols: W1 }, { t: q.name, sz: 14, n: 1, cols: [[80, 90, 86]] }); }); ['東', '南', '西', '北', 'ツモ', 'ロン'].forEach((t) => P.push({ t, sz: 22, n: 1, cols: W1 })); P.push({ t: '点数早見表', sz: 24, n: 1, cols: [BLACK] }, { t: '次へ', sz: 24, n: 1, cols: [BLACK] }, { t: '読み上げ中', sz: 24, n: 1, cols: [RES_LK] }, { t: 'ドラ表示', sz: 14, n: 1, cols: [GREY] }, { t: '裏ドラ表示', sz: 14, n: 1, cols: [GREY] }); L.unshift(...P); }
+      let i = 0; const st = () => { if (i >= L.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.result || S.rankP || S.winRv || S.deal || S.dice || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(st, 300); return; }
+        const it = L[i]; if (it.img) { try { if (typeof gfx.preload === 'function') gfx.preload(it.img); } catch (e) { /* ignore */ } } else { gfx.dry(1); try { it.cols.forEach((c) => gfx.text(it.t, 0, 0, it.n ? it.sz : -it.sz, c[0], c[1], c[2], 0)); } catch (e) { /* ignore */ } gfx.dry(0); }
         i++; setTimeout(st, 220); }; setTimeout(st, 7000); } } catch (e) { /* ignore */ }
-    try { if (typeof gfx.dry === 'function' && gfx.bold && !g.fast) { /* 「ポン」「ロン」などの大きな文字(影3枚+白ぶち+色)を、対局のはじめのうちに下ごしらえ(はじめて出すとき止まらないように) */ const Lw = []; [['リーチ', [225, 36, 28]], ['ロン', [230, 0, 18]], ['ツモ', [230, 0, 18]], ['ポン', [196, 139, 255]], ['チー', [196, 139, 255]], ['カン', [196, 139, 255]]].forEach((w) => { [[30, 56, 46], [14, 30, 24], [0, 0, 0], [255, 255, 255], w[1]].forEach((c) => Lw.push([w[0], c])); }); let j = 0; const sw = () => { if (j >= Lw.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.deal || S.dice || S.banner || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(sw, 300); return; } gfx.dry(1); try { gfx.text(Lw[j][0], 0, 0, -76, Lw[j][1][0], Lw[j][1][1], Lw[j][1][2], 0); } catch (e) { /* ignore */ } gfx.dry(0); j++; setTimeout(sw, 200); }; setTimeout(sw, 9000); } } catch (e) { /* ignore */ }
+    try { if (typeof gfx.dry === 'function' && gfx.bold && !g.fast) { /* 「ポン」「ロン」などの大きな文字(影3枚+白ぶち+色)を、対局のはじめのうちに下ごしらえ(はじめて出すとき止まらないように) */ const Lw = []; [['リーチ', [225, 36, 28]], ['ロン', [230, 0, 18]], ['ツモ', [230, 0, 18]], ['ポン', [196, 139, 255]], ['チー', [196, 139, 255]], ['カン', [196, 139, 255]]].forEach((w) => { [[30, 56, 46], [14, 30, 24], [0, 0, 0], [255, 255, 255], w[1]].forEach((c) => Lw.push([w[0], c])); }); let j = 0; const sw = () => { if (j >= Lw.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.result || S.rankP || S.winRv || S.deal || S.dice || S.banner || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(sw, 300); return; } gfx.dry(1); try { gfx.text(Lw[j][0], 0, 0, -76, Lw[j][1][0], Lw[j][1][1], Lw[j][1][2], 0); } catch (e) { /* ignore */ } gfx.dry(0); j++; setTimeout(sw, 200); }; setTimeout(sw, 9000); } } catch (e) { /* ignore */ }
     try { await g.run(); } catch (e) { print('GAME ERR ' + (e && e.stack || e)); }
     memEase('ゲーム終了', 9999);
     S.game = null; S.mode = 'menu'; S.side = S.coach = null; S.menuIdx = 0; S.homeBot = false; NSND.home(); S.self = S.react = S.result = S.end = S.saveP = null; dirty();
@@ -4325,6 +4369,7 @@
     gfx.view(S.vx, S.vy);
     if (S.mode === 'title') drawTitle(); else if (S.mode === 'menu') drawHome(); else if (S.mode === 'dbg') drawDbg(); else if (S.mode === 'logs') drawLogs(); else if (S.mode === 'logview') drawLogView(); else if (S.mode === 'settings') drawSettings(); else if (S.mode === 'promo') drawPromo(); else if (S.mode === 'rules') drawRules(); else if (S.mode === 'slots') { gfx.clear(32, 74, 60); drawSlots(); drawBack(80); }
     else if (S.game && S.cutin && S.ciSnap === S.cutin && typeof gfx.grab === 'function') { gfx.clear(32, 74, 60); gfx.layer(27); } // カットインの間は、卓の絵を 1枚にして貼るだけ(毎コマ 卓ぜんぶを描かない)
+    else if (S.game && (S.result || S.rankP)) { /* 結果・じゅんいの画面は 画面ぜんぶを ぬるので、後ろの卓は 描かない(見えないのに、新しい点数の文字を作って 止まっていた) */ }
     else if (S.game) { gfx.clear(32, 74, 60); drawTable(S.game); drawUra(); if (inGame) { fill(720, 0, 112, 468, [28, 32, 34]); gfx.view(0, 20); drawSide(S.game); if (S.coach) { gfx.view(0, 0); fill(0, 0, 720, 468, [0, 0, 0], 150); gfx.view(0, 20); drawCoach(); } gfx.view(0, 0); } } // 解説の間は 後ろの卓を暗くする: 卓の上の 先生の板や「リーチ中」と 同じ明るさだと、見分けがつかない
     if (S.rankP) drawRankP();
     if (S.result) { drawResult(S.result); if (!S.result.tbl) drawResSay(); if (__auto && globalThis.__shotDir) gfx.shot(__shotDir + '/res' + (++S.shotN) + '.bmp'); }

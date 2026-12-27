@@ -79,7 +79,9 @@
     speakSoft(keys, cb, gain) { // 「次の声が来たら止めてよい声」: コーナー(麻雀クイズ・麻雀の勉強・診断・成績)に入ったときの声・級の認定の声。 次の声が来たら、これは止めて 次を優先する(ボタン連打で 声が重ならないように)
       A._entEnd = 0; const d = A.speak(keys, cb, undefined, gain); A._entEnd = __now() + (d || 0) * 1000; return d;
     },
-    speak(keys, cb, lead, gain) { // gain: この声だけ 大きく(読み上げの音量の 何倍か。 上限1)
+    speak(keys, cb, lead, gain) { const d = A.speak0(keys, cb, lead, gain); A._talkN = (A._talkN || 0) + 1; A._talkEnd = __now() + (d || 0) * 1000; return d; }, // _talkEnd: いまの読み上げが 終わる時刻(重い下ごしらえを 声に 重ねないため)
+    durOf(keys) { let t = 0.05, extra = 0, plus = false, prev = 0; keys.forEach((k) => { if (k === '+') { plus = true; return; } if (k === '.') { extra += 0.18; return; } if (!k) { extra += 0.4; return; } const l = yk[k] ? snd.len('audio/yk/' + yk[k]) : 0; if (!l) return; t += prev ? prev + (plus ? 0.01 : 0.07) + extra : extra; prev = l; extra = 0; plus = false; }); return t + prev; }, // 読み上げに かかる秒数(speak と 同じ数え方)
+    speak0(keys, cb, lead, gain) { // gain: この声だけ 大きく(読み上げの音量の 何倍か。 上限1)
       const rv = () => Math.min(1, V.read * (gain || 1));
       if (A._entEnd) { const live = __now() < A._entEnd; A._entEnd = 0; if (live && typeof snd.stopAll === 'function') snd.stopAll(); } // 入口の声が まだ鳴っているなら 止める
       const id = ++token, lead0 = lead == null ? 0.05 : lead, known = keys.filter((k) => !k || k === '+' || k === '.' || yk[k]);
@@ -111,7 +113,7 @@
     readWin(game, res) {
       const READ = { '門前清自摸和': 'ツモ', '断么九': 'タンヤオ', '平和': 'ピンフ', '一盃口': 'イーペーコー', '二盃口': 'リャンペーコー', '七対子': 'チートイツ', '対々和': 'トイトイ', '三暗刻': 'サンアンコー', '三色同順': 'サンショク', '三色同刻': 'サンショクドウコー', '一気通貫': 'イッツー', '混全帯么九': 'チャンタ', '純全帯么九': 'ジュンチャン', '混一色': 'ホンイツ', '清一色': 'チンイツ', '小三元': 'ショウサンゲン', '大三元': 'ダイサンゲン', '国士無双': 'コクシムソウ', '四暗刻': 'スーアンコー', '嶺上開花': 'リンシャンカイホー', '海底摸月': 'ハイテイ', '河底撈魚': 'ホーテイ', '混老頭': 'ホンロートー', '清老頭': 'チンロートー', '四槓子': 'スーカンツ', '三槓子': 'サンカンツ', '緑一色': 'リューイーソー', '字一色': 'ツーイーソー', '小四喜': 'ショウスーシー', '大四喜': 'ダイスーシー', '九蓮宝燈': 'チューレンポートー', '天和': 'テンホー', '地和': 'チーホー', 'ダブルリーチ': 'ダブルリーチ', 'ダブル立直': 'ダブルリーチ', '立直': 'リーチ', 'リーチ': 'リーチ', '一発': 'イッパツ', '槍槓': 'チャンカン' };
       const yh = { '白': 'ハク', '發': 'ハツ', '中': 'チュン', '東': 'トン', '南': 'ナン', '西': 'シャー', '北': 'ペー' };
-      const keys = [];
+      const keys = []; let yN = 0; // yN: 役を 読み終わるところまでの 声の数
       const num = (n) => { const k = [], man = Math.floor(n / 10000), th = Math.floor((n % 10000) / 1000), hu = Math.floor((n % 1000) / 100); if (man) k.push('m:' + man); if (th) k.push('k:' + th); if (hu) k.push('h:' + hu); return k; };
       res.wins.forEach((w) => {
         const r = w.res;
@@ -128,7 +130,7 @@
           }
           keys.push(null);
         });
-        const p = w.pay;
+        yN = keys.length; const p = w.pay;
         if (r.limit) keys.push('l:' + r.limit, null);
         if (!w.tsumo) keys.push(...num(p.ron), 'pt');
         else if (game.dealer === w.winner.seat) keys.push(...num(p.each), 'pt_all');
@@ -138,7 +140,9 @@
         keys.push(null);
       });
       const rw = (A._rw = (A._rw || 0) + 1), wait = Math.max(1100, (A.callEnd || 0) - __now() + 500); // 掛け声と重ならないように。 曲の切りかえ直後は、新しい曲が 鳴ってから 読む
-      setTimeout(() => A.afterMusic(() => { if (rw === A._rw) A.speak(keys); }), wait);
+      const H = { rw, end: 0 }; A._yaku = H; // 役の読み上げが 終わる時刻(まだ 読みはじめていないときは 0)
+      setTimeout(() => A.afterMusic(() => { if (rw !== A._rw) return; A.speak(keys); H.end = __now() + A.durOf(keys.slice(0, yN)) * 1000; }), wait);
+      return H;
     },
     /* 局のはじまり: 「トン、イッキョク!」など */
     readKyoku(game, cb) { // cb: 読み上げが 実際に 終わったときに 呼ぶ(つぎの「勝負!」の声を、それまで 待たせる)
