@@ -42,10 +42,13 @@ for req, arg in ((0x4B45, 3), (0x4B3A, 0), (0x5602, bytes(8))):
 
 # ゲームを起動(途中で落ちたら、2回まで やり直す)
 [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
+OUT=/dev/shm/mj_out.txt; : 2>/dev/null >"$OUT" || OUT=/dev/null
 try=0
 while :; do
   hide
-  MJ_KIOSK=1 "$D/native/app/mj" "$D"; rc=$?
+  # ゲームが出す確認の文字(audio: ok など)は、画面に一瞬 見えてしまうので、メモリの上のファイルへ(開発用の印 DEV の時だけ 画面へ)
+  if [ -n "$DEV" ]; then MJ_KIOSK=1 "$D/native/app/mj" "$D"; rc=$?
+  else MJ_KIOSK=1 "$D/native/app/mj" "$D" >"$OUT" 2>&1; rc=$?; fi
   [ $rc -ne 0 ] && ev "game-exit rc=$rc"
   [ $rc -ge 128 ] && [ $try -lt 2 ] && { try=$((try+1)); show "$SP/booting.png"; up; sleep 1; continue; }
   break
