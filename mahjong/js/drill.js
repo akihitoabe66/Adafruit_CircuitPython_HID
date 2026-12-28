@@ -132,8 +132,12 @@
   /* ====================================================================
      1) 何切る (牌効率)
      ==================================================================== */
-  function genEff() {
-    for (let tries = 0; tries < 400; tries++) {
+  /* 問題づくりを、短く区切る: 条件に合う手ができるまで 何度も作り直すので、ラズパイでは 1秒以上 止まることがある。
+     Drill.until に 時刻を入れておくと、それを過ぎたら { more } を返す(more() で 続きから)。 入れなければ 今までどおり 1回で最後まで作る */
+  const late = () => MJ.Drill.until > 0 && Date.now() >= MJ.Drill.until;
+  function genEff(from) {
+    for (let tries = from || 0; tries < 400; tries++) {
+      if (late()) return { more: () => genEff(tries) };
       const pool = new Pool();
       const dora = randTile(pool, 1);
       const hand = makeHand(pool, { replace: 1 + rnd(3), honorP: 0.12 });
@@ -177,9 +181,10 @@
     honor: { name: '字牌の見え枚数', tag: (t) => /字牌/.test(t) || t === '全見え' },
     mix: { name: '総合', tag: () => true },
   };
-  function genDef(theme) {
+  function genDef(theme, from) {
     theme = theme || pick(['genbutsu', 'suji', 'nakasuji', 'kabe', 'honor', 'mix']);
-    for (let tries = 0; tries < 600; tries++) {
+    for (let tries = from || 0; tries < 600; tries++) {
+      if (late()) return { more: () => genDef(theme, tries) };
       const pool = new Pool();
       const rs = 1 + rnd(3);
       const others = [1, 2, 3].filter((s) => s !== rs);
@@ -266,9 +271,10 @@
   /* ====================================================================
      3) 鳴き判断
      ==================================================================== */
-  function genCall() {
-    const target = Math.random() < 0.5 ? 'call' : 'pass';
-    for (let tries = 0; tries < 500; tries++) {
+  function genCall(goal, from) {
+    const target = goal || (Math.random() < 0.5 ? 'call' : 'pass');
+    for (let tries = from || 0; tries < 500; tries++) {
+      if (late()) return { more: () => genCall(target, tries) };
       const pool = new Pool();
       const dora = randTile(pool, 1);
       const dealer = rnd(4);
@@ -585,9 +591,10 @@
      ==================================================================== */
   const PUSH_LABEL = { push: '押す(攻める)', mawashi: '回し打ち', fold: 'オリる' };
   const r100 = (x) => Math.round(x / 100) * 100;
-  function genPush() {
-    const target = pick(['push', 'mawashi', 'fold']);
-    for (let tries = 0; tries < 700; tries++) {
+  function genPush(goal, from) {
+    const target = goal || pick(['push', 'mawashi', 'fold']);
+    for (let tries = from || 0; tries < 700; tries++) {
+      if (late()) return { more: () => genPush(target, tries) };
       const pool = new Pool();
       const rs = 1 + rnd(3);
       const dora = randTile(pool, 1);
@@ -798,5 +805,5 @@
     { id: 'keep', icon: '🀄', name: '数牌と役牌、どっちを切る?(手なり)', level: '入門〜中級', desc: '序盤で、孤立した数牌と役牌のどちらを切るか。手が整っていれば数牌を残し、バラバラなら役牌を残す目安を覚えます。', gen: genKeep },
   ];
   MJ.DRILL_THEMES = THEMES;
-  MJ.Drill = { Pool, mock, genKeep, genEff, genDef, genCall, genYaku, genWait, genScore, genPush, genRiichi };
+  MJ.Drill = { until: 0, Pool, mock, genKeep, genEff, genDef, genCall, genYaku, genWait, genScore, genPush, genRiichi };
 })(typeof window !== 'undefined' ? window : globalThis);

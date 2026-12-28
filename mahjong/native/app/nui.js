@@ -2400,11 +2400,16 @@
     const q = S.quiz; if (!q) return;
     if (q.n >= q.total) { if (q.rank && q.lvq && q.lvq.length) { q.phase = 'lvup'; q.lvi = 0; NSND.sfx('slam'); qLvVoice(q); } else { q.phase = 'end'; qlPerfect(q); qEndVoice(); } dirty(); return; }
     q.phase = 'gen'; q.p = null; q.res = null; q.scroll = 0; q.idx = 0; dirty();
-    setTimeout(() => {
-      if (S.mode !== 'quiz' || S.quiz !== q) return;
-      const gens = q.gens(); let p = null;
-      const seen = q.seen || (q.seen = new Set()); let dup = null; /* 同じクイズの中では、同じ問題(同じ文章+同じ答え)を二度出さない */
-      for (let i = 0; i < 60 && !p; i++) { try { const c = gens[Math.floor(Math.random() * gens.length)](); const key = String(c.prompt || '') + '|' + String(c.sit || ''); if (!seen.has(key)) { p = c; seen.add(key); } else dup = dup || c; } catch (e) { print('quiz gen err ' + (e && e.stack || e)); } }
+    const gens = q.gens(), seen = q.seen || (q.seen = new Set()); let dup = null, i = 0, more = null; /* 同じクイズの中では、同じ問題(同じ文章+同じ答え)を二度出さない */
+    const step = () => { // 問題づくりは 40ミリ秒ずつ。 あいまに 画面と操作を 動かす(1回で作ると、ラズパイでは 1秒以上 止まることがある)
+      if (S.mode !== 'quiz' || S.quiz !== q || q.phase !== 'gen') return;
+      let p = null; const D = MJ.Drill, end = Date.now() + 40; D.until = end;
+      try {
+        while (i < 60 && !p) {
+          if (Date.now() >= end) { setTimeout(step, 1); return; }
+          try { const c = more ? more() : gens[Math.floor(Math.random() * gens.length)](); if (c && c.more) { more = c.more; continue; } more = null; i++; const key = String(c.prompt || '') + '|' + String(c.sit || ''); if (!seen.has(key)) { p = c; seen.add(key); } else dup = dup || c; } catch (e) { more = null; i++; print('quiz gen err ' + (e && e.stack || e)); }
+        }
+      } finally { D.until = 0; }
       if (!p && dup) p = dup; /* 問題が足りないときだけ、重なってもよい */
       if (!p) { q.phase = 'fail'; dirty(); return; }
       q.p = p; q.n++; q.phase = 'ask'; q.idx = 0;
@@ -2414,7 +2419,8 @@
       q.opts = (p.options || []).slice(0, 4).map((o) => { const f = fitRich(mark(o.html), [28, 26, 24, 22, 20, 18], 290, 50); return { id: o.id, lines: f.lines, sz: f.sz, h: f.h }; });
       if (q.peek && p.kind === 'choice' && !q.disp.length && q.opts.length === 4) q.opts.push({ id: '__peek', peek: true, lines: [], sz: 20, h: 0 }); // 5つ目: 「早見表を みる」(ヒント)
       dirty();
-    }, 60);
+    };
+    setTimeout(step, 60);
   }
   const QSEAT = { 3: '上家', 2: '対面', 1: '下家' };
   function qRiverInfo(p) { // 問題の中に、相手の河があるときは、画面に見せる(安全牌を選ぶには、河が見えないと、こたえられない)
@@ -4390,7 +4396,7 @@
     if (S.mode === 'video') vTick(now);
     if (__auto && globalThis.__teacherEnv && S.self && !S.side && !S.coach && now > nextSide) { nextSide = now + 3300; window.__key('right'); window.__key('ok'); setTimeout(() => window.__key('ok'), 1500); } // 試験用: 解説の窓を、ときどき開く
     if (__auto && now > nextAuto && !S.coach && !S.side) { nextAuto = now + 90; window.__key('ok'); }
-    if (__lsDirty && now - lastSave > 1500) { lastSave = now; __lsDirty = false; try { __save(JSON.stringify(__ls)); } catch (e) { /* ignore */ } }
+    if (__lsDirty && now - lastSave > 1500) { lastSave = now; __lsDirty = false; try { if (__save(JSON.stringify(__ls), 1) === false) __lsDirty = true; } catch (e) { /* ignore */ } }
     /* 画面の入れかえ(ダブル/トリプルバッファ)で、古い絵が交互に出て点滅しないよう、変化のあとは3回続けて描く */
     if (pressing() || S.intro || S.dice || S.cutin || S.fly || (S.deal && now >= S.deal.t0 - 50) || S.ryu || (S.result && S.result.cnt && now - S.result.cnt.t0 < S.result.cnt.tEnd + 120) || (S.banner && now - (S.banner.t0 || 0) < 260)) S.dirty = true; // 動いている間は、描き続ける
     if (!S.dirty) return false;

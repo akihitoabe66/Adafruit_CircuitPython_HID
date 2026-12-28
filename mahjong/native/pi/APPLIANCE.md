@@ -5,22 +5,26 @@
 ## しくみ
 - **文字を隠す**: `cmdline.txt` に `quiet loglevel=0 console=tty3 ...`、`config.txt` に `disable_splash=1`。 OSが立ち上がってすぐ、`mj-splash.service`(fbi)が「ゲーム起動中」の絵(`native/pi/splash/booting.png`)を出す。
 - **自動起動**: ログイン直後に `native/pi/kiosk.sh`(`exec` なので、ゲームが終わってもコマンドの画面には戻らない)。
-- **急に抜いても大丈夫**: OSを読みとり専用(overlayfs)にする。 セーブ(`save.json`・`save_*.json`・`stall.log` など)は、SDカードの boot の `mjdata`(Windowsからも見える所)に書く(環境変数 `MJ_DATA` を kiosk.sh が設定)。 書くときは「別名に書いてから名前を変える」+ 世代つき(save_N.json)。 boot は `flush` つきでマウント。
-- **終了**: ゲームの「終了」→「ゲームを終了します」(声)→ `終了の準備中です`(sync・boot を書きこみ禁止にする)→ `コンセントを抜いてください`+「コンセントを抜いてもイイよ」(声)→ OLEDが「終了」・終了メロディ → 12秒後に Raspberry Pi 本体も終了(poweroff)。 そのあと抜けば、いつでも安全。 本体を終了させたくないときは、`/boot/firmware/mjdata/NOHALT`(空のファイル)を作る。
+- **急に抜いても大丈夫**: OSを読みとり専用(overlayfs)にする。 セーブ(`save.json`・`save_*.json`・`stall.log` など)は、SDカードの boot の `mjdata`(Windowsからも見える所)に書く(環境変数 `MJ_DATA` を kiosk.sh が設定)。 書くときは「別名に書いてから名前を変える」+ 世代つき(save_N.json)。 `save.json` は、SDカードへ送りきってから置きかえ、1つ前を `save.json.bak` に残す(こわれていたら、そこから読む)。 boot は `flush` と、ゲームが書ける設定(`uid`・`gid`)つきでマウント(ふつうは root しか書けない)。
+- **読みとり専用のときの メモリ**: SDカードのスワップは使えないので、メモリの圧縮(zram)に変える。 OSの記録(journal)は メモリの上に 4MBまで。 時計は、さいごに保存した時刻まで進める。
+- **終了**: ゲームの「終了」→「ゲームを終了します」(声)→ `終了の準備中です`(sync・boot を書きこみ禁止にする)→ `コンセントを抜いてください`+「コンセントを抜いてもイイよ」(声)→ OLEDが「終了」・終了メロディ → 絵は 5分 出しておき、抜かれなければ Raspberry Pi 本体も終了(poweroff。 画面は消える)。 そのあと抜けば、いつでも安全。 本体を終了させたくないときは、`/boot/firmware/mjdata/NOHALT`(空のファイル)を作る。
 - 普段は終了しなくても、急に抜いて大丈夫(OSは読みとり専用、セーブは別名書き→置きかえ)。 ただし ゲームの途中の局は、セーブされた所までしか 戻らない。
 
-## 手順(ラズパイで)
+## 手順(ラズパイで。 Wi-Fiに つながった状態で)
+第1段階(ゲームの更新・組み立てを済ませてから。 sudo は付けない):
 ```
-cd ~/Adafruit_CircuitPython_HID/mahjong && git pull
-cd native/app && sh build.sh && cd ../..          # main.c を変えたので、ビルドが必要
-sh native/pi/appliance_on.sh                      # 第1段階
+cd ~/Adafruit_CircuitPython_HID/mahjong
+sh native/pi/appliance_on.sh
 sudo reboot
 ```
-再起動して、文字が出ずに「ゲーム起動中」→ゲームになり、終了すると「抜いてください」になるのを確かめる。 よければ第2段階:
+確かめること: 文字が出ずに「ゲーム起動中」→ゲーム / 前の段位・成績が 残っている / 終了すると「抜いてください」 / 抜いて入れなおしても、成績が残っている。 よければ第2段階。 ゲーム中に Ctrl+Q(キーボード)でコマンド画面にして:
 ```
+cd ~/Adafruit_CircuitPython_HID/mahjong
 sh native/pi/readonly_on.sh
 sudo reboot
 ```
+いまの状態を見る(何も変えない): `sh native/pi/appliance_check.sh`
+
 ## 専用機として渡すときの片づけ(開発の終わり)
 - **記録(ログ)を書かない**: `stall.log`(細かい遅れ・BGM・メモリの記録)は、ふだんは書かない。 開発のときだけ `MJ_LOG=1`(と、遅れの記録は `MJ_STALL=150`)で書く。 コントローラー(`mjpad`)の瞬断・CPUの記録も やめた。 SDカードへの書きこみは、セーブ(`mjdata`)だけになる。
 - **あとで不具合を調べるための記録**: `mjdata/events.log` に、大事な出来事だけを 1日に数行(起動・異常終了・熱や電力の警告・音の異常・メモリ不足)。 64KBを こえたら `.old` に まわす(SDカードへの負担は ほとんどない)。 落ちたときの原因は `mjdata/crash.log`。 時計がない(Wi-Fiが ないと日時がずれる)ので、起動してからの秒数(`up123s`)が 目印。 見るとき: PCで SDカードの boot の `mjdata` を開く、または ssh で `cat /boot/firmware/mjdata/events.log`。
@@ -29,9 +33,8 @@ sudo reboot
 
 ## ゲームを更新したい(読みとり専用のままでOK)
 1. ゲーム中に **Ctrl+Q**(キーボード)→ 「更新・保守用の画面」(コマンド画面)になる。 メニューの「終了」は、抜く画面になる(区別されます)。
-2. `sh ~/Adafruit_CircuitPython_HID/mahjong/native/pi/update.sh` → 読みとり専用の元のディスクを いっとき書きこみ可にして `git pull` → 自動で再起動(5秒後)。
-   (読みとり専用でないときは、ふつうの `git pull` をして再起動)
-- main.c を変えた更新のときは、ビルドも要る: 先に `sh native/pi/readonly_off.sh && sudo reboot` で読みとり専用をやめて、`cd native/app && sh build.sh`、そのあと `sh native/pi/readonly_on.sh && sudo reboot`。
+2. `sh ~/Adafruit_CircuitPython_HID/mahjong/native/pi/update.sh` → `git pull`、変わっていれば ゲームの組み立て(build)と コントローラーの部品(mjpad.py)の入れかえ、再起動まで 1本でする。 読みとり専用のときは、元のディスクを いっとき書きこみ可にする。
+   **読みとり専用のとき、自分で `git pull`・`install_pad.sh`・`build.sh` をしても、再起動で消える**(メモリの上に書くため)。 必ず update.sh を使う。
 - 常にコマンド画面にしておきたいとき(開発): `touch /boot/firmware/mjdata/DEV`
 
 ## 元に戻す

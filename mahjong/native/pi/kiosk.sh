@@ -15,8 +15,10 @@ if [ -n "$BOOTMNT" ]; then
   export MJ_DATA
 fi
 if [ -n "$MJ_NOAUTO" ] || [ -e "$MJ_DATA/DEV" ]; then DEV=1; fi
-# 記録(あとで不具合を調べる用。 1回の起動で 数行だけ。 64KBをこえたら 古い方を .old に)
-ev() { [ -n "$MJ_DATA" ] || return 0; f="$MJ_DATA/events.log"; [ "$(wc -c < "$f" 2>/dev/null || echo 0)" -gt 65536 ] && mv -f "$f" "$f.old"; echo "up$(cut -d. -f1 /proc/uptime)s $(date '+%F %T') $*" >> "$f" 2>/dev/null; }
+# 時計: ラズパイには 電池の時計がなく、Wi-Fiが ないと 起動のたびに 昔の日付へ もどる(読みとり専用のとき)。 さいごに保存した時刻より 前なら、そこまで進める
+if [ -f "$MJ_DATA/save.json" ]; then t=$(stat -c %Y "$MJ_DATA/save.json" 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$t" ] && sudo -n date -s "@$t" >/dev/null 2>&1; fi
+# 記録: 故障のとき(異常終了)だけ。 起動・終了の印は、ゲームの「記録を取る」が オンのときだけ
+ev() { [ -n "$MJ_DATA" ] || return 0; case "$1" in boot-start|game-exit-normal) [ -e "$MJ_DATA/diag" ] || return 0;; esac; f="$MJ_DATA/events.log"; [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 65536 ] && mv -f "$f" "$f.old"; echo "up$(cut -d. -f1 /proc/uptime)s $(date '+%F %T') $*" >> "$f" 2>/dev/null; }
 ev boot-start
 
 show() { pkill -x fbi 2>/dev/null; [ -f "$1" ] && command -v fbi >/dev/null 2>&1 && (sudo -n fbi -T 1 -d /dev/fb0 -noverbose -a "$1" >/dev/null 2>&1 &); }
@@ -55,6 +57,6 @@ show "$SP/unplug.png"
 # 「コンセントを抜いてもイイよ」と言ってから、OLED・ブザー(終了のメロディ)に「抜いてよい」を知らせる
 "$D/native/app/mj" "$D" --say audio/yk/v_unplug.mp3 >/dev/null 2>&1
 printf 'scene=EXIT\npose=calm\nmsg=UNPLUG OK\n' > "${MJ_OLED_FILE:-/dev/shm/mj_oled.txt}" 2>/dev/null
-# Raspberry Pi 本体も、きちんと終了させる(メロディが終わって、テレビで「抜いて」の絵を少し見せてから)。 終了させたくないときは、セーブの置き場に NOHALT という名前の空のファイルを作る
-if [ -z "$MJ_DATA" ] || [ ! -e "$MJ_DATA/NOHALT" ]; then sleep 12; sudo -n systemctl poweroff 2>/dev/null || sudo -n poweroff 2>/dev/null; fi
+# 「抜いてください」の絵は 5分 出しておく(もう いつ抜いても安全)。 抜かれなければ、Raspberry Pi 本体も きちんと終了させる(画面は 消える)。 終了させたくないときは、セーブの置き場に NOHALT という名前の空のファイルを作る
+if [ -z "$MJ_DATA" ] || [ ! -e "$MJ_DATA/NOHALT" ]; then sleep 300; sudo -n systemctl poweroff 2>/dev/null || sudo -n poweroff 2>/dev/null; fi
 while :; do sleep 3600; done     # ここで止まる(コマンドの画面には、戻らない)

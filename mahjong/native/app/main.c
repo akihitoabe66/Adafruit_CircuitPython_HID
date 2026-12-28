@@ -217,7 +217,7 @@ static JSValue j_quit(JSContext *c, JSValueConst t, int n, JSValueConst *a){ qui
 static char datadir[1200]; /* セーブの置き場(下で決める) */
 static int save_in_data = 0; /* 環境変数 MJ_DATA があるとき(読みとり専用のOSで使うとき)は、save.json も その置き場に書く */
 static void savejson_path(char *p, size_t n){ if (save_in_data) snprintf(p, n, "%s/save.json", datadir); else snprintf(p, n, "%s/save.json", root); }
-static JSValue j_load(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1500]; savejson_path(p, sizeof p); FILE *f = fopen(p, "rb"); if (!f) return JS_NULL; fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(L + 1); fread(b, 1, L, f); b[L] = 0; fclose(f); JSValue v = JS_NewString(c, b); free(b); return v; }
+static JSValue j_load(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1520]; savejson_path(p, 1500); if (n > 0) strcat(p, ".bak"); /* 引数あり = 1つ前の控え(save.json が 壊れていたとき用) */ FILE *f = fopen(p, "rb"); if (!f) return JS_NULL; fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(L + 1); fread(b, 1, L, f); b[L] = 0; fclose(f); JSValue v = JS_NewString(c, b); free(b); return v; }
 static JSValue j_save(JSContext *c, JSValueConst t, int n, JSValueConst *a); /* 後で定義(別スレッドで書く) */
 
 
@@ -455,19 +455,27 @@ static JSValue j_slotlist(JSContext *c, JSValueConst t, int n, JSValueConst *a){
 static JSValue j_slotload(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1500]; snprintf(p, sizeof p, "%s/save_%d.json", datadir, ai(c, a[0])); size_t L; char *b = readfile(p, &L); if (!b) return JS_NULL; JSValue v = JS_NewString(c, b); free(b); return v; }
 typedef struct { char p[1500], q[1520]; char *s; } SaveJob;
 static SDL_Thread *save_th = NULL;
+/* 別の名前に 書いてから、名前を 置きかえる。 専用機(セーブ先が SDカードの boot = vfat)では、いつコンセントを 抜かれても こわれないよう、
+   中身を SDカードへ 送りきってから(fsync)置きかえる。 ふつうの置き場(ext4)では しない: 数秒 止まり、画像・音の読みこみまで 待たされるため。上書きの rename は、ext4 が データを先に書いてくれる */
+static void save_put(SaveJob *j, int bak){
+  FILE *f = fopen(j->q, "wb"); int ok = 0;
+  if (f && j->s) { size_t L = strlen(j->s); ok = fwrite(j->s, 1, L, f) == L; if (fflush(f)) ok = 0; if (ok && save_in_data && fsync(fileno(f))) ok = 0; }
+  if (f && fclose(f)) ok = 0;
+  if (ok) { if (bak && save_in_data) { char b[1520]; snprintf(b, sizeof b, "%s.bak", j->p); rename(j->p, b); } rename(j->q, j->p); }
+  free(j->s); free(j); }
 static int save_run(void *u) { /* セーブは、別スレッドで書く(SDカードの書き込みを待たせて、画面を止めない) */
-  SaveJob *j = (SaveJob *)u; FILE *f = fopen(j->q, "wb"); int ok = 0;
-  if (f && j->s) { size_t L = strlen(j->s); ok = fwrite(j->s, 1, L, f) == L; fflush(f); fclose(f); if (ok) rename(j->q, j->p); } /* fsync は しない: SDカードで 数秒 止まり、そのあいだ ほかのファイル操作(画像・音の読み込み)まで 待たされるため。上書きの rename は、ext4 が データを先に書いてくれる */
-  free(j->s); free(j); return 0; }
+  save_put((SaveJob *)u, 0); return 0; }
 static void save_wait(void) { if (save_th) { double w0 = nowms(); SDL_WaitThread(save_th, NULL); save_th = NULL; double w = nowms() - w0; if (w > 80) bgm_log("save-wait", w, "slot"); } }
 static SDL_Thread *save2_th = NULL; /* 設定などの保存(save.json): これも別スレッド。SDカードを待たせて、画面を止めない */
-static int save2_run(void *u) { SaveJob *j = (SaveJob *)u; FILE *f = fopen(j->q, "wb"); if (f && j->s) { size_t L = strlen(j->s); int ok = fwrite(j->s, 1, L, f) == L; fclose(f); if (ok) rename(j->q, j->p); } free(j->s); free(j); return 0; }
+static SDL_atomic_t save2_busy;
+static int save2_run(void *u) { save_put((SaveJob *)u, 1); SDL_AtomicSet(&save2_busy, 0); return 0; }
 static void save2_wait(void) { if (save2_th) { SDL_WaitThread(save2_th, NULL); save2_th = NULL; } }
 static JSValue j_save(JSContext *c, JSValueConst t, int n, JSValueConst *a){
+  if (n > 1 && SDL_AtomicGet(&save2_busy)) return JS_FALSE; /* 前の保存が まだ終わっていない: 待たずに false を返す(JS が あとで もう一度 よぶ) */
   SaveJob *j = (SaveJob *)calloc(1, sizeof *j); if (!j) return JS_UNDEFINED;
   savejson_path(j->p, sizeof j->p); snprintf(j->q, sizeof j->q, "%s.tmp", j->p);
   const char *s = JS_ToCString(c, a[0]); if (!s) { free(j); return JS_UNDEFINED; } j->s = strdup(s); JS_FreeCString(c, s);
-  save2_wait(); save2_th = SDL_CreateThread(save2_run, "save2", j); if (!save2_th) save2_run(j);
+  save2_wait(); SDL_AtomicSet(&save2_busy, 1); save2_th = SDL_CreateThread(save2_run, "save2", j); if (!save2_th) save2_run(j);
   return JS_UNDEFINED; }
 static JSValue j_slotsave(JSContext *c, JSValueConst t, int n, JSValueConst *a){
   SaveJob *j = (SaveJob *)calloc(1, sizeof *j); if (!j) return JS_NewBool(c, 0);
@@ -639,7 +647,7 @@ int main(int argc, char **argv){
     snprintf(b, sizeof b, "%s/video", root); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); /* git で取得する動画(リポジトリの mahjong/video)。 同じ名前が mjdata/video にあれば、そちらを先に使う */
     for (int i = 0; bases[i]; i++) { snprintf(b, sizeof b, "%s/video", bases[i]); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, bases[i])); }
     JS_SetPropertyStr(ctx, g, "__videoDirs", arr); }
-  reg(g, "print", j_print, 1); reg(g, "__now", j_now, 0); reg(g, "__quit", j_quit, 0); reg(g, "__load", j_load, 0); reg(g, "__save", j_save, 1); reg(g, "__swapab", j_swapab, 1); reg(g, "__shanten", j_shanten, 2); reg(g, "__slotlist", j_slotlist, 0); reg(g, "__slotload", j_slotload, 1); reg(g, "__slotsave", j_slotsave, 2); reg(g, "__slotdel", j_slotdel, 1);
+  reg(g, "print", j_print, 1); reg(g, "__now", j_now, 0); reg(g, "__quit", j_quit, 0); reg(g, "__load", j_load, 1); reg(g, "__save", j_save, 2); reg(g, "__swapab", j_swapab, 1); reg(g, "__shanten", j_shanten, 2); reg(g, "__slotlist", j_slotlist, 0); reg(g, "__slotload", j_slotload, 1); reg(g, "__slotsave", j_slotsave, 2); reg(g, "__slotdel", j_slotdel, 1);
   { if (getenv("MJ_FPS")) JS_SetPropertyStr(ctx, g, "__perfEnv", JS_NewBool(ctx, 1)); if (getenv("MJ_DEV")) JS_SetPropertyStr(ctx, g, "__devCmds", JS_NewBool(ctx, 1)); } /* MJ_DEV=1 のときだけ 隠しコマンド(試験用)が 使える */
   { const char *tp = getenv("MJ_TEACHER"); if (tp) JS_SetPropertyStr(ctx, g, "__teacherEnv", JS_NewString(ctx, tp)); }
   { const char *cp = getenv("MJ_CPU"); if (cp) JS_SetPropertyStr(ctx, g, "__cpuEnv", JS_NewString(ctx, cp)); }

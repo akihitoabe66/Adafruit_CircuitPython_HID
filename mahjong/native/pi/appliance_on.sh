@@ -4,6 +4,7 @@
 # 元に戻す:  sh native/pi/appliance_off.sh
 # 試験用に、書きかえる場所を変えられる: MJ_BOOT=/tmp/xx(cmdline.txt と config.txt の場所) MJ_FSTAB=/tmp/fstab
 set -e
+[ "$(id -u)" != 0 ] || { echo "sudo を付けずに実行してください: sh native/pi/appliance_on.sh"; exit 1; }
 D="$(cd "$(dirname "$0")/../.." && pwd)"
 BOOT="${MJ_BOOT:-/boot/firmware}"; [ -f "$BOOT/cmdline.txt" ] || BOOT=/boot
 FSTAB="${MJ_FSTAB:-/etc/fstab}"; SUDO=""; [ -n "$MJ_BOOT" ] || SUDO="sudo"
@@ -20,19 +21,37 @@ done
 printf '%s\n' "$L" | $SUDO tee "$BOOT/cmdline.txt" >/dev/null
 grep -q '^disable_splash=1' "$BOOT/config.txt" || printf '\ndisable_splash=1\nboot_delay=0\n' | $SUDO tee -a "$BOOT/config.txt" >/dev/null
 
-echo "2) セーブの領域(boot)を、書いたらすぐ ディスクへ送る設定(flush)にする"
-if [ -f "$FSTAB" ] && ! grep -E '^[^#].*[[:space:]]/boot(/firmware)?[[:space:]]' "$FSTAB" | grep -q flush; then
+echo "2) セーブの領域(boot)に、ゲームが書けるようにする(ふつうは root しか書けない)。 書いたらすぐ SDカードへ送る(flush)"
+BL() { grep -E '^[^#].*[[:space:]]/boot(/firmware)?[[:space:]]+vfat[[:space:]]' "$FSTAB"; }
+if [ -f "$FSTAB" ]; then
   [ -f "$FSTAB.mjbak" ] || $SUDO cp "$FSTAB" "$FSTAB.mjbak"
-  $SUDO sed -i -E '/^[^#].*[[:space:]]\/boot(\/firmware)?[[:space:]]/ s/(vfat[[:space:]]+)([^[:space:]]+)/\1\2,flush/' "$FSTAB"
+  for o in flush "uid=$(id -u)" "gid=$(id -g)"; do
+    BL | grep -q "${o%%=*}" || $SUDO sed -i -E "/^[^#].*[[:space:]]\/boot(\/firmware)?[[:space:]]+vfat[[:space:]]/ s/(vfat[[:space:]]+)([^[:space:]]+)/\1\2,$o/" "$FSTAB"
+  done
+  BL | grep -q "uid=" || { echo "セーブの領域の設定ができませんでした($FSTAB)。 ここで止めます。"; exit 1; }
 fi
 
+echo "3) いまの成績・設定・つづきを、セーブの領域へ写す(新しいものだけ。 前からあった方は old フォルダに残す。 元のファイルは消さない)"
+N="$BOOT/mjdata"; $SUDO mkdir -p "$N"; H="${MJ_HOMEDATA:-$HOME/mjdata}"
+for f in "$D/save.json" "$H"/save_*.json; do
+  [ -f "$f" ] || continue; b="$(basename "$f")"
+  if [ ! -f "$N/$b" ] || [ "$f" -nt "$N/$b" ]; then
+    [ -f "$N/$b" ] && $SUDO mkdir -p "$N/old" && $SUDO cp "$N/$b" "$N/old/$b"
+    $SUDO cp --preserve=timestamps "$f" "$N/$b" && cmp -s "$f" "$N/$b" && echo "   写しました: $b" || { echo "   $b を写せませんでした。 ここで止めます。"; exit 1; }
+  fi
+done
+$SUDO rm -f "$H/diag" "$N/diag"; echo "   調査用の記録は オフにしました(ゲームの 設定→ログファイル で いつでも オンにできます)"
+
 if [ -z "$MJ_BOOT" ]; then
-  echo "3) 必要なもの(fbi: 絵を全画面に出す)と、ログインの文字を消す"
+  echo "4) 必要なもの(fbi: 絵を全画面に出す)と、ログインの文字を消す"
   command -v fbi >/dev/null 2>&1 || sudo apt-get install -y fbi
   touch "$HOME/.hushlogin"
   sudo raspi-config nonint do_boot_behaviour B2          # 起動時はコンソールで自動ログイン(デスクトップなし)
   sudo usermod -aG video,render,input "$USER" || true
-  echo "4) 起動の最初に「ゲーム起動中」の絵を出す(OSが立ち上がってすぐ)"
+  # 終了の絵・書きこみ禁止・電源を切る を、パスワードを聞かれずに できるように(これだけに かぎる)
+  T="$(mktemp)"; printf '%s ALL=(root) NOPASSWD: /usr/bin/fbi, /usr/bin/pkill, /usr/bin/mount, /usr/bin/mkdir, /usr/bin/date, /usr/bin/systemctl poweroff\n' "$(id -un)" > "$T"
+  sudo visudo -cf "$T" >/dev/null && sudo install -m 440 "$T" /etc/sudoers.d/mahjong; rm -f "$T"
+  echo "5) 起動の最初に「ゲーム起動中」の絵を出す(OSが立ち上がってすぐ)"
   sudo tee /etc/systemd/system/mj-splash.service >/dev/null <<EOT
 [Unit]
 Description=Mahjong boot splash
@@ -42,6 +61,7 @@ Before=getty@tty1.service
 
 [Service]
 Type=simple
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -e /dev/fb0 ] && [ \$\$i -lt 100 ]; do i=\$\$((i+1)); sleep 0.1; done'
 ExecStart=/usr/bin/fbi -T 1 -d /dev/fb0 -noverbose -a $D/native/pi/splash/booting.png
 StandardInput=null
 StandardOutput=null
@@ -51,7 +71,7 @@ StandardError=null
 WantedBy=sysinit.target
 EOT
   sudo systemctl daemon-reload; sudo systemctl enable mj-splash.service >/dev/null 2>&1 || true
-  echo "5) ログインしたら、ゲームを自動で起動する"
+  echo "6) ログインしたら、ゲームを自動で起動する"
   P="$HOME/.bash_profile"; touch "$P"
   sed -i '/# mahjong-autostart/,/# \/mahjong-autostart/d' "$P"
   cat >> "$P" <<EOT
