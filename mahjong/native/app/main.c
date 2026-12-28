@@ -221,7 +221,7 @@ static JSValue j_quit(JSContext *c, JSValueConst t, int n, JSValueConst *a){ qui
 static char datadir[1200]; /* セーブの置き場(下で決める) */
 static int save_in_data = 0; /* 環境変数 MJ_DATA があるとき(読みとり専用のOSで使うとき)は、save.json も その置き場に書く */
 static void savejson_path(char *p, size_t n){ if (save_in_data) snprintf(p, n, "%s/save.json", datadir); else snprintf(p, n, "%s/save.json", root); }
-static JSValue j_load(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1520]; savejson_path(p, 1500); if (n > 0) strcat(p, ".bak"); /* 引数あり = 1つ前の控え(save.json が 壊れていたとき用) */ FILE *f = fopen(p, "rb"); if (!f) return JS_NULL; fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(L + 1); fread(b, 1, L, f); b[L] = 0; fclose(f); JSValue v = JS_NewString(c, b); free(b); return v; }
+static JSValue j_load(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1520]; savejson_path(p, 1500); if (n > 0) strcat(p, ai(c, a[0]) == 1 ? ".tmp" : ".bak"); /* 引数あり = save.json が 無い・壊れているとき用。 1: 書きおわって 名前を付けかえる前のもの(いちばん新しい) 2: 1つ前の控え */ FILE *f = fopen(p, "rb"); if (!f) return JS_NULL; fseek(f, 0, SEEK_END); long L = ftell(f); fseek(f, 0, SEEK_SET); char *b = malloc(L + 1); fread(b, 1, L, f); b[L] = 0; fclose(f); JSValue v = JS_NewString(c, b); free(b); return v; }
 static JSValue j_save(JSContext *c, JSValueConst t, int n, JSValueConst *a); /* 後で定義(別スレッドで書く) */
 
 
@@ -474,7 +474,8 @@ static void save_put(SaveJob *j, int bak){
   FILE *f = fopen(j->q, "wb"); int ok = 0;
   if (f && j->s) { size_t L = strlen(j->s); ok = fwrite(j->s, 1, L, f) == L; if (fflush(f)) ok = 0; if (ok && save_in_data && fsync(fileno(f))) ok = 0; }
   if (f && fclose(f)) ok = 0;
-  if (ok) { if (bak && save_in_data) { char b[1520]; snprintf(b, sizeof b, "%s.bak", j->p); rename(j->p, b); } rename(j->q, j->p); }
+  if (ok) { if (bak && save_in_data) { char b[1520]; snprintf(b, sizeof b, "%s.bak", j->p); rename(j->p, b); } rename(j->q, j->p);
+    if (save_in_data) { int dd = open(datadir, O_RDONLY | O_DIRECTORY); if (dd >= 0) { syncfs(dd); fsync(dd); close(dd); } } } /* 名前の付けかえも、すぐ SDカードへ。 FAT では 付けかえが 30秒ほど メモリに残り、その間に コンセントを抜くと 1つ前の成績に 戻っていた(クイズの点が消えた) */
   free(j->s); free(j); }
 static int save_run(void *u) { /* セーブは、別スレッドで書く(SDカードの書き込みを待たせて、画面を止めない) */
   save_put((SaveJob *)u, 0); return 0; }

@@ -1,8 +1,8 @@
 /* ブラウザの代わりに、ゲームの頭脳が使う最小限の道具を用意する(タイマー・保存) */
 var window = globalThis; var self = globalThis;
 var __ls = {};
-(function () { // save.json が 読めない・こわれているときは、1つ前の控え(save.json.bak)から 読む
-  for (var i = 0; i < 2; i++) { try { var s = i ? __load(1) : __load(), v = s && JSON.parse(s); if (v && typeof v === 'object') { __ls = v; return; } } catch (e) { /* つぎへ */ } }
+(function () { // save.json が 読めない・こわれているときは、1つ前のもの(save.json.tmp → save.json.bak)から 読む
+  for (var i = 0; i < 3; i++) { try { var s = i ? __load(i) : __load(), v = s && JSON.parse(s); if (v && typeof v === 'object') { __ls = v; return; } } catch (e) { /* つぎへ */ } }
 })();
 var __lsDirty = false;
 var localStorage = { getItem: function (k) { return (k in __ls) ? __ls[k] : null; }, setItem: function (k, v) { __ls[k] = String(v); __lsDirty = true; }, removeItem: function (k) { delete __ls[k]; __lsDirty = true; }, key: function (i) { return Object.keys(__ls)[i]; }, get length() { return Object.keys(__ls).length; } };

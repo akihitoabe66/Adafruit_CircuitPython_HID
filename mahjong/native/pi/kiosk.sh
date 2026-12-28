@@ -14,7 +14,8 @@ if [ -n "$BOOTMNT" ]; then
   grep -q " $BOOTMNT [^ ]* ro[, ]" /proc/mounts && sudo -n mount -o remount,rw "$BOOTMNT" 2>/dev/null
   MJ_DATA="$BOOTMNT/mjdata"; mkdir -p "$MJ_DATA" 2>/dev/null || sudo mkdir -p "$MJ_DATA"
   # 前の save.json(ゲームのフォルダにあった設定・成績)を、はじめの1回だけ引っ越し
-  [ -f "$MJ_DATA/save.json" ] || { [ -f "$D/save.json" ] && cp "$D/save.json" "$MJ_DATA/save.json"; }
+  # (コンセントを抜いて save.json だけ無いときは 引っ越さない: 昔の成績に 差しかわってしまう。 ゲームが .tmp・.bak から 読みなおす)
+  [ -f "$MJ_DATA/save.json" ] || [ -f "$MJ_DATA/save.json.tmp" ] || [ -f "$MJ_DATA/save.json.bak" ] || { [ -f "$D/save.json" ] && cp "$D/save.json" "$MJ_DATA/save.json"; }
   export MJ_DATA
 fi
 if [ -n "$MJ_NOAUTO" ] || [ -e "$MJ_DATA/DEV" ]; then DEV=1; fi
