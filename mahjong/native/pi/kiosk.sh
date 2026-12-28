@@ -8,7 +8,10 @@ D="$(cd "$(dirname "$0")/../.." && pwd)"; SP="$D/native/pi/splash"
 
 # セーブの置き場: SDカードの boot の領域(Windowsからも見える所)。 OSを読みとり専用にしても、ここには書ける
 for b in /boot/firmware /boot; do [ -d "$b" ] && BOOTMNT="$b" && break; done
+trap '' INT QUIT TSTP   # Ctrl+C などで 途中で止まり、ゲームが 立ち上がりなおすのを ふせぐ(コマンド画面へ出る時に もどす)
 if [ -n "$BOOTMNT" ]; then
+  # 前の終了で「書きこみ禁止」にしたまま 立ち上がりなおした時は、書けるように もどす(そのままだと 成績が 残らない)
+  grep -q " $BOOTMNT [^ ]* ro[, ]" /proc/mounts && sudo -n mount -o remount,rw "$BOOTMNT" 2>/dev/null
   MJ_DATA="$BOOTMNT/mjdata"; mkdir -p "$MJ_DATA" 2>/dev/null || sudo mkdir -p "$MJ_DATA"
   # 前の save.json(ゲームのフォルダにあった設定・成績)を、はじめの1回だけ引っ越し
   [ -f "$MJ_DATA/save.json" ] || { [ -f "$D/save.json" ] && cp "$D/save.json" "$MJ_DATA/save.json"; }
@@ -22,9 +25,18 @@ ev() { [ -n "$MJ_DATA" ] || return 0; case "$1" in boot-start|game-exit-normal) 
 ev boot-start
 
 show() { pkill -x fbi 2>/dev/null; [ -f "$1" ] && command -v fbi >/dev/null 2>&1 && (sudo -n fbi -T 1 -d /dev/fb0 -noverbose -a "$1" >/dev/null 2>&1 &); }
-hide() { pkill -x fbi 2>/dev/null; sudo -n pkill -x fbi 2>/dev/null; }
+# fbi は キーボードの入り口(tty1)も つかむので、ゲームや コマンド画面の前に、本当に 止まるまで 待つ(残っていると、Ctrl+Q のあと キーボードが 効かなくなる おそれ)
+hide() { sudo -n pkill -x fbi 2>/dev/null; n=0; while pgrep -x fbi >/dev/null 2>&1 && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); [ $n -eq 10 ] && sudo -n pkill -9 -x fbi 2>/dev/null; done; return 0; }
+# コマンド画面の前に、キーボードと 端末の設定を ふつうに もどす(3 = K_UNICODE、 0 = 文字の画面、 VT の切りかえは 自動)
+kbdfix() { python3 -c '
+import fcntl
+f = open("/dev/tty", "rb+", buffering=0)
+for req, arg in ((0x4B45, 3), (0x4B3A, 0), (0x5602, bytes(8))):
+    try: fcntl.ioctl(f, req, arg)
+    except OSError: pass
+' 2>/dev/null; stty sane 2>/dev/null; return 0; }
 
-[ -z "$DEV" ] && { printf '\033[?25l\033[2J\033[H'; show "$SP/booting.png"; }
+[ -z "$DEV" ] && { printf '\033[?25l\033[2J\033[H'; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; sleep 0.5; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
 
 # ゲームを起動(途中で落ちたら、2回まで やり直す)
 [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
@@ -38,7 +50,7 @@ while :; do
 done
 # Ctrl+Q(終了コード10)・開発用の印(DEV)のときは、更新などのために、ふつうのコマンド画面へ戻る
 if [ -n "$DEV" ] || [ $rc -eq 10 ]; then
-  hide; printf '\033[?25h\033[2J\033[H'
+  trap - INT QUIT TSTP; hide; kbdfix; printf '\033[?25h\033[2J\033[H'
   echo "== 更新・保守用の画面です(Ctrl+Q で出てきました) =="
   echo "  ゲームを更新する:  sh $D/native/pi/update.sh      (終わると自動で再起動します)"
   echo "  そのまま遊びに戻る: sudo reboot"
@@ -52,10 +64,14 @@ sync; sleep 2; sync
 if [ -n "$BOOTMNT" ]; then
   i=0; while [ $i -lt 8 ]; do sudo -n mount -o remount,ro "$BOOTMNT" 2>/dev/null && break; i=$((i+1)); sleep 1; done   # セーブの領域を「書きこみ禁止」にしておく(このあと いつ抜いても壊れない)
 fi
-sleep 1
+# 声の用意(1〜2秒かかる)を 先にしておき、絵が出た時に「コンセントを抜いてもいいよ」と言う。 ここから先は、いつ抜かれても安全
+GO="/dev/shm/mj_say_go.$$"
+"$D/native/app/mj" "$D" --say audio/yk/v_unplug.mp3 --wait "$GO" >/dev/null 2>&1 & SAY=$!
+sleep 2
+: > "$GO"
 show "$SP/unplug.png"
-# 「コンセントを抜いてもイイよ」と言ってから、OLED・ブザー(終了のメロディ)に「抜いてよい」を知らせる
-"$D/native/app/mj" "$D" --say audio/yk/v_unplug.mp3 >/dev/null 2>&1
+wait $SAY
+# 言いおわってから、OLED・ブザー(終了のメロディ)に「抜いてよい」を知らせる
 printf 'scene=EXIT\npose=calm\nmsg=UNPLUG OK\n' > "${MJ_OLED_FILE:-/dev/shm/mj_oled.txt}" 2>/dev/null
 # 「抜いてください」の絵は 5分 出しておく(もう いつ抜いても安全)。 抜かれなければ、Raspberry Pi 本体も きちんと終了させる(画面は 消える)。 終了させたくないときは、セーブの置き場に NOHALT という名前の空のファイルを作る
 if [ -z "$MJ_DATA" ] || [ ! -e "$MJ_DATA/NOHALT" ]; then sleep 300; sudo -n systemctl poweroff 2>/dev/null || sudo -n poweroff 2>/dev/null; fi

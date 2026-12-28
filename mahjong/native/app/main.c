@@ -596,11 +596,22 @@ static void crash_h(int sig){ /* 落ちたとき、原因を ~/mjdata/crash.log 
   signal(sig, SIG_DFL); raise(sig); }
 const char *crash_dir = NULL;
 /* mj <ルート> --say <ファイル>: 声を1つだけ鳴らして終わる(kiosk.sh が、ゲームが終わったあとに「コンセントを抜いてもイイよ」を言うため)。 最初の0.7秒は無音で、テレビの音の出口を起こす */
-static int say_file(const char *rel){
+/* --wait <印のファイル> をつけると: 音の用意を先に すませて待ち、印ができたあと、画面の絵が 切りかわった時に鳴らす(文字と声を 同時に出すため)。 絵が見られなければ 3秒で鳴らす */
+static int fb_row(unsigned char *b, int cap){ /* 画面の 上から58%の1行(「抜いてもいいよ」の文字の高さ)を読む。 読めなければ 0 */
+  const char *dev = getenv("MJ_FB"), *geo = getenv("MJ_FBGEO"); int st = 0, h = 0, w = 0; /* MJ_FB・MJ_FBGEO は試験用 */
+  if (geo) sscanf(geo, "%d,%d", &st, &h);
+  else { FILE *f = fopen("/sys/class/graphics/fb0/stride", "r"); if (f) { if (fscanf(f, "%d", &st) != 1) st = 0; fclose(f); } f = fopen("/sys/class/graphics/fb0/virtual_size", "r"); if (f) { if (fscanf(f, "%d,%d", &w, &h) != 2) h = 0; fclose(f); } }
+  if (st <= 0 || h <= 0) return 0; int fd = open(dev ? dev : "/dev/fb0", O_RDONLY); if (fd < 0) return 0;
+  int n = (int)pread(fd, b, st < cap ? st : cap, (off_t)st * (h * 58 / 100)); close(fd); return n > 0 ? n : 0; }
+static void say_wait(const char *go){
+  static unsigned char a[16384], b[16384]; double t0 = nowms(); while (access(go, F_OK) != 0) { if (nowms() - t0 > 20000) return; SDL_Delay(10); }
+  int n = fb_row(a, sizeof a); t0 = nowms();
+  while (nowms() - t0 < 3000) { int m = fb_row(b, sizeof b), lit = 0, dif = 0; for (int i = 0; i < m; i++) { lit += b[i] > 8; dif += i >= n || abs(b[i] - a[i]) > 40; } if (m && lit > m / 3 && dif > m / 100) return; SDL_Delay(20); } }
+static int say_file(const char *rel, const char *go){
   char full[1500]; snprintf(full, sizeof full, "%s/%s", root, rel);
   Mix_Init(MIX_INIT_MP3); if (SDL_Init(SDL_INIT_AUDIO) < 0 || !audio_open_dev()) { fprintf(stderr, "say: 音を開けません\n"); return 1; }
   Mix_Chunk *c = Mix_LoadWAV(full); if (!c) { fprintf(stderr, "say: 開けません %s\n", full); return 1; }
-  SDL_Delay(700); Mix_PlayChannel(-1, c, 0); while (Mix_Playing(-1)) SDL_Delay(50);
+  SDL_Delay(700); if (go) say_wait(go); Mix_PlayChannel(-1, c, 0); while (Mix_Playing(-1)) SDL_Delay(50);
   SDL_Delay(300); Mix_CloseAudio(); SDL_Quit(); return 0;
 }
 int main(int argc, char **argv){
@@ -613,7 +624,7 @@ int main(int argc, char **argv){
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc) maxframes = atoi(argv[++i]);
     else if (i == 1) strncpy(root, argv[i], sizeof root - 1);
   }
-  for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--say")) return say_file(argv[i + 1]);
+  for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--say")) return say_file(argv[i + 1], i + 3 < argc && !strcmp(argv[i + 2], "--wait") ? argv[i + 3] : NULL);
   boot_status(); { SDL_Thread *bt = SDL_CreateThread(boot_status_thread, "bootst", NULL); if (bt) SDL_DetachThread(bt); } /* 起動したことを、すぐ OLED に知らせ、JS が引きつぐまで 0.5秒ごとに 書きつづける(重い読みこみで 止まっても OLED が 寝ないように) */
   { const char *sv = getenv("MJ_STALL"); if (sv) stall_ms = atof(sv); }
   const char *fp = getenv("MJ_FONT"); if (!fp) fp = findfont(); if (!fp) { fprintf(stderr, "日本語フォントがありません: sudo apt install fonts-ipafont-gothic\n"); return 1; }
