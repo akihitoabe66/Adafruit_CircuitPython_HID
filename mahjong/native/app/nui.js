@@ -806,7 +806,7 @@
       if (o.rot === 90) tileR(h.t, x + (HW - HH) / 2, y + (HH - HW) / 2, HW, HH, h.red, false, 90);
       else if (o.rot === 180 || o.flip) tileR(h.t, x, y, HW, HH, h.red, false, 180); else { TILE_NOSH = !!(o.sel || o.hl); tile(h.t, x, y, HW, HH, h.red, o.dim && !o.hl); TILE_NOSH = false; } // 配られている間は、ときどき逆さの牌がまじる(並べかえると、そろう)
       if (!o.rot && !o.flip && g.doraInd && g.doraInd.some((d) => MJ.doraOf(d.t) === h.t)) { const ins = o.sel ? 3 : 0, bx = x + HW - 30 - ins, by = y + HH - 14 - ins; rrect(bx, by, 30, 14, 4, [255, 214, 50]); text('ドラ', bx + 15, by + 1, 13, [30, 20, 0], 1); /* 選んでいる牌は 黄色い枠と くっついて 下と右に 太い黄色い線に 見えるので、 札を 3ドット 内がわに ずらす */ } // ドラの牌: 右下に、黄色と黒の小さな「ドラ」
-      if (teacherOn() && S.hint && S.hint.tile && S.hint.tile.t === h.t && s && s.row === 0) text('★', x + 22, y + HH + 2, 16, YEL, 1); /* 星は牌の下(上は 安全牌の印や「あなた」の帯と重なって見えない) */
+      if (teacherOn() && S.hint && S.hint.tile && S.hint.tile.t === h.t && s && !(S.hint.kan && s.row === 1)) text('★', x + 22, y + HH + 2, 16, YEL, 1); /* 星は牌の下(上は 安全牌の印や「あなた」の帯と重なって見えない)。 リーチなどのボタンを選んでいる間も、捨てるまで消さない(カンをすすめる時だけは、ボタンの★と 2つにならないように 今までどおり) */
       if (DM && DM[h.t] && !o.rot && !o.flip) { const m = DM[h.t], c = DCOL[m.cls] || DCOL.warn, w = Math.max(30, gfx.measure(m.tag, 13) + 10); const cx = x + Math.round((HW - w) / 2); rrect(cx - 1, y - 14, w, 17, 6, [255, 255, 255]); rrect(cx, y - 13, w - 2, 15, 5, c[0]); text(m.tag, cx + (w - 2) / 2, y - 13, 13, c[1], 1); } // 麻雀先生の印: 牌の左上に
     };
     (DS.fly && DS.fly[0] || []).forEach((f) => { drawBlock(f, (handX(f.from, false) + handX(f.from + f.cnt - 1, false) + HW) / 2, HY + HH / 2); }); // 山から取った牌が、となりあわせのまま飛んでくる
