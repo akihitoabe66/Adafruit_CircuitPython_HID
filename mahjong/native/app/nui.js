@@ -1799,8 +1799,32 @@
     text(lab, x0 + d + 12, by + 9, -25, [255, 215, 90], 0); if (extra) text(extra, x0 + d + 12 + lw + 24, by + 12, -20, [210, 225, 205], 0);
   }
   function revealKey(k) { const V = S.reveal; if (!V || __now() - V.t0 < 1300) return; if (k === 'ok' || k === 'back') { if (V.i + 1 < V.ids.length) { V.i++; V.t0 = __now(); V.snd = false; NSND.sfx('slam'); } else { S.reveal = null; V.then(); } } dirty(); }
+  /* 「あなたの段位」の画面で、前に この画面を見たときからの 経験値の増減を、棒と数字の動きで見せる。 前に見た点は mj_rkseen に残す(クイズで もらった分は、つぎに この画面を見たとき 1回だけ 動く) */
+  const RKS = 'mj_rkseen', RK_W = 600, RK_H = 700; // RK_W: 動きだすまで / RK_H: 昇段で 満タンになって 止まる時間(ミリ秒)
+  function rankAnimMake(rk) {
+    const f = MJ.Rank.info(), DN = MJ.Rank.DAN, to = f.s.pt; let sv = null; try { sv = JSON.parse(localStorage.getItem(RKS)); } catch (e) { sv = null; }
+    let from = sv && typeof sv.pt === 'number' ? sv.pt : rk ? to - rk.delta : to; if (!f.s.games && !to) from = to; // はじめての版・記録を消した直後は、動かさない
+    try { localStorage.setItem(RKS, JSON.stringify({ pt: to })); } catch (e) { /* ignore */ }
+    if (from === to || !f.next) return { end: true, tot: 0 };
+    const up = !!(rk && rk.promoted) && from < f.base, len = (n) => Math.max(900, Math.min(2000, 500 + Math.abs(n) * 45)), tot = to - from;
+    const segs = up ? [{ i: f.i - 1, a: from, b: f.base, ms: len(f.base - from) }, { i: f.i, a: f.base, b: to, ms: to > f.base ? len(to - f.base) : 300 }] : [{ i: f.i, a: from, b: to, ms: len(tot) }];
+    segs.forEach((g) => { g.lo = DN[g.i][1]; g.hi = DN[g.i + 1][1]; });
+    const A = { segs, tot, dl: rk ? rk.delta : 0, ot: rk ? tot - rk.delta : 0, home: !rk, t0: __now(), end: false, last: from, tick: 0, up };
+    A.iv = setInterval(() => { if (!S.rankScr || S.rankScr.an !== A || A.end) { clearInterval(A.iv); A.iv = null; } dirty(); }, 40); return A;
+  }
+  function rankAnimNow(A) { // いま見せる 段位・点・棒
+    let t = __now() - A.t0 - RK_W, k = 0; const G = A.segs;
+    if (!A.end && G.length > 1 && t >= G[0].ms) { if (!A.upS) { A.upS = 1; NSND.sfx('kira'); } if (t < G[0].ms + RK_H) return { g: G[0], pt: G[0].b, full: true }; t -= G[0].ms + RK_H; k = 1; }
+    const g = A.end ? G[G.length - 1] : G[k], u = A.end ? 1 : Math.max(0, Math.min(1, t / g.ms)), pt = Math.round(g.a + (g.b - g.a) * (1 - Math.pow(1 - u, 2)));
+    if (!A.end && pt !== A.last && __now() - A.tick > 70) { A.tick = __now(); if (pt > A.last) NSND.sfx('select', 0.25); A.last = pt; }
+    if (!A.end && u >= 1 && G[k + 1] === undefined) { A.end = true; if (A.tot > 0 && !A.up) NSND.sfx('kira'); }
+    return { g, pt, full: false };
+  }
   function drawRankScreen() {
-    const R = MJ.Rank, f = R.info(), K = SW / 1404, rk = S.rankScr.rk;
+    const R = MJ.Rank, rk = S.rankScr.rk; if (!S.rankScr.an) S.rankScr.an = rankAnimMake(rk);
+    let f = R.info(), av = null; const A = S.rankScr.an, DN = R.DAN;
+    if (A.segs) { av = rankAnimNow(A); const g = av.g; f = Object.assign({}, f, { i: g.i, name: DN[g.i][0], next: DN[g.i + 1][0], base: g.lo, next_pt: g.hi, left: Math.max(0, g.hi - av.pt), prog: Math.max(0, Math.min(1, (av.pt - g.lo) / (g.hi - g.lo))), s: Object.assign({}, f.s, { pt: av.pt }) }); }
+    const K = SW / 1404;
     gfx.clear(10, 30, 22); gfx.view(0, 0); gfx.image('img/rank_bg.webp', 0, 6, SW, Math.round(768 * K), 255);
     const at = (x, y, fs, s, c) => { const sz = Math.round(fs * K); text(s, Math.round(x * K), Math.round(y * K) + 6 - Math.round(sz / 2), sz, c, 1); };
     const GOLD = [246, 220, 148], DK = [58, 34, 10], CR = [255, 243, 196];
@@ -1813,6 +1837,9 @@
     }
     const bx = Math.round(531 * K), by = Math.round(506 * K) + 6, bw = Math.round(350 * K), bh = Math.round(46 * K);
     fill(bx, by, bw, bh, [26, 18, 10]); fill(bx, by, Math.round(bw * Math.max(f.prog > 0 ? 0.04 : 0, f.prog)), bh, [235, 200, 110]);
+    if (av) { // ふえた分は 明るい橙、へった分は くすんだ赤で、もとの棒と 見分けられるように
+      const g = av.g, q = (p) => Math.round(bw * Math.max(0, Math.min(1, (p - g.lo) / (g.hi - g.lo)))), x0 = q(g.a), x1 = q(av.pt); if (x1 > x0) fill(bx + x0, by, x1 - x0, bh, av.full ? [255, 236, 150] : [255, 158, 56]); else if (x1 < x0 && !A.end) fill(bx + x1, by, x0 - x1, bh, [150, 62, 48]);
+    }
     if (f.next) { const pt = comma(f.s.pt - f.base) + ' / ' + comma(f.next_pt - f.base); [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].forEach((o) => text(pt, Math.round(706 * K) + o[0], Math.round(529 * K) + 6 - Math.round(Math.round(32 * K) / 2) + o[1], Math.round(32 * K), [0, 0, 0], 1)); at(706, 529, 32, pt, [255, 255, 255]); } // 暗い棒の上でも 明るい黄色の棒の上でも 読めるように: 白い字 + 黒いふち取り
     { const bl = ['◀ もどる', '地図を見る'], bwid = [150, 170]; /* もどるを いちばん左に(はじめから ここを選んでおく) */ let bx2 = Math.round(SW / 2 - (bwid.reduce((a, b) => a + b, 0) + 20 * (bwid.length - 1)) / 2); const idx = S.rankScr.up ? -1 : (S.rankScr.idx || 0); bl.forEach((l, i) => { brownBtn(bx2, SH - 52, bwid[i], 38, l, idx === i, 18); bx2 += bwid[i] + 20; }); }
     if (f.i >= 1 && !S.cert) { // 左上に 小さな認定証。 ▲で えらんで 決定 → 大きく ひらく
@@ -1821,7 +1848,10 @@
       certThumb(X, Y, W, MJ.DAN_NAME(f.i), f.i);
       if (on) { rrect(X + W + 12, Y + 30, 142, 36, 10, [255, 233, 160]); text('決定で 大きく', X + W + 12 + 71, Y + 39, 20, INK, 1); } else { rrect(X - 2, Y + H + 6, W + 4, 22, 6, [36, 24, 10]); text('▲ 認定証', X + W / 2, Y + H + 11, 15, [246, 220, 148], 1); }
     }
-    if (rk) at(702, 625, 28, (rk.delta > 0 ? '+' : '') + comma(rk.delta) + '点' + (rk.msg ? '  ' + rk.msg : ''), CR);
+    const sg = (n) => (n > 0 ? '+' : '') + comma(n) + '点';
+    if (av && av.full) at(702, 625, 44, f.next + 'に 昇段!', YEL);
+    else if (av && A.home) at(702, 625, 36, '前回から ' + sg(A.tot), YEL);
+    else if (rk) at(702, 625, rk.msg ? 28 : 36, (av && A.ot > 0 ? '対局 ' + sg(rk.delta) + '  クイズ ' + sg(A.ot) : sg(rk.delta)) + (rk.msg ? '  ' + rk.msg : ''), CR);
     if (__auto && globalThis.__shotDir && !S._rkShot) { S._rkShot = 1; gfx.shot(__shotDir + '/rank.bmp'); }
   }
   function overlay(a) { gfx.view(0, 0); fill(0, 0, SW, SH, [0, 0, 0], a == null ? 200 : a); gfx.view(S.vx, S.vy); }
@@ -3749,7 +3779,7 @@
     if (S.map) { mapKey(k); return; }
     if (S.cert) { certKey(k); return; }
     if (S.reveal) { revealKey(k); return; }
-    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'left') { if ((r.idx || 0) > 0) { r.idx--; r.up = false; } } else if (k === 'right') { if ((r.idx || 0) < 1) { r.idx = (r.idx || 0) + 1; r.up = false; } } /* ▼: もとの ボタンへ / ◀ ▶: もとの ボタンの 左・右へ(はしの ボタンからは それより 先へ 行かない) */ else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 2); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } else if (k === 'ok') { startMapView(); } return; } /* 段位の画面は もどる / 地図を見る の2つだけ。 成績・対戦相手は ホームの「成績・記録」から */
+    if (S.rankScr && S.mode !== 'stats') { const r = S.rankScr; if (r.an && r.an.segs && !r.an.end && (k === 'ok' || k === 'back')) { r.an.end = true; dirty(); return; } /* 経験値が動いているあいだの 決定・もどる: まず 動きを終わらせる */ const hasCert = (() => { try { return MJ.Rank.info().i >= 1; } catch (e) { return false; } })(); /* 左上の小さな認定証: ▲で えらぶ → 決定で 大きく ひらく / ▼ で ボタンに もどる */ if (r.up) { if (k === 'down') r.up = false; else if (k === 'left') { if ((r.idx || 0) > 0) { r.idx--; r.up = false; } } else if (k === 'right') { if ((r.idx || 0) < 1) { r.idx = (r.idx || 0) + 1; r.up = false; } } /* ▼: もとの ボタンへ / ◀ ▶: もとの ボタンの 左・右へ(はしの ボタンからは それより 先へ 行かない) */ else if (k === 'ok') startCertView(); else if (k === 'back') { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } dirty(); return; } if (k === 'up' && hasCert) { r.up = true; dirty(); return; } if (k === 'left' || k === 'right') r.idx = wrap((r.idx || 0) + (k === 'left' ? -1 : 1), 2); else if (k === 'back' || (k === 'ok' && (r.idx || 0) === 0)) { S.rankScr = null; S.pfHold = __now() + 8000; r.done(); } else if (k === 'ok') { startMapView(); } return; } /* 段位の画面は もどる / 地図を見る の2つだけ。 成績・対戦相手は ホームの「成績・記録」から */
     if (k === 'menu' && S.mode === 'settings' && !S.menuP && !S.volP && !S.resetQ && !S.swapQ) { S.dbgOn = true; S.setIdx = sets().findIndex((s) => s.k === 'logs'); S.dbgToast = __now() + 4000; dirty(); return; } // 隠し操作: 設定の画面で 長押しすると 記録と デバッグが 出る
     if (k === 'menu' && !S.menuP) { openMenu(); return; } // スタート+セレクト長押し
     if (S.menuP) {
