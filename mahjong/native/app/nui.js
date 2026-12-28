@@ -53,7 +53,7 @@
   const askTeach = (snap) => { if (teacherOn()) { S.teachQ = { idx: 1, snap }; return; } S.hint = null; S.waitKey = ''; beginGame(snap); }; // 麻雀先生が「なし」のときは、確認を出さずに そのまま はじめる
   const teacherLabel = () => '麻雀先生: ' + (teacherOn() ? 'あり' : 'なし');
   const dmarkOn = () => { try { return localStorage.getItem('mj_dmark') !== '0'; } catch (e) { return true; } }; // 麻雀先生の「安全牌の印」(現物・スジ…)。ふだんは、あり
-  const DTAG = (tag) => (/^現物/.test(tag) ? '現物' : /^全見え/.test(tag) ? '全見え' : /^字牌/.test(tag) ? '字牌' : /^スジ/.test(tag) ? 'スジ' : /^半スジ/.test(tag) ? '半スジ' : /^カベ(?!.*片側)/.test(tag) ? 'カベ' : /^ワンチャンス/.test(tag) ? 'ワンC' : '無スジ');
+  const DTAG = (tag) => (/^安全/.test(tag) ? '安全' : /^現物/.test(tag) ? '現物' : /^全見え/.test(tag) ? '全見え' : /^字牌/.test(tag) ? '字牌' : /^スジ/.test(tag) ? 'スジ' : /^半スジ/.test(tag) ? '半スジ' : /^カベ(?!.*片側)/.test(tag) ? 'カベ' : /^ワンチャンス/.test(tag) ? 'ワンC' : '無スジ');
   const DCOL = { safe: [[44, 150, 88], [255, 255, 255]], ok: [[60, 120, 200], [255, 255, 255]], warn: [[236, 184, 40], [28, 28, 24]], danger: [[214, 62, 52], [255, 255, 255]] };
   const tagCls = (sc, tag) => { const c = MJ.Coach.rate(sc).cls; return c === 'danger' && tag === 'スジ' && sc < 9 ? 'warn' : c; }; // 札の色。 スジの 3・7(8.48)は 境目の 8 を わずかに 超えるだけなので、赤でなく 黄(ドラなら 赤のまま)
   function dangerMarks(g, p) { // リーチをかけた人がいるとき、手牌の牌ごとの安全さ(現物・スジ・無スジ…)。同じ番の間は、1回だけ計算
@@ -62,7 +62,7 @@
     const key = g.seq + ':' + p.hand.map((h) => h.id).join(',') + ':' + rii.length; if (S._dm && S._dm.key === key && S._dmw && !S._dmw.todo.length) return S._dm.map;
     // 計算は軽いので、手牌ぶん まとめて 1回で(印が、左から順に ぱたぱた出ない)
     let w = S._dmw; if (!w || w.key !== key) { let vis = null; try { vis = MJ.AI.visible(g, p); } catch (e) { vis = null; } w = S._dmw = { key, map: {}, todo: [...new Set(p.hand.map((h) => h.t))], vis, ss: {} }; S._dm = { key, map: w.map, hc: g.handCount, rn: rii.length, g }; }
-    while (w.todo.length && w.vis) { const t = w.todo.shift(); /* 1牌あたり 0.002ms ほど(測定)なので、全部まとめて計算する。 前は1コマに2種類ずつで、実機では 左から ぱたぱたと出ていた */ try { const A = MJ.AI; const per = rii.map((q) => A.danger1(g, w.vis, t, q, w.ss[q.name] || (w.ss[q.name] = A.safeSet(g, q)), 2)); const wo = per.reduce((m, x) => (x.score > m.score ? x : m), per[0]), sc = per.reduce((a, x) => a + x.score, 0); w.map[t] = { tag: DTAG(wo.tag), cls: tagCls(sc, wo.tag) }; } catch (e) { /* ignore */ } }
+    while (w.todo.length && w.vis) { const t = w.todo.shift(); /* 1牌あたり 0.002ms ほど(測定)なので、全部まとめて計算する。 前は1コマに2種類ずつで、実機では 左から ぱたぱたと出ていた */ try { const A = MJ.AI; const per = rii.map((q) => A.danger1(g, w.vis, t, q, w.ss[q.name] || (w.ss[q.name] = A.safeSet(g, q)), 2)); const tg = A.tagOf(per), sc = per.reduce((a, x) => a + x.score, 0); w.map[t] = { tag: DTAG(tg), cls: tagCls(sc, tg) }; } catch (e) { /* ignore */ } }
     if (w.todo.length && w.vis) dirty(); // まだ計算していない牌があるあいだは、次のコマも描く(印が、途中で止まって、カーソルを動かすまで出ない、をなくす)
     return w.map;
   }
@@ -282,12 +282,12 @@
       const d = pick.danger, tg = d ? d.tag : '', tn = MJ.tileName(pick.t), ip = MJ.RULES.ippatsu && an.opps.some((q) => q.ippatsu), kw = /^字牌/.test(tg) ? '字牌' : /^スジ/.test(tg) ? 'スジ' : '';
       // 言い方は、牌の上の札の色(緑・青・黄・赤)に合わせる(「わりと安全」なのに赤い札、をなくす)
       const best = d && !an.evals.some((e) => e.danger && e.danger.score < d.score - 0.5);
-      const jc = d ? tagCls(d.score, tg) : '', tgJ = !d ? '' : /^現物/.test(tg) ? (an.opps.every((q) => q.discardTypes.has(pick.t)) ? '現物(相手が捨てた牌)なので 安全です' : an.opps.every((q) => A.safeSet(g, q).has(pick.t)) ? '現物(リーチ後に通った牌)なので 安全です' : pick.t >= 27 ? '現物か、4枚とも見えている牌なので 安全です' : '現物か、当たる形が 残っていない牌なので 安全です') : /^全見え/.test(tg) ? '全部見えているので 安全です'
+      const jc = d ? tagCls(d.score, tg) : '', tgJ = !d ? '' : /^(現物|安全)/.test(tg) ? (an.opps.every((q) => q.discardTypes.has(pick.t)) ? '現物(相手が捨てた牌)なので 安全です' : an.opps.every((q) => A.safeSet(g, q).has(pick.t)) ? (an.opps.some((q) => q.discardTypes.has(pick.t)) ? '全員の現物なので 安全です' : '現物(リーチ後に通った牌)なので 安全です') : pick.t >= 27 ? '現物か、4枚とも見えている牌なので 安全です' : an.opps.some((q) => A.safeSet(g, q).has(pick.t)) ? '現物か、当たる形が 残っていない牌なので 安全です' : '当たる形が 残っていない牌なので 安全です') : /^全見え/.test(tg) ? '全部見えているので 安全です'
         : jc === 'safe' || jc === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
           : (jc === 'warn' ? (kw ? kw + 'でも 少し注意が いる牌です' : 'すこし危ない牌です') : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
       const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
-      if (stc.kind === 'fold') say = head + about + (an.minSh === 0 ? 'テンパイですが、上がりにくいので オリましょう。' : (() => { const w = (stc.quiet || []).filter((x) => x.calls && x.pr >= 0.3); return w.length && /安全です/.test(tgJ) && w.every((x) => A.quietDanger(g, an, x, pick.t).score === 0) ? '鳴いている人にも 安全です。オリましょう。' : '今回は 安全に オリましょう。'; })());
-      else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? 'いったん 手を戻して、テンパイを 作り直します。' : '危なくない牌を選んで、手を進めましょう。');
+      if (stc.kind === 'fold') say = head + about + (an.minSh === 0 ? 'テンパイですが、上がりにくいので オリましょう。' : (() => { const w = (stc.quiet || []).filter((x) => x.calls && x.pr >= 0.3); return w.length && /安全です/.test(tgJ) && w.every((x) => A.quietDanger(g, an, x, pick.t).score === 0) ? '鳴いている人にも 安全です。オリましょう。' : jc === 'safe' || jc === 'ok' ? '今回は 安全に オリましょう。' : '安全な牌が ないので、この牌で オリましょう。'; })());
+      else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? 'いったん 手を戻して、テンパイを 作り直します。' : jc === 'safe' || jc === 'ok' ? '危なくない牌を選んで、手を進めましょう。' : '危険を おさえながら、手を進めましょう。');
       else if (note) say = head + 'テンパイですが、' + note;
       else if (an.minSh === 0 && pick.sh > 0) say = head + '今のテンパイは上がりにくいので、崩して 作り直します。';
       else say = head + (pick.sh === 0 ? 'テンパイしています。' : 'まだ テンパイでは ありませんが、') + (stc.ev ? '上がれる見込みは 約' + Math.round(stc.pw * 100) + '%、 ロンされる危険は 約' + Math.round(stc.pd * 100) + '%。 前に出ましょう。' : (pick.sh === 0 && pick.wl ? '待ちは あと' + pick.wl + '枚、山は のこり' + g.live.length + '枚。 ' : '') + '手が整っているので、思い切って 勝負しましょう。');
@@ -405,6 +405,7 @@
   window.__coachDemo = (html, tab) => { S.coach = { tab: tab || 0, scroll: 0, cards: parseCards(html) }; dirty(); return S.coach.cards.map((c) => shortTitle(c.title)).join(' | '); }; // 試験用
   const TAG_MEAN = [ // 牌の上の札の意味(手牌に 出ている札だけ 説明する)
     ['現物', 'リーチした人に ロンされない牌。'],
+    ['安全', '当たる形が ない牌。ロンされない。'],
     ['全見え', '国士無双のほかは ロンされない。'],
     ['字牌', '数牌より 当たりにくい牌。'],
     ['スジ', '現物と 3つ違いの牌。やや安全。'],
@@ -1108,12 +1109,12 @@
     S._scBig = r[1]; // 場面は 各行にそえるだけ(場面の切りかわりそのものは 記録しない: 記録が ふえるため)
   }
   const diagOn = () => { try { return typeof __diag === 'function' && !!__diag(); } catch (e) { return false; } };
-  const LOG_JP = { hang: '止まった場所', 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)', 'mem-at': '空きメモリ(MB)', 'js-error': 'JSのエラー', 'disp-warn': '表示の警告', 'sys-warn': '本体の警告', 'tex-fail': '絵が作れなかった' };
+  const LOG_JP = { hang: '止まった場所', lap: '止まった内わけ', 'audio-gap': '音の途切れ', 'key-lag': 'ボタンの反応が遅い(牌を選ぶとき)', 'psi-stall': 'メモリ・SDの待ち', 'mem-free': 'メモリを空けた', 'bgm-probe': '曲を開くのが遅い', 'bgm-armed': '曲の開始が遅い', health: '熱・電源', 'audio-reopen': '音の出口を開き直し', 'bgm-stream-fail': 'BGMの失敗', 'bgm-stopped': 'BGMが止まった', 'boot-stuck': '起動で止まった', start: '―― ここから 起動 ――', scene: '▶ 場面', 'video-open': 'ビデオを開いた', 'video-frame': 'ビデオの絵が出た', 'video-late': 'ビデオの絵が出ない(音だけ)', 'slow-draw': '画面が重い', 'diag-open': '診断を開くのが遅い', 'map-first': '地図の最初のコマ', 'slow-timer': 'タイマーの処理が遅い', 'key-slow': 'ボタンの処理が遅い', 'frame-gap': '画面が止まった(JSの外)', 'mem-at': '空きメモリ(MB)', 'js-error': 'JSのエラー', 'disp-warn': '表示の警告', 'sys-warn': '本体の警告', 'tex-fail': '絵が作れなかった' };
   const LOG_PER = 17;
   const logTime = (sec) => (sec >= 3600 ? Math.floor(sec / 3600) + '時間' + ('0' + Math.floor(sec % 3600 / 60)).slice(-2) + '分' : Math.floor(sec / 60) + '分' + ('0' + (sec % 60)).slice(-2) + '秒');
   function logLoad() { // events.log を 読み、新しい順の一覧にする(1行 = 電源を入れてからの時間 / 種類 / 長さ / くわしく)
     let t = ''; try { t = S.logRaw != null ? S.logRaw : (__readtext(__dataDir + '/events.log') || ''); } catch (e) { t = ''; }
-    const out = []; t.split('\n').forEach((ln) => { const m0 = /^(?:(\d\d\/\d\d \d\d:\d\d:\d\d) )?up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln), m = m0 && [m0[0], m0[2], m0[3], m0[4], m0[5]]; if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn' || m[2] === 'hang' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn' || m[2] === 'hang', t: m0[1] || logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
+    const out = []; t.split('\n').forEach((ln) => { const m0 = /^(?:(\d\d\/\d\d \d\d:\d\d:\d\d) )?up(\d+)s (\S+) (\d+)ms ?(.*)$/.exec(ln), m = m0 && [m0[0], m0[2], m0[3], m0[4], m0[5]]; if (m) { const dd = m[4].split(' | '), sc = dd.length > 1 ? dd.pop() : ''; m[4] = dd.join(' | '); out.push({ sc: m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn' || m[2] === 'hang' || m[2] === 'lap' ? m[4] : sc, big: m[2] === 'scene' || m[2] === 'start' || m[2] === 'js-error' || m[2] === 'tex-fail' || m[2] === 'disp-warn' || m[2] === 'sys-warn' || m[2] === 'hang' || m[2] === 'lap', t: m0[1] || logTime(+m[1]), k: LOG_JP[m[2]] || m[2], ms: +m[3], d: (m[2] === 'audio-gap' || m[2] === 'start' || m[2] === 'scene' || m[2] === 'js-error' || m[2] === 'tex-fail' ? '' : m[4].replace(/メモリの待ち (\d+)ms \/ SDカードの待ち (\d+)ms.*/, 'メモリ$1ms SD$2ms').replace(/メモリが少ないので、(\S+?)を捨てた\((\d+)枚\) 空き(\d+)MB/, '$1$2枚 空き$3MB').replace(/\s+/g, ' ')).slice(0, 18) }); } });
     return out.reverse();
   }
   function drawLogs() {
@@ -2828,9 +2829,6 @@
     if (ox) { gfx.clip(0, 0, SW, 48); showBg(false); gfx.clip(); }
     text('はじめの おはなし', SW / 2, 8, 28, YEL, 1);
     for (let k = 0; k < N; k++) { const cx = 596 + k * 26, cur = k === i; if (cur) rrect(cx - 9, 17, 18, 18, 9, YEL); else rrect(cx - 6, 20, 12, 12, 6, k < i ? [100, 170, 100] : [80, 100, 90]); } // 何枚目か(丸の列)
-    const pi = sh.prev ? sh.prev.i : i, sel = sh.prev ? (dir < 0 ? 0 : 1) : sh.sel; // 切りかえの あいだは、前のページの ボタンのまま(押した方が 黄色)
-    if (pi > 0) actBtn(220, 420, 156, 42, '前へ', '', sel === 0); // ◀ ▶ で えらんで(黄色)、決定で 進む・もどる。 最後のページは、黄色の「勉強を はじめる」があるので 右は 出さない
-    if (pi < N - 1) actBtn(408, 420, 156, 42, '次へ', '', sel === 1);
     const lastT = 0.5 + 0.9 * (sl.say.length - 1), hopY = sl.say.reduce((a, _, k) => { const u = t - (0.5 + 0.9 * k); return a + (u > 0 && u < 0.4 ? Math.sin(Math.PI * u / 0.4) * 10 : 0); }, 0);
     const tx = i === 0 ? SW + 40 - Math.round(eBack(el / 0.9) * (SW + 40 - (SW - 260))) : SW - 260, bob = Math.round(Math.sin(el * 2.2) * 4), pop = 0; // 先生: 1枚目で 右から とび込む / 行が出るたび ぴょん / 最後の行で 表情が かわる
     if (sh.prev) { // 切りかえの あいだは、前の顔が おし出され、新しい顔が 入ってくる(ページと いっしょに 動く)。 入ったあとは すぐ 止まる(「ぴょん」の ずれは なし)
@@ -2838,6 +2836,10 @@
       tFace(pb ? ps.mood2 : ps.mood, 'sh' + sh.prev.i + (pb ? 'b' : ''), SW - 260 + ox - SW * dir, 196 + Math.round(Math.sin(pel * 2.2) * 4), 250);
       tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), SW - 260 + ox, 196 + bob, 250);
     } else tFace(t > lastT + 0.8 ? sl.mood2 : sl.mood, 'sh' + i + (t > lastT + 0.8 ? 'b' : ''), tx, 196 + bob - Math.round(hopY), 250);
+    // 前へ・次へ は 先生より あとに描く(切りかえで 先生が 横切るとき、ボタンの 下を 通る)
+    const pi = sh.prev ? sh.prev.i : i, sel = sh.prev ? (dir < 0 ? 0 : 1) : sh.sel; // 切りかえの あいだは、前のページの ボタンのまま(押した方が 黄色)
+    if (pi > 0) actBtn(220, 420, 156, 42, '前へ', '', sel === 0); // ◀ ▶ で えらんで(黄色)、決定で 進む・もどる。 最後のページは、黄色の「勉強を はじめる」があるので 右は 出さない
+    if (pi < N - 1) actBtn(408, 420, 156, 42, '次へ', '', sel === 1);
     if (sh.pend != null) { if (__now() - (sh.pendT || 0) > 700) text('準備中…', 110, 431, 20, YEL, 1); } // 一瞬だけ 待つときは 文字を出さない(出たり消えたりして 点滅して 見える)。  つぎのページの文字を 作っているあいだ
     else if (!sh.prev && t >= sl.dur) warmSlice(W, 40); // 読んでいるあいだ(動きが おわって 止まっているとき)に、つぎのページ以降の文字を 少しずつ 先に作る
     dirty(); // 動いているあいだは ずっと 描きなおす

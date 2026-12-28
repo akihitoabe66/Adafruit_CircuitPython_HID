@@ -239,7 +239,7 @@
       const rank = A.bySafety(an.evals);
       const safest = rank[0];
       const danger = an.evals.filter((e) => e.danger.score >= 12).length;
-      if (safest.danger.score > 8 || danger < 2 || an.evals.length < 6 || safest.danger.tag === '全見え') continue;
+      if (safest.danger.score > 8 || danger < 2 || an.evals.length < 6 || /^(全見え|安全)$/.test(safest.danger.tag)) continue;
       if (!THEMES[theme].tag(safest.danger.tag, safest.t)) continue;
       if (theme !== 'genbutsu' && theme !== 'mix' && an.evals.some((e) => e.danger.tag === '現物')) continue;
       const opp = g.players[rs];

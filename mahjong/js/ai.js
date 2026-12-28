@@ -59,11 +59,13 @@
   const isYakuhaiFor = (game, p, t) => t >= 31 || t === 27 + game.seatWindOf(p) || t === 27 + game.roundWind;
   A.isYakuhaiFor = isYakuhaiFor;
 
+  /* リーチした人ごとの危険 → 札の名前。 いちばん危ない人の札にする。 全員に当たらない牌で、人ごとに理由がちがうとき(現物とスジなど)は「安全」 */
+  A.tagOf = (per) => { const w = per.reduce((m, x) => (x.score > m.score ? x : m), per[0]); return w.score === 0 && per.some((x) => x.tag !== w.tag) ? '安全' : w.tag; };
   /* ---- 危険度 (おおよその放銃率%) ---- */
   A.danger1 = function (game, vis, t, opp, safe, know = 2) {
     const tn = MJ.tileName(t);
     if (safe.has(t))
-      return { score: 0, tag: '現物', cls: 'safe', why: `${tn}は${opp.name}が捨てた牌(またはリーチ後に通った牌)。${opp.name}は同じ牌ではロンできない(フリテン)ので100%安全。` };
+      return { score: 0, tag: '現物', cls: 'safe', why: opp.discardTypes.has(t) ? `${tn}は${opp.name}が捨てた牌。自分が捨てた牌ではロンできない(フリテン)ので100%安全。` : `${tn}は${opp.name}のリーチ後に通った牌。見逃した牌ではもうロンできない(フリテン)ので100%安全。` };
     const left = 4 - vis[t];
     // 字牌は両面などの待ちがなく、シャンポン・単騎は「同じ牌を持っている」ことが必要。4枚見えていれば誰も持っていない=当たらない。
     // 数牌は、4枚見えていても順子の待ち(両面・カンチャンなど)には当たる(シャンポン・単騎だけが消える)ので、安全とは言えない。
@@ -81,7 +83,8 @@
     }
     const n = t % 9;
     let total = 0, ryCount = 0, sujiEx = 0, kabeEx = 0, oneEx = 0;
-    const why = [];
+    const why = [], near = new Set(); // near: 3枚見えていて、待ちを作りにくくしている牌
+    const three = (a, b) => { if (vis[a] >= 3) near.add(a); if (vis[b] >= 3) near.add(b); };
     // A: 相手が t+1,t+2 を持ち t を待つ (n<=5: 両面 / n==6: 辺張)
     if (n <= 6) {
       const ry = n <= 5;
@@ -89,7 +92,7 @@
       if (ry) ryCount++;
       if (ry && know >= 2 && safe.has(t + 3)) { sujiEx++; w = 0; why.push(`${MJ.tileName(t + 3)}が現物なので、${tn}は(${MJ.tileName(t + 1)}${MJ.tileName(t + 2)}の)両面待ちでは当たらない=スジ`); }
       else if (know >= 2 && (vis[t + 1] >= 4 || vis[t + 2] >= 4)) { if (ry) kabeEx++; w = 0; why.push(`${MJ.tileName(vis[t + 1] >= 4 ? t + 1 : t + 2)}が4枚見えている(カベ)ので、その形での待ちは作れない`); }
-      else if (know >= 2 && (vis[t + 1] >= 3 || vis[t + 2] >= 3)) { w *= 0.4; if (ry) oneEx++; }
+      else if (know >= 2 && (vis[t + 1] >= 3 || vis[t + 2] >= 3)) { w *= 0.4; three(t + 1, t + 2); if (ry) oneEx++; }
       total += w;
     }
     // B: 相手が t-2,t-1 を持ち t を待つ
@@ -99,7 +102,7 @@
       if (ry) ryCount++;
       if (ry && know >= 2 && safe.has(t - 3)) { sujiEx++; w = 0; why.push(`${MJ.tileName(t - 3)}が現物なので、${tn}は(${MJ.tileName(t - 2)}${MJ.tileName(t - 1)}の)両面待ちでは当たらない=スジ`); }
       else if (know >= 2 && (vis[t - 1] >= 4 || vis[t - 2] >= 4)) { if (ry) kabeEx++; w = 0; why.push(`${MJ.tileName(vis[t - 1] >= 4 ? t - 1 : t - 2)}が4枚見えている(カベ)ので、その形での待ちは作れない`); }
-      else if (know >= 2 && (vis[t - 1] >= 3 || vis[t - 2] >= 3)) { w *= 0.4; if (ry) oneEx++; }
+      else if (know >= 2 && (vis[t - 1] >= 3 || vis[t - 2] >= 3)) { w *= 0.4; three(t - 1, t - 2); if (ry) oneEx++; }
       total += w;
     }
     // C: カンチャン
@@ -117,15 +120,17 @@
     if (dora) { sc *= 1.25; }
     const rest = ryCount - sujiEx - kabeEx, one = rest > 0 && oneEx === rest; // スジ・カベで 消えなかった両面が、全部 作りにくいときだけ「ワンチャンス」(片側が 空いていれば、ふつうに 当たる。 辺張だけが 作りにくいのも 数えない)
     let tag;
-    if (sujiEx && sujiEx === ryCount && kabeEx === 0) tag = 'スジ';
+    if (total === 0) tag = '安全'; // 当たる形が 1つも残っていない(スジ・カベで 両面もカンチャンも消え、同じ牌も 4枚見えている)
+    else if (sujiEx && sujiEx === ryCount && kabeEx === 0) tag = 'スジ';
     else if (sujiEx && sujiEx + kabeEx >= ryCount) tag = 'スジ・カベ';
     else if (kabeEx && kabeEx >= ryCount) tag = 'カベ';
     else if (one) tag = 'ワンチャンス';
     else if (sujiEx) tag = '半スジ';
     else if (kabeEx) tag = 'カベ(片側)'; // 反対側の両面には ふつうに 当たる(牌の上の札では「無スジ」)
     else tag = left <= 0 ? '4枚見え(無スジ)' : n === 0 || n === 8 ? '端牌(無スジ)' : '無スジ';
-    if (left <= 0) why.push(`${tn}は4枚とも見えていますが、順子の待ち(両面・カンチャン)には当たります。安全牌ではありません`);
-    if (one) why.push('隣の牌が3枚見えている(ワンチャンス)ので、その形の待ちは作りにくい');
+    if (total === 0) why.push(`${tn}も4枚とも見えているので、当たる形が残っていません。ロンされません`);
+    else if (left <= 0) why.push(`${tn}は4枚とも見えていますが、順子の待ち(両面・カンチャン)には当たることがあります`);
+    if (one) why.push(`${[...near].sort((a, b) => a - b).map((x) => MJ.tileName(x)).join('と')}が3枚見えている(ワンチャンス)ので、その形の待ちは作りにくい`);
     if (dora) why.push('ドラは相手が持っている/待っている可能性が高く特に危険');
     if (!why.length) why.push(`${tn}は手がかりのない牌。${n >= 2 && n <= 6 ? '真ん中の牌は両面待ちに当たりやすく危険' : '端に近い牌は両面待ちに当たりにくい'}。`);
     return { score: sc, tag, cls: sc < 4 ? 'safe' : sc < 8 ? 'ok' : sc < 13 ? 'warn' : 'danger', why: why.join(' / ') };
@@ -324,7 +329,7 @@
         let worst = per[0], sum = 0;
         for (const d of per) { sum += d.score; if (d.score > worst.score) worst = d; }
         e.dangerBy = per;
-        e.danger = { score: sum, tag: worst.tag, cls: sum < 4 ? 'safe' : sum < 8 ? 'ok' : sum < 13 ? 'warn' : 'danger', why: per.map((d, i) => (per.length > 1 ? `【${opps[i].name}】` : '') + d.why).join(' ') };
+        e.danger = { score: sum, tag: A.tagOf(per), cls: sum < 4 ? 'safe' : sum < 8 ? 'ok' : sum < 13 ? 'warn' : 'danger', why: per.map((d, i) => (per.length > 1 ? `【${opps[i].name}】` : '') + d.why).join(' ') };
       } else e.danger = null;
     }
     return { f, c, vis, evals, minSh, opps, others };
@@ -490,11 +495,11 @@
       const lv0 = game.live ? game.live.length : 99;
       if (type && A.LATE !== false && ((lv0 <= 8 && wl <= 4) || (lv0 <= 4 && wl <= 6))) { kind = 'mid'; why = `テンパイですが、山が残り${lv0}枚で、待ちも${wl}枚しかなく、上がれる見込みが小さいです。危険の少ない牌で様子を見ましょう。`; } // 山が残り少ないのに待ちが少ないときは、先生は「押す」と言わない(CPUは、擬似対戦で差が出なかったので、前のまま)
       else if (wl >= 2) { kind = 'push'; why = `テンパイしています(待ち${wl}枚)。危ない牌でも、押して勝負しましょう。`; }
-      else { kind = 'mid'; why = 'テンパイですが待ちが少ないので、危険の少ない牌で様子を見ましょう。'; }
+      else { kind = 'mid'; why = `テンパイですが${an.evals.some((e) => e.sh === 0 && e.furiten && e.wl >= 2) ? 'フリテンでロンできない' : '待ちが少ない'}ので、危険の少ない牌で様子を見ましょう。`; }
     } else if (minSh === 1) {
       if (opps.length === 1 && (dora >= 2 || yaku || (iAmDealer && dora >= 1)) && bestN >= 6) { kind = 'push'; why = `あと1歩で、${dora >= 2 ? 'ドラが多く' : yaku ? '役があり' : '親番でドラがあり'}手が高くなりそう。押しましょう。`; }
       else if (opps.length >= 2 || dealerRiichi) { kind = dora >= 3 ? 'mid' : 'fold'; why = dora >= 3 ? 'ドラが多いので、安全な牌を選びながら、手を残しましょう。' : `${dealerRiichi ? '親のリーチ' : 'リーチが複数'}です。無理をせず、オリましょう。`; }
-      else { kind = 'mid'; why = '手は悪くありません。役を残しながら、危険の少ない牌(スジ・字牌)を切りましょう。'; }
+      else { kind = 'mid'; why = '手は悪くありません。役を残しながら、危険の少ない牌を切りましょう。'; }
     } else if (minSh === 2) {
       if (opps.length === 1 && (dora >= 2 || yaku) && !dealerRiichi) { kind = 'mid'; why = '手は少し遠いですが、役・ドラがあります。危険の少ない牌で、様子を見ましょう。'; }
       else { kind = 'fold'; why = '手が遠いので、安全な牌でオリましょう。'; }

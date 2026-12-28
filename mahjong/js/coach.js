@@ -464,6 +464,7 @@
       for (let r = 0; r < 9; r++) cnt += all[s * 9 + r];
       let hon = 0;
       for (let t = 27; t < 34; t++) hon += all[t];
+      if (p.melds.some((m) => m.t < 27 && Math.floor(m.t / 9) !== s)) continue; // ほかの色を鳴いていたら、もう染め手にはならない
       const sn = ['萬子', '筒子', '索子'][s];
       if (cnt >= total - 2 && total > 8) out.push({ pri: 5, n: '清一色', t: `${sn}が${cnt}枚。<b>清一色(6飜)</b>が狙えます。他の色の牌を切っていきましょう。` });
       else if (cnt + hon >= total - 3 && cnt >= 6 && hon > 0) out.push({ pri: 5, n: '混一色', t: `${sn}と字牌で<b>${cnt + hon}枚</b>。<b>混一色(門前3飜/鳴き2飜)</b>が狙えます。字牌のポンで進めやすい。` });
@@ -602,7 +603,7 @@
         li.push(best.sh > an.minSh ? `<b>なぜ手を戻す?</b> ${stance.why}` : `<b>なぜいちばん進む牌ではない?</b> 手がいちばん進むのは${ic(f.t)} ${tn(f.t)}ですが、${pc(f)}で、${tn(best.t)}より 危ない牌です。`);
         li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
         if (best.sh > an.minSh) li.push(`<b>この後</b>: ${best.sh}シャンテンに戻りますが、${stance.afterN ? `進む牌が ${stance.afterN}枚あるので、` : ''}もう一度 テンパイを目指せます。危なくなったら、オリに変えます。`);
-        else li.push(`<b>この後</b>: 有効牌は${best.ukeire.n}枚(${tn(f.t)}なら${f.ukeire.n}枚)。少しへりますが、手は進められます。`);
+        else li.push(`<b>この後</b>: 有効牌は${best.ukeire.n}枚(${tn(f.t)}なら${f.ukeire.n}枚)。${best.ukeire.n < f.ukeire.n * 0.7 ? 'へりますが' : '少しへりますが'}、手は進められます。`);
         return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${best.danger.tag}で、ロンされる危険は 約${Math.round(best.danger.score)}%。手の進みと 安全の 両方を考えて選びました。`, 'rec') + card('🧠 どうして?(考え方)', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
       }
       const list = [best].concat(eff.filter((e) => e.t !== best.t && (best.sh > 0 || e.sh === 0))).slice(0, 3); // テンパイの時は、テンパイになる切り方だけ
@@ -626,21 +627,23 @@
     const stanceOnTop = !!(stance && best && best.danger && (mode === 'free' || mode === 'beginner'));
     const foldNow = stanceOnTop && stance.kind === 'fold';
     const oppNames = () => an.opps.map((q) => q.name).join('・');
-    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「回し打ち」=危ない牌を避けながら手を進める / 「オリ」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
-    const foldCard = () => card('🛡 今はオリます(安全な牌を切る)', `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">オリているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
+    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${dNow >= 8 ? stance.why.replace('危険の少ない牌', 'なるべく危険の少ない牌').replace('安全な牌を選びながら', 'なるべく危険の少ない牌を選びながら') : stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「回し打ち」=危ない牌を避けながら手を進める / 「オリ」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
+    const dNow = best && best.danger ? best.danger.score : 0, noSafe = dNow >= 4; // noSafe: ★でも 安全とは言えない(安全な牌が 手にない)
+    const why2 = (s) => (noSafe ? s.replace(/安全な牌で、?\s*オリましょう。/, 'いちばん ましな牌で オリましょう。(安全な牌が 手に ありません)') : s);
+    const foldCard = () => card(noSafe ? '🛡 今はオリます(いちばん ましな牌を切る)' : '🛡 今はオリます(安全な牌を切る)', `<b>${oppNames()}</b>がリーチ中です。${why2(stance.why)}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">オリているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
     const foldWhyCard = () => {
       const li = [], R = A.rankInfo(game, p), sd = MJ.shantenDetail(an.c, an.f);
-      li.push(`<b>なぜオリる?</b> ${an.minSh === 0 ? stance.why.replace(/安全な牌で オリましょう。$/, '') : an.minSh === 1 ? 'まだテンパイではないので、リーチ者と勝負するのは 危険です。' : `手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。`}${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
+      li.push(`<b>なぜオリる?</b> ${an.minSh === 0 ? stance.why.replace(/安全な牌で オリましょう。$/, '') : an.minSh === 1 ? 'まだテンパイではないので、リーチ者と勝負するのは 危険です。' : `手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。`}${R.rank === 1 && R.leadOver2 > 0 && !(an.minSh === 0 && /トップ/.test(stance.why)) ? (R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。${R.oras ? '放銃しなければ そのまま勝てそうです。' : '無理をしなくて だいじょうぶです。'}` : R.oras ? 'しかも最後の局で トップです。放銃しないことが 大切です。' : '') : ''}`);
       li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
       { const op = (stance.quiet || []).filter((w) => w.calls && w.pr >= 0.3).sort((a, b) => b.pr - a.pr).slice(0, 2); // リーチしていない人にも 当たりにくいか
         for (const w of op) { const d = A.quietDanger(game, an, w, best.t), sc = Math.round(d.score);
           li.push(`<b>鳴いている${w.q.name}は?</b> ${w.calls}回鳴いているので、テンパイかもしれません。${tn(best.t)}は${d.how === 'own' ? `${w.q.name}も捨てているので 安全です。` : d.how === 'pass' ? 'いま ほかの人が切って 通った牌なので 安全です。' : `${d.tag}で、テンパイなら 危険は 約${sc}%。${sc >= 8 ? 'リーチした人を 先に避けます。' : '当たりにくい牌です。'}`}`); }
         if (!op.length && stance.moved) li.push('<b>ほかの人は?</b> リーチしていなくても テンパイのことがあるので、全員に 当たりにくい牌を選びました。'); }
       const yo = an.evals.filter((e) => e !== best && MJ.isYaochu(e.t) && e.danger).sort((a, b) => a.danger.score - b.danger.score);
-      const risky = yo.filter((e) => e.danger.score >= best.danger.score + 3).slice(0, 2), same = yo.filter((e) => e.danger.score < best.danger.score + 3).slice(0, 2);
+      const risky = yo.filter((e) => e.danger.score >= best.danger.score + 1.5).slice(0, 2), same = yo.filter((e) => Math.abs(e.danger.score - best.danger.score) < 1.5).slice(0, 2);
       const lst = (a) => a.map((e) => `${ic(e.t)}${tn(e.t)}は${e.danger.tag}(約${Math.round(e.danger.score)}%)`).join('、');
-      if (risky.length) li.push(`<b>1・9・字牌は?</b> ${lst(risky)}。まだ安全と言えないので、いま切るのは避けます。`);
-      else if (same.length) li.push(`<b>${same.map((e) => tn(e.t)).join('・')}は?</b> ${lst(same)}。${tn(best.t)}と同じくらい安全です。`);
+      if (same.length) li.push(`<b>${same.map((e) => tn(e.t)).join('・')}は?</b> ${lst(same)}。${noSafe ? `危険は ${tn(best.t)}と 同じくらいです。` : `${tn(best.t)}と同じくらい安全です。`}`);
+      else if (risky.length) li.push(`<b>${risky.map((e) => tn(e.t)).join('・')}は?</b> ${lst(risky)}。${tn(best.t)}の方が ${noSafe ? '危険が少ない' : '安全な'}ので、いま切るのは避けます。`);
       const kp = kokushiPath(an);
       li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、オリているあいだは 狙いません。` : `<b>役や形は?</b> オリているあいだは、目指す役(七対子など)は 考えません。${an.minSh === 0 ? '手が崩れても かまいません。' : 'テンパイに近づいたら、また 判断します。'}`);
       return card('🧠 どうしてオリる?', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
@@ -906,7 +909,7 @@
     const an = A.analyze(game, p, { know: 2 });
     const ev = (kind, use) => A.callEval(game, p, kind, t, use);
     const brief = o.ron ? null : C.reactBrief(game, p, o); // 結論は、ボタンの★(麻雀先生の ひとこと)と 同じ判断にする
-    const concl = (kind, idx) => { if (!brief) return null; const k = kind === 'pon' ? 'ポン' : 'チー'; if (brief.rec === 'call') return brief.kind === k && (k === 'ポン' || brief.idx === idx) ? brief.text : `こちらではなく、★の${brief.kind}がおすすめです。`; return brief.text; };
+    const concl = (kind, idx) => { if (!brief) return null; const k = kind === 'pon' ? 'ポン' : 'チー'; if (brief.rec === 'call') return brief.kind === k && (k === 'ポン' || brief.idx === idx) ? brief.text : `こちらではなく、★の${brief.kind}がおすすめです。`; const w = (brief.whys || []).find((x) => x.kind === k && (k === 'ポン' || x.idx === idx)); return w ? w.text : brief.text; };
     const verdict = (e, kind, idx) => {
       const lines = [];
       lines.push(`シャンテン: ${e.before} → <b>${e.after}</b>${e.after < e.before ? '(1歩前進!)' : '(進まない)'}`);
@@ -959,29 +962,30 @@
       return null;
     }
     const before = evs[0].e.before;
-    const cnt = MJ.toCounts(p.hand);
+    const cnt = MJ.toCounts(p.hand), menzen = game.menzen(p);
     const hasYakuNow = p.melds.some((m) => m.kind !== 'chi' && A.isYakuhaiFor(game, p, m.t)) || cnt.some((n, u) => n >= 3 && A.isYakuhaiFor(game, p, u)); // もう役牌がある
     const riichiOthers = game.players.some((q) => q !== p && q.riichi);
     if (before === 0) return { rec: 'pass', text: 'もうテンパイです。鳴かずに、見送りましょう。' };
     // 鳴いたあとに切る牌まで読んで、ほんとうに得かを調べる
     const ok = [], toi = o.pon && !riichiOthers ? toiPon(game, p, cnt, t) : null; // toi: 対々和へ進むポン
-    let why = null;
+    const whys = []; // 見送る理由: 鳴き方ごと(st が 大きいほど、すすめる条件の 先まで進んだもの)。 ひとことでは、いちばん惜しい鳴き方の理由を言う
+    const no = (x, st, text) => { whys.push({ kind: x.kind, idx: x.idx, st, text }); };
     for (const x of evs) {
       const pl = x.e.plan;
       if (!pl) continue;
       if (toi && x.kind === 'ポン' && pl.yaku.level !== 'sure') { ok.push(Object.assign({}, x, { toi })); continue; }
-      if (pl.yaku.level === 'none' || !x.e.yaku.ok) { why = why || '鳴いても役がつかないので、見送りましょう。'; continue; }
+      if (pl.yaku.level === 'none' || !x.e.yaku.ok) { no(x, 1, '鳴いても役がつかないので、見送りましょう。'); continue; }
       // 役が「確実」でない鳴き(么九牌が残る・テンパイしても役が未定)は勧めない
-      if (pl.yaku.level !== 'sure') { why = why || '役がまだ確実ではないので、見送りましょう。'; continue; }
-      if (pl.furiten) { why = '鳴くとフリテンで、上がれなくなります。見送りましょう。'; continue; }
+      if (pl.yaku.level !== 'sure') { no(x, 2, '役がまだ確実ではないので、見送りましょう。'); continue; }
+      if (pl.furiten) { no(x, 3, '鳴くとフリテンで、ロンできなくなります。見送りましょう。'); continue; }
       // 役牌の対子をポンするときは、手が同じ速さでも、役が確定する分だけ得(まだ遠い手で、ほかに役がないときだけ)
       const yakuhaiOk = x.kind === 'ポン' && A.isYakuhaiFor(game, p, t) && cnt[t] === 2 && !hasYakuNow && pl.yaku.level === 'sure' && pl.sh <= before && before >= 2;
-      if (pl.sh >= before && !yakuhaiOk) { why = why || '鳴いても、手が進みません。見送りましょう。'; continue; }
-      if (riichiOthers && before >= 2) { why = 'リーチの人がいます。鳴いて進めるより、安全に打ちましょう。'; continue; }
+      if (pl.sh >= before && !yakuhaiOk) { no(x, 4, '鳴いても、手が進みません。見送りましょう。'); continue; }
+      if (riichiOthers && before >= 2) { no(x, 7, 'リーチの人がいます。鳴いて進めるより、安全に打ちましょう。'); continue; }
       // 1シャンテンの形なら、鳴かずにリーチ・高い手を狙う方がよい(役牌の確定やテンパイ直結の鳴きは別)
       const sure = pl.yaku.level === 'sure';
-      if (before === 1 && pl.sh > 0 && !(x.kind === 'ポン' && sure)) { why = why || '鳴かなくても、あと少しでテンパイ。メンゼンで進めましょう。'; continue; }
-      if (pl.yaku.level === 'maybe' && pl.sh > 0) { why = why || '役がまだ決まっていません。見送りましょう。'; continue; }
+      if (before === 1 && pl.sh > 0 && !(x.kind === 'ポン' && sure)) { no(x, 6, menzen ? '鳴かなくても、あと少しでテンパイ。メンゼンで進めましょう。' : '鳴かなくても、あと少しでテンパイ。見送りましょう。'); continue; }
+      if (pl.yaku.level === 'maybe' && pl.sh > 0) { no(x, 5, '役がまだ決まっていません。見送りましょう。'); continue; }
       ok.push(x);
     }
     if (ok.length) {
@@ -992,9 +996,10 @@
       if (g.toi) return { rec: 'call', kind: 'ポン', idx: g.idx, text: g.toi.s === 0 ? `ポンしてOK! 対々和で役あり、テンパイ(待ち${g.toi.wl}枚)。` : 'ポンしてOK! 対々和に近づきます。' };
       const state = pl.sh === 0 ? `テンパイ(待ち${pl.wl}枚)` : '手が進みます';
       const kk = g.kind;
+      if (pl.sh >= before && pl.sh > 0) return { rec: 'call', kind: kk, idx: g.idx, text: `${kk}してOK! ${pl.yaku.why.replace(/で役あり$/, 'で 役が決まります')}。` }; // 手の進みは同じで、役が決まる分だけ得
       return { rec: 'call', kind: kk, idx: g.idx, text: `${kk}してOK! ${pl.yaku.why.replace('鳴くと役がありません', '')}、${state}。` };
     }
-    return { rec: 'pass', text: why || '手が進まないので、見送りましょう。' };
+    return { rec: 'pass', text: whys.length ? whys.reduce((m, x) => (x.st > m.st ? x : m)).text : '手が進まないので、見送りましょう。', whys };
   };
 
   /* ---------- 局の開始ヒント ---------- */
