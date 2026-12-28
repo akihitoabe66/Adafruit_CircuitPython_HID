@@ -493,7 +493,7 @@
       else { kind = 'mid'; why = 'テンパイですが待ちが少ないので、危険の少ない牌で様子を見ましょう。'; }
     } else if (minSh === 1) {
       if (opps.length === 1 && (dora >= 2 || yaku || (iAmDealer && dora >= 1)) && bestN >= 6) { kind = 'push'; why = `あと1歩で、${dora >= 2 ? 'ドラが多く' : yaku ? '役があり' : '親番でドラがあり'}手が高くなりそう。押しましょう。`; }
-      else if (opps.length >= 2 || dealerRiichi) { kind = dora >= 3 ? 'mid' : 'fold'; why = dora >= 3 ? 'ドラが多いので、安全な牌を選びながら、手を残しましょう。' : `${dealerRiichi ? '親のリーチ' : 'リーチが複数'}です。無理をせず、回しましょう。`; }
+      else if (opps.length >= 2 || dealerRiichi) { kind = dora >= 3 ? 'mid' : 'fold'; why = dora >= 3 ? 'ドラが多いので、安全な牌を選びながら、手を残しましょう。' : `${dealerRiichi ? '親のリーチ' : 'リーチが複数'}です。無理をせず、オリましょう。`; }
       else { kind = 'mid'; why = '手は悪くありません。役を残しながら、危険の少ない牌(スジ・字牌)を切りましょう。'; }
     } else if (minSh === 2) {
       if (opps.length === 1 && (dora >= 2 || yaku) && !dealerRiichi) { kind = 'mid'; why = '手は少し遠いですが、役・ドラがあります。危険の少ない牌で、様子を見ましょう。'; }
@@ -608,7 +608,27 @@
     const oppDealer = game.players.some((q) => q !== p && q.riichi && q.seat === game.dealer);
     return { ev: (win / 100) * value - (dng / 100) * (oppDealer ? 7700 : 5200) * risk, win, value, left, e };
   };
+  /* 構えの名前を、★の牌を切ったあとの手に合わせる(★の牌は 変えない)。
+     手を壊して いちばん安全な牌を切るなら「オリる」。 「回し打ち」と呼ぶのは、切ったあとも あと1歩以内で、山と有効牌が 十分に残り、また テンパイを目指せるときだけ */
+  const fitStance = (game, p, an, st) => {
+    const e = st.pick, dn = (x) => (x.danger ? x.danger.score : 0); if (st.kind === 'fold' || !e) return st;
+    const live = game.live ? game.live.length : 99, late = st.kind === 'mid' && an.minSh >= 1 && live <= 8 && A.rankInfo(game, p).rank !== 4; // late: 山が残り8枚以下で まだテンパイでない(もう間に合わない)。4位のときは 前に出る余地を残す
+    if (e.sh <= an.minSh && !late) return st;
+    const c = an.c.slice(); c[e.t]--;
+    const n = e.sh <= 1 ? ukeireOf(c, an.f, e.sh, an.vis).n : 0;
+    const t0 = an.evals.filter((x) => x.sh === 0), noY = t0.length > 0 && t0.every((x) => x.noYaku);
+    if (e.sh <= 1 && live >= 20 && n >= 8 && !noY) return Object.assign({}, st, { kind: 'mid', label: '回し打ち', afterN: n }, st.kind === 'push' ? { notes: [], why: '前に進むには 危ない牌を切ることになるので、危険の少ない牌で いったん 手を戻します。' } : {});
+    const wl = Math.max(0, ...t0.filter((x) => !x.furiten).map((x) => x.wl || 0));
+    const why = an.minSh === 0
+      ? (noY ? 'テンパイですが、役がないので 上がれません。' : t0.every((x) => x.furiten) ? 'テンパイですが、フリテンで ロンできません。' : wl === 0 ? 'テンパイですが、あたり牌が 残っていません。' : `テンパイですが、${live <= 20 ? `山は 残り${live}枚、` : ''}待ちは 残り${wl}枚で、上がれる見込みが 小さいです。`) + '安全な牌で オリましょう。'
+      : `まだテンパイではなく、${live < 20 ? '山も 残り少ないので' : '安全に 手を進められる牌が ないので'}、安全な牌で オリましょう。`;
+    const pick = dn(e) > Math.min(...an.evals.map(dn)) + 1.5 ? A.stancePick('fold', an.evals) : e; // オリるなら、★は 安全な牌
+    return Object.assign({}, st, { kind: 'fold', label: 'オリる', why, pick, notes: [] });
+  };
   A.advisePush = function (game, p, an) { // リーチ者がいないときは null
+    const st = advisePush0(game, p, an); return st && fitStance(game, p, an, st);
+  };
+  const advisePush0 = function (game, p, an) {
     const st = A.stance(game, p, an, p.coachType || 'balance'); if (!st) return null;
     if (st.kind === 'mid' && an.minSh <= 1 && !(game.live && game.live.length <= 8)) { // 山が残りわずかのときは、先生の構えのまま
       const v = A.pushEV(game, p, an);

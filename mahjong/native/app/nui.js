@@ -263,7 +263,7 @@
     const pick = stc && stc.pick ? stc.pick : MJ.Coach.teacherPick(g, p, an, A.byEff(an.evals)[0]); // 有効牌が同じ枚数なら、打点の余地も見て 選ぶ
     let note = ''; // テンパイでも 上がれない(上がりにくい)ときの ひとこと
     if (pick.sh === 0) note = !(pick.wl > 0) ? 'あたり牌が もうありません。' : pick.furiten ? 'フリテンです(ツモだけ)。' : pick.noYaku ? '役がなく 上がれません。' : '';
-    const broke = an.minSh === 0 && pick.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku); // 役がないテンパイは くずす
+    const broke = !(stc && stc.kind === 'fold') && an.minSh === 0 && pick.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku); // 役がないテンパイは くずす
     const rch = !note && opts.riichi.includes(pick.t) && pick.sh === 0 && (stc ? (stc.kind === 'push' && A.wantRiichi(g, p, pick, an)) : A.wantRiichi(g, p, pick, an));
     const dbl = rch && !p.discards.length && g.players.every((q) => !q.melds.length);
     let say = ''; // 初心者に分かるひとこと(リーチを受けているとき)
@@ -275,8 +275,8 @@
         : jc === 'safe' || jc === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
           : (jc === 'warn' ? (kw ? kw + 'でも 少し注意が いる牌です' : 'すこし危ない牌です') : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
       const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
-      if (stc.kind === 'fold') say = head + about + '今回は 安全に オリましょう。';
-      else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? '守りを優先して、いったん 手を戻します。' : '危なくない牌を選んで、手を進めましょう。');
+      if (stc.kind === 'fold') say = head + about + (an.minSh === 0 ? 'テンパイですが、上がりにくいので オリましょう。' : '今回は 安全に オリましょう。');
+      else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? 'いったん 手を戻して、テンパイを 作り直します。' : '危なくない牌を選んで、手を進めましょう。');
       else if (note) say = head + 'テンパイですが、' + note;
       else if (an.minSh === 0 && pick.sh > 0) say = head + '今のテンパイは上がりにくいので、崩して 作り直します。';
       else say = head + (pick.sh === 0 ? 'テンパイしています。' : 'まだ テンパイでは ありませんが、') + (stc.ev ? '上がれる見込みは 約' + Math.round(stc.pw * 100) + '%、 ロンされる危険は 約' + Math.round(stc.pd * 100) + '%。 前に出ましょう。' : (pick.sh === 0 && pick.wl ? '待ちは あと' + pick.wl + '枚、山は のこり' + g.live.length + '枚。 ' : '') + '手が整っているので、思い切って 勝負しましょう。');

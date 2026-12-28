@@ -316,6 +316,12 @@
     for (const k of Object.keys(bp)) { const vs = op.map((o) => (o[k] ? o[k].v : 0)); const g = bp[k].v - Math.min(...vs); if (bp[k].v >= Math.max(...vs) - 1e-9 && g > gap) { top = bp[k]; gap = g; } }
     return top;
   }
+  const AIM_TXT = { 一気通貫: '同じ色で 123・456・789をそろえる役(2飜)。', 三色: '3つの色で 同じ順子をそろえる役(2飜)。', 混一色: '1つの色と字牌だけで作る役(門前3飜)。', 平和: '順子4組と、役牌ではない雀頭で作る役(1飜)。', タンヤオ: '2〜8の数牌だけで作る役(1飜)。' };
+  function aimFirst(hints, html) { // ★の理由に出した役を、「目指す役」の いちばん上に出す(★の理由と 目指す役を 食い違わせない)
+    const m = /<b>([^<]+)<\/b>\)?を狙える余地/.exec(html), k = m && Object.keys(AIM_TXT).find((x) => m[1].includes(x)); if (!k) return hints;
+    const own = (h) => h.n.startsWith(k), su = (/^(萬子|筒子|索子)/.exec(m[1]) || [''])[0], hit = hints.find((h) => own(h) && h.t.includes(su) && (k !== '三色' || h.t.startsWith(m[1].slice(0, 3).split('').join('-'))));
+    return [hit || { pri: 6, n: m[1].replace(/の三色$/, 'の三色同順'), t: AIM_TXT[k] }].concat(hints.filter((h) => !own(h)));
+  }
   const gainWord = (y) => (y.high ? `高い手(<b>${y.name}</b>)を狙える余地が残ります` : `<b>${y.name}</b>を狙える余地が残ります`);
   function valueNote(game, p, an, best) { // ★の理由の ひとこと(有効牌が 同じ枚数の牌が ある時)
     if (best && best.sh === 0 && !best.noYaku && !an.opps.length) { // テンパイ: 待ちの枚数と 点を ならべて見せる
@@ -571,7 +577,7 @@
       return { html: cards.join(''), marks, recId: null, info: {}, summary: '🎉 ツモ和了できます!' };
     }
     if (best && best.sh === 0 && best.noYaku) cards.push(card('⚠ テンパイですが、役がありません', `${ic(best.t)}${tn(best.t)}を切るとテンパイの形ですが、<b>役がない</b>ので、このままでは上がれません。`, 'warn'));
-    if (best && an.minSh === 0 && best.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku)) cards.push(card('⚠ テンパイを くずす理由', 'いまのテンパイは<b>役がない</b>ので、このままでは上がれません。いったん崩して、役のある形を目指しましょう。', 'warn'));
+    if (best && !(stance && stance.kind === 'fold') && an.minSh === 0 && best.sh > 0 && an.evals.filter((e) => e.sh === 0).every((e) => e.noYaku)) cards.push(card('⚠ テンパイを くずす理由', 'いまのテンパイは<b>役がない</b>ので、このままでは上がれません。いったん崩して、役のある形を目指しましょう。', 'warn'));
     if (opts.tsumoNoYaku) cards.push(card('⚠ 形はできているのに…', '手牌は完成形ですが<b>役がありません</b>。麻雀は「役」が1つ以上ないと上がれません。リーチ(門前の場合)・役牌・タンヤオなど、役を付けてから上がりましょう。', 'warn'));
 
     // 鳴き後
@@ -591,6 +597,14 @@
     const bestCard = () => {
       if (!best) return '';
       if (kan) return kanCards(kan, best, !!st.riichiRec);
+      if (stance && stance.kind !== 'fold' && best.danger && eff[0] && best !== eff[0] && (best.sh > an.minSh || eff[0].ukeire.n > best.ukeire.n)) { // 手の進みより 安全を考えて選んだ★: 理由も 安全の話にする
+        const f = eff[0], pc = (x) => `${x.danger.tag}(約${Math.round(x.danger.score)}%)`, li = [];
+        li.push(best.sh > an.minSh ? `<b>なぜ手を戻す?</b> ${stance.why}` : `<b>なぜいちばん進む牌ではない?</b> 手がいちばん進むのは${ic(f.t)} ${tn(f.t)}ですが、${pc(f)}で、${tn(best.t)}より 危ない牌です。`);
+        li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
+        if (best.sh > an.minSh) li.push(`<b>この後</b>: ${best.sh}シャンテンに戻りますが、${stance.afterN ? `進む牌が ${stance.afterN}枚あるので、` : ''}もう一度 テンパイを目指せます。危なくなったら、オリに変えます。`);
+        else li.push(`<b>この後</b>: 有効牌は${best.ukeire.n}枚(${tn(f.t)}なら${f.ukeire.n}枚)。少しへりますが、手は進められます。`);
+        return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。<br>${best.danger.tag}で、ロンされる危険は 約${Math.round(best.danger.score)}%。手の進みと 安全の 両方を考えて選びました。`, 'rec') + card('🧠 どうして?(考え方)', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
+      }
       const list = [best].concat(eff.filter((e) => e.t !== best.t && (best.sh > 0 || e.sh === 0))).slice(0, 3); // テンパイの時は、テンパイになる切り方だけ
       const top = list.map((e) => `<li>${e.t === best.t ? '★' : ''}${ic(e.t)} ${tn(e.t)} → ${e.sh === an.minSh ? `${e.sh === 0 ? 'あたり牌' : '有効牌'} ${e.ukeire.n}枚` : `シャンテンが戻る(${e.sh}シャンテン)`}</li>`).join('');
       { const tp = toiCut(game, p, an, best); if (tp && (tp.open || tp.s7 <= an.minSh)) return card('★ おすすめの捨て牌', `<b>${ic(best.t)} ${tn(best.t)}</b> を切る。${valueNote(game, p, an, best)}`, 'rec') + whyCard(game, p, an, best, eff); } // 対子と刻子の手: 有効牌の枚数の表より、役の話だけにする
@@ -612,11 +626,11 @@
     const stanceOnTop = !!(stance && best && best.danger && (mode === 'free' || mode === 'beginner'));
     const foldNow = stanceOnTop && stance.kind === 'fold';
     const oppNames = () => an.opps.map((q) => q.name).join('・');
-    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「半押し」=危ない牌を避けながら手を進める / 「オリ」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
+    const stanceCard = () => card(`⚔ 今回の構え: ${stance.label}`, `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br>★は<b>${ic(best.t)} ${tn(best.t)}</b>(${best.danger.tag}・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">「押す」=危なくても前へ / 「回し打ち」=危ない牌を避けながら手を進める / 「オリ」=手をあきらめて安全な牌だけ切る。</div>`, 'rec');
     const foldCard = () => card('🛡 今はオリます(安全な牌を切る)', `<b>${oppNames()}</b>がリーチ中です。${stance.why}<br><b>★ ${ic(best.t)} ${tn(best.t)}</b> を切ります(<b>${best.danger.tag}</b>・放銃の危険 約${Math.round(best.danger.score)}%)。<div class="cc-s">オリているあいだは、手を作るよりも「ロンされない牌」を切ることが いちばん大切です。</div>`, 'warn');
     const foldWhyCard = () => {
       const li = [], R = A.rankInfo(game, p), sd = MJ.shantenDetail(an.c, an.f);
-      li.push(`<b>なぜオリる?</b> 手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
+      li.push(`<b>なぜオリる?</b> ${an.minSh === 0 ? stance.why.replace(/安全な牌で オリましょう。$/, '') : an.minSh === 1 ? 'まだテンパイではないので、リーチ者と勝負するのは 危険です。' : `手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。`}${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
       li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
       const yo = an.evals.filter((e) => e !== best && MJ.isYaochu(e.t) && e.danger).sort((a, b) => a.danger.score - b.danger.score);
       const risky = yo.filter((e) => e.danger.score >= best.danger.score + 3).slice(0, 2), same = yo.filter((e) => e.danger.score < best.danger.score + 3).slice(0, 2);
@@ -624,7 +638,7 @@
       if (risky.length) li.push(`<b>1・9・字牌は?</b> ${lst(risky)}。まだ安全と言えないので、いま切るのは避けます。`);
       else if (same.length) li.push(`<b>${same.map((e) => tn(e.t)).join('・')}は?</b> ${lst(same)}。${tn(best.t)}と同じくらい安全です。`);
       const kp = kokushiPath(an);
-      li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、オリているあいだは 狙いません。` : `<b>役や形は?</b> オリているあいだは、目指す役(七対子など)は 考えません。テンパイに近づいたら、また 判断します。`);
+      li.push(kp ? `<b>国士無双は?</b> 1・9・字牌が${kp.kinds}種類ありますが、あと${an.minSh}歩と遠いので、オリているあいだは 狙いません。` : `<b>役や形は?</b> オリているあいだは、目指す役(七対子など)は 考えません。${an.minSh === 0 ? '手が崩れても かまいません。' : 'テンパイに近づいたら、また 判断します。'}`);
       return card('🧠 どうしてオリる?', `<ul class="cc-ul">${li.map((x) => `<li>${x}</li>`).join('')}</ul>`, 'rec');
     };
 
@@ -637,37 +651,36 @@
         return { e: bestR, v: valueText(game, p, c13, an.f), c13 };
       })();
       if (!info) return null;
-      let body = `テンパイです! 門前なので<b>リーチ</b>できます。リーチする牌を選んで「リーチ」を押します(切れる牌は明るく表示)。`;
+      const no = st.riichiRec === false; // 先生が リーチを すすめない番: 「チャンス」とは 言わない
+      let body = no ? 'テンパイですが、<b>今は リーチしません</b>。' : `テンパイです! 門前なので<b>リーチ</b>できます。リーチする牌を選んで「リーチ」を押します(切れる牌は明るく表示)。`;
       const e = info.e, dead = !(e.wl > 0), dbl = isDoubleRiichi(game, p);
       if (dead) body += '<br><b>あたり牌が もう残っていないので、リーチはおすすめしません。</b>';
       else if (e.furiten) body += '<br><b>フリテン(自分で捨てた牌が待ち)なので ロンできません。</b>リーチはおすすめしません。';
       else if (kan) body += '<br>麻雀先生のおすすめ: <b>先にカンして、もう1枚引いてから リーチ</b>';
-      else if (st.riichiRec != null) body += st.riichiRec ? `<br>麻雀先生のおすすめ: <b>${dbl ? 'ダブルリーチ' : 'リーチ'}</b>` : '<br>麻雀先生のおすすめ: <b>今は リーチしない</b>';
+      else if (st.riichiRec != null) body += st.riichiRec ? `<br>麻雀先生のおすすめ: <b>${dbl ? 'ダブルリーチ' : 'リーチ'}</b>` : info.v && info.v.dama ? '<br>役があるので、リーチしなくても 上がれます。' : stance ? '<br>リーチすると、危ない牌を引いても 切るしかなくなります。' : '';
       if (info.v) {
         const w = info.v.info.waits;
         body += `<br>待ち: ${w.map((x) => `${ic(x.t)}(残${x.left})`).join(' ')}`;
         if (info.v.dama) body += `<br>ダマ(リーチなし)でも<b>役あり</b>: ${info.v.dama.r.han}飜${info.v.dama.r.fu}符 ≒ ${info.v.dama.ron}点`;
-        else body += '<br>今は<b>役がない</b>ので、ダマテンだとロン上がりできません(ツモは可)。リーチをかけて役をつけるのが基本です。';
+        else body += '<br>今は<b>役がない</b>ので、ダマテンだとロン上がりできません(ツモは可)。' + (no ? '' : 'リーチをかけて役をつけるのが基本です。');
         if (info.v.riichi) body += `<br>${dbl ? '最初の番なので ダブルリーチ(2飜)になります' : 'リーチすると'}: ${info.v.riichi.r.han}飜${info.v.riichi.r.fu}符 ≒ ${info.v.riichi.ron}点${riichiBonus() ? `(${riichiBonus()}は別)` : ''}`;
       }
       body += '<div class="cc-s">リーチ: 1000点を払い、以後は手牌を変えられない(上がり牌以外はツモ切り)。代わりに' + (riichiBonus() ? `1飜+${riichiBonus()}のチャンス。` : '1飜が付きます。') + '</div>';
-      return card('リーチのチャンス', body, 'good');
+      return card(no ? 'リーチは 今はしません' : 'リーチのチャンス', body, no ? '' : 'good');
     };
 
     if (mode === 'beginner' || mode === 'free') {
       if (foldNow) { // オリるとき: 「オリる」を先頭に。 手づくり(有効牌・目指す役)の話は しない(★の牌と 説明が くいちがわないように)
         cards.push(foldCard(), foldWhyCard());
-        cards.push(card('いまの手牌', shText()));
-        const rc = riichiCard();
-        if (rc) cards.push(rc);
+        cards.push(card('いまの手牌', shText() + (an.minSh === 0 ? '<div class="cc-s">でも 今回は、上がることよりも ロンされないことを 優先します。</div>' : ''))); // リーチの話は しない(オリるので)
       } else {
         if (stanceOnTop) cards.push(stanceCard());
         cards.push(card('いまの手牌', shText()));
-        cards.push(bestCard());
+        const bc = bestCard(); cards.push(bc);
         const rc = riichiCard();
         if (rc) cards.push(rc);
         {
-          const hints = C.yakuHints(game, p).filter((h) => h.n !== 'ドラ').slice(0, 2);
+          const hints = aimFirst(C.yakuHints(game, p).filter((h) => h.n !== 'ドラ'), bc).sort((x, y) => (best && toiCut(game, p, an, best) ? /^対々和/.test(y.n) - /^対々和/.test(x.n) : 0)).slice(0, 2); // ★が 対々和を残す牌なら、対々和を 先に出す(★の理由と 同じ役にする)
           const body = hints.length ? ul(hints.map((h) => `<b>${h.n}</b>: ${h.t.split('。')[0]}。`)) : '<b>まだ決まっていません。</b>迷ったら<b>タンヤオ</b>(2〜8だけで作る)か<b>役牌</b>(白・發・中)のポンが作りやすい役です。';
           cards.push(card('🎯 目指す役', `${body}`));
         }
@@ -699,7 +712,7 @@
     }
 
     // フリテン警告
-    if (an.minSh === 0 && mode !== 'defense' && best) {
+    if (an.minSh === 0 && mode !== 'defense' && best && !foldNow) {
       const bt = best.sh === 0 ? best : eff.find((e) => e.sh === 0);
       if (bt) {
         const c13 = an.c.slice(); c13[bt.t]--;
@@ -921,6 +934,16 @@
     return best;
   }
   /* 鳴きの確認用の、短いアドバイス(麻雀先生のひとこと)。rec: 'call'=鳴いてOK / 'pass'=見送り */
+  /* 鳴いたとしたら、次に先生は 何と言うか(その場で 鳴いた形を作って調べ、元に戻す)。 リーチを受けているときに使う。
+     「鳴いてOK」と言った直後に「オリましょう」「手を戻しましょう」と言わないようにするため */
+  const afterCallBad = (game, p, o, x) => {
+    const t = o.tile.t, ch = x.kind === 'チー' ? o.chi[x.idx] : null, need = ch ? ch.use : [t, t], hand = p.hand, kk = p.kuikae, dr = p.drawn, use = [], ld = game.lastDiscard && game.lastDiscard.d, was = ld && ld.called;
+    const h2 = hand.slice(); for (const u of need) { const i = h2.findIndex((y) => y.t === u); if (i < 0) return false; use.push(h2.splice(i, 1)[0]); }
+    p.hand = h2; p.drawn = null; p.kuikae = MJ.RULES.kuikae ? [] : ch ? ch.forbid || [] : [t]; if (ld) ld.called = true;
+    p.melds.push({ kind: ch ? 'chi' : 'pon', t: Math.min(t, ...need), tiles: use.concat([o.tile]), from: o.from === undefined ? 0 : o.from, called: o.tile });
+    try { const an = A.analyze(game, p, { know: 2, deep: true, deepN: 6, budget: 60 }), st = an.evals.length ? A.advisePush(game, p, an) : null; return !!st && (st.kind === 'fold' || (st.pick && st.pick.sh > an.minSh)); }
+    finally { p.melds.pop(); p.hand = hand; p.drawn = dr; p.kuikae = kk; if (ld) ld.called = was; }
+  };
   C.reactBrief = function (game, p, o) {
     const t = o.tile.t;
     if (o.ron) return { rec: 'ron', text: 'ロンできます! 上がりましょう!' };
@@ -959,7 +982,9 @@
     }
     if (ok.length) {
       ok.sort((a, b) => b.e.plan.score - a.e.plan.score);
-      const g = ok[0], pl = g.e.plan;
+      const g = riichiOthers ? ok.find((x) => !afterCallBad(game, p, o, x)) : ok[0];
+      if (!g) return { rec: 'pass', text: 'リーチの人がいます。鳴いても 上がりにくいので、見送って 安全に打ちましょう。' };
+      const pl = g.e.plan;
       if (g.toi) return { rec: 'call', kind: 'ポン', idx: g.idx, text: g.toi.s === 0 ? `ポンしてOK! 対々和で役あり、テンパイ(待ち${g.toi.wl}枚)。` : 'ポンしてOK! 対々和に近づきます。' };
       const state = pl.sh === 0 ? `テンパイ(待ち${pl.wl}枚)` : '手が進みます';
       const kk = g.kind;
