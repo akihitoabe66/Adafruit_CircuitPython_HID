@@ -136,6 +136,17 @@
   const YOU_OLD = globalThis.__youEnv === 'old'; // 起動のとき MJ_YOU=old を付けると、前の「あなた」の絵(img/you)に戻る。 ふだんは ずんだもん
   const youSrc = () => YOU_OLD ? 'img/you/' + String(MJ.youIndex()).padStart(2, '0') + '.webp' : skin('img/zunda/' + String(ZN[S.mood && S.moodUntil > __now() ? S.mood : 'normal']).padStart(2, '0') + '.webp');
   function setMood(m, ms) { S.mood = m; S.moodUntil = __now() + (ms || 60000); dirty(); }
+  /* この局で 対局が終わるなら、最後の順位に合う表情(対局のおわりの画面と同じ)。 まだ続くなら null。 終わりの決まりは js/game.js の run() と同じ */
+  function endMood(g, r) {
+    try {
+      const ren = r.type === 'draw' ? r.dealerTenpai : r.wins.some((w) => w.winner.seat === g.dealer), k = g.kyoku + (ren ? 0 : 1);
+      if (!((MJ.RULES.tobi && g.players.some((p) => p.score < 0)) || g.handCount + 1 >= 32 || g.length === 'single' || (g.length === 'east' && k >= 4) || (g.length === 'south' && k >= 8))) return null;
+      const sc = g.players.map((p) => p.score), won = g.players.map((p, i) => !!g.winCnt[i]), n = won.filter(Boolean).length; // 焼き鳥の 払い・受け取りも 入れる
+      if (MJ.RULES.yakitori && n && n < 4) won.forEach((w, i) => { sc[i] += w ? 1000 * (4 - n) : -1000 * n; });
+      const rk = 1 + sc.filter((v, i) => i && v > sc[0]).length; // あなたは 0番の席(同点なら 席の順で上)
+      return (g.tenka ? { 1: 'win', 2: 'grumpy', 3: 'lose', 4: 'lose' } : { 1: 'win', 2: 'laugh', 3: 'relief', 4: 'lose' })[rk] || null;
+    } catch (e) { return null; }
+  }
   const BW = 360, BH = 110, FSZ = 94, BUBP = { 0: [250, 150], 1: [336, 150], 2: [360, 40], 3: [70, 150] }; // セリフの吹き出し(と、ポン・チー・ロンなどの宣言)の大きさ・顔の大きさ・席ごとの位置
   const CALL_V = globalThis.__callEnv === 'old' ? 0 : globalThis.__callEnv === 'new2' ? 2 : globalThis.__callEnv === 'new3' ? 3 : 4; // ふだんは 4(影3枚+太字+太いふち)。 MJ_CALL=old で、前の見た目に戻る // 宣言の見た目の試験: 2=顔に角丸の縁+白ぶち文字+影 / 3=影を、さらに濃く
   const CALL_NEW = globalThis.__callEnv === 'new'; // 宣言(ポン・チー・ロン・リーチ)を、セリフと同じ見た目・位置にする(試験中)
@@ -4209,7 +4220,8 @@
       NSND.result(r.type === 'draw' ? 'draw' : r.wins.some((w) => w.winner.isHuman) ? 'win' : r.delta[0] < 0 ? 'lose' : 'calm');
       if (r.type === 'win' && !r.wins.some((w) => w.winner.isHuman) && !(r.delta[0] < 0) && r.wins.some((w) => !w.tsumo)) NSND.resultCpuRon(); // CPUが、別のCPUからロン(自分は関係ない)
       const iWon = r.type === 'win' && r.wins.some((w) => w.winner.isHuman), iLost = r.type === 'win' && !iWon && r.delta && r.delta[0] < 0;
-      setMood(r.type !== 'win' ? 'relief' : iWon ? 'win' : iLost ? 'shock' : 'focus'); S.carryMood = iLost ? 'grumpy' : iWon ? 'laugh' : null;
+      const fin = endMood(g, r); // 最後の局: 流局と「じゅんい」の画面は、最後の順位の表情(ビリなのに「ほっ」としない)
+      setMood(r.type !== 'win' ? fin || 'relief' : iWon ? 'win' : iLost ? 'shock' : 'focus'); S.carryMood = iLost ? 'grumpy' : iWon ? 'laugh' : null;
       try { const big = r.type === 'win' && r.wins.some((w) => { const pp = w.pay || {}, base = !w.tsumo ? (pp.ron || 0) : (w.winner.seat === g.dealer ? (pp.each || 0) * 3 : (pp.fromOther || 0) * 2 + (pp.fromDealer || 0)); return !w.winner.isHuman && base >= 8000; }); S.carrySd = iLost && big ? 'sad' : iWon ? 'cheer' : null; } catch (e) { S.carrySd = null; } // 次の局のはじめに 先生が 出る(満貫以上を 打ち込んだ → ピンチ / 上がった → おうえん)
       if (r.type !== 'win') {
         return (async () => {
@@ -4246,7 +4258,7 @@
             let lk = null; try { const h = NSND.readWin(g, { wins: [r.wins[i]] }), hd = r.heard || (r.heard = {}); if (!g.fast && h && !hd[i]) { hd[i] = true; lk = { t0: __now(), h }; const w = () => { if (!S.result || S.result.lk !== lk) return; if (resLock(S.result)) setTimeout(w, 100); else dirty(); }; setTimeout(w, 100); } } catch (e) { /* ignore */ }
             dir = await new Promise((done) => { S.result = Object.assign({}, r, { wins: [r.wins[i]], all: r.wins, idx: i, total: n, sel: 0, lk, cnt: g.fast ? null : mkCnt(r.wins[i]), done: (d) => { NSND.stopSpeak(true); done(d); } }); dirty(); if (!r.warmed) { r.warmed = true; resAfterWarm(g, r); } });
           } else {
-            setMood(iWon ? 'win' : iLost ? 'lose' : 'normal');
+            setMood(fin || (iWon ? 'win' : iLost ? 'lose' : 'normal'));
             dir = await new Promise((done) => { S.rankP = { r, canBack: true, done: (d) => { S.rankP = null; done(d); } }; dirty(); });
           }
           if (dir === 'back') i = Math.max(0, i - 1); else if (++i > n) return;
