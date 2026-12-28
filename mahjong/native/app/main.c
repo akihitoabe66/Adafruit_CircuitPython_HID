@@ -630,10 +630,8 @@ int main(int argc, char **argv){
   const char *fp = getenv("MJ_FONT"); if (!fp) fp = findfont(); if (!fp) { fprintf(stderr, "日本語フォントがありません: sudo apt install fonts-ipafont-gothic\n"); return 1; }
   strncpy(fontpath, fp, sizeof fontpath - 1);
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_EVENTS) < 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+  SDL_ShowCursor(SDL_DISABLE); /* マウスの矢印は、画面を開く前に消しておく(開いたあとに消すと、起動の時に一瞬 見える) */
   IMG_Init(IMG_INIT_WEBP | IMG_INIT_PNG); TTF_Init();
-  if (!getenv("MJ_NOSOUND")) { if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 && audio_open_dev()) { int mf = Mix_Init(MIX_INIT_MP3); audio_ok = 1; int fr, nc; Uint16 fm; Mix_QuerySpec(&fr, &fm, &nc); printf("audio: ok (driver=%s, %dHz, ch=%d, mp3=%s)\n", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?", fr, nc, (mf & MIX_INIT_MP3) ? "ok" : "NG"); } else fprintf(stderr, "audio? %s\n", SDL_GetError()); }
-  { /* ゲーム本体(JS・絵)の優先度を、少し下げる: 重い処理で止まっても、BGMの音(別スレッド)が、先に動けるように。 MJ_NICE=0 で、やめる */
-    int nv = getenv("MJ_NICE") ? atoi(getenv("MJ_NICE")) : 6; if (nv > 0) setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), nv); }
   int windowed = getenv("MJ_WINDOWED") != NULL, ww = 1080, wh = 642; if (windowed && sscanf(getenv("MJ_WINDOWED"), "%dx%d", &ww, &wh) != 2) { ww = 1080; wh = 642; } /* MJ_WINDOWED=832x468 など、窓の大きさも指定できる */
   win = SDL_CreateWindow("シンプル操作 AI本格麻雀", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowed ? ww : 0, windowed ? wh : 0, windowed ? SDL_WINDOW_RESIZABLE : SDL_WINDOW_FULLSCREEN_DESKTOP);
   if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
@@ -641,6 +639,10 @@ int main(int argc, char **argv){
   if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
   if (!ren) { fprintf(stderr, "renderer: %s\n", SDL_GetError()); return 1; }
   SDL_RenderSetLogicalSize(ren, W, H); SDL_ShowCursor(SDL_DISABLE);
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1"); loading_screen(0, 1); /* 起動の絵を すぐ出す(音の準備を待つ間、下の画面が見えて ちらついていたので、音は このあと) */
+  if (!getenv("MJ_NOSOUND")) { if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0 && audio_open_dev()) { int mf = Mix_Init(MIX_INIT_MP3); audio_ok = 1; int fr, nc; Uint16 fm; Mix_QuerySpec(&fr, &fm, &nc); printf("audio: ok (driver=%s, %dHz, ch=%d, mp3=%s)\n", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?", fr, nc, (mf & MIX_INIT_MP3) ? "ok" : "NG"); } else fprintf(stderr, "audio? %s\n", SDL_GetError()); }
+  { /* ゲーム本体(JS・絵)の優先度を、少し下げる: 重い処理で止まっても、BGMの音(別スレッド)が、先に動けるように。 MJ_NICE=0 で、やめる */
+    int nv = getenv("MJ_NICE") ? atoi(getenv("MJ_NICE")) : 6; if (nv > 0) setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), nv); }
   SDL_RendererInfo ri; SDL_GetRendererInfo(ren, &ri); printf("renderer: %s\n", ri.name);
   for (int i = 0; i < SDL_NumJoysticks(); i++) { SDL_JoystickOpen(i); }
   initdata(); crash_dir = datadir; { char dfp[1500]; snprintf(dfp, sizeof dfp, "%s/diag", datadir); g_diag = (access(dfp, F_OK) == 0) || getenv("MJ_LOG") != NULL; } bgm_log("start", 0, ""); errcap_init(); SDL_LogSetOutputFunction(sdl_log_cb, NULL); SDL_LogSetAllPriority(SDL_LOG_PRIORITY_WARN); /* 記録(MJ_LOG=1 のとき)に 起動の印を 入れる(log_summary.sh が いちばん あたらしい起動から あとだけ 見せるため) */ signal(SIGSEGV, crash_h); signal(SIGABRT, crash_h); signal(SIGBUS, crash_h); signal(SIGILL, crash_h); signal(SIGFPE, crash_h); preload(); { char wp[1500]; snprintf(wp, sizeof wp, "%s/native/app/warm.mp4", root); vid_warm_start(wp); }

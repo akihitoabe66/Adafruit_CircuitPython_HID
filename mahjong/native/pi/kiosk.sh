@@ -38,7 +38,7 @@ for req, arg in ((0x4B45, 3), (0x4B3A, 0), (0x5602, bytes(8))):
     except OSError: pass
 ' 2>/dev/null; stty sane 2>/dev/null; return 0; }
 
-[ -z "$DEV" ] && { trap 'printf "\033]R\033[?25h"' EXIT; sh "$D/native/pi/vt_black.sh"; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; up; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
+[ -z "$DEV" ] && { trap 'printf "\033]R\033[?25h"' EXIT; sh "$D/native/pi/vt_black.sh" - 0e3c2c; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; up; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
 
 # ゲームを起動(途中で落ちたら、2回まで やり直す)
 [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
