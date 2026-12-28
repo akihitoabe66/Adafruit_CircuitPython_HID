@@ -10,6 +10,6 @@ back() { [ -f "$1" ] || return 0; if [ ! -f "$2" ] || [ "$1" -nt "$2" ]; then [ 
 back "$BOOT/mjdata/save.json" "$D/save.json"
 for f in "$BOOT"/mjdata/save_*.json; do back "$f" "$HOME/mjdata/$(basename "$f")"; done
 sudo systemctl disable mj-splash.service 2>/dev/null; sudo rm -f /etc/systemd/system/mj-splash.service
-sudo rm -f /etc/sudoers.d/mahjong
+sudo rm -f /etc/sudoers.d/mahjong /etc/systemd/system/getty@tty1.service.d/mahjong.conf
 sed -i '/# mahjong-autostart/,/# \/mahjong-autostart/d' "$HOME/.bash_profile"
 echo "元に戻しました。 sudo reboot で再起動してください。"

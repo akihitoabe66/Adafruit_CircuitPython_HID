@@ -26,7 +26,9 @@ ev boot-start
 
 show() { pkill -x fbi 2>/dev/null; [ -f "$1" ] && command -v fbi >/dev/null 2>&1 && (sudo -n fbi -T 1 -d /dev/fb0 -noverbose -a "$1" >/dev/null 2>&1 &); }
 # fbi は キーボードの入り口(tty1)も つかむので、ゲームや コマンド画面の前に、本当に 止まるまで 待つ(残っていると、Ctrl+Q のあと キーボードが 効かなくなる おそれ)
-hide() { sudo -n pkill -x fbi 2>/dev/null; n=0; while pgrep -x fbi >/dev/null 2>&1 && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); [ $n -eq 10 ] && sudo -n pkill -9 -x fbi 2>/dev/null; done; return 0; }
+hide() { sudo -n pkill -x fbi 2>/dev/null; n=0; while pgrep -x fbi >/dev/null 2>&1 && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); [ $n -eq 10 ] && sudo -n pkill -9 -x fbi 2>/dev/null; done; [ "$(cat /sys/class/tty/tty0/active 2>/dev/null)" = tty8 ] && chvt 1 2>/dev/null; return 0; }
+# 出したばかりの fbi が 動きだすまで待つ(動きだす前に hide すると、止めそこねて ゲームの裏に残る)。 fbi が無ければ すぐ進む
+up() { command -v fbi >/dev/null 2>&1 || return 0; n=0; while ! pgrep -x fbi >/dev/null 2>&1 && [ $n -lt 40 ]; do sleep 0.1; n=$((n+1)); done; return 0; }
 # コマンド画面の前に、キーボードと 端末の設定を ふつうに もどす(3 = K_UNICODE、 0 = 文字の画面、 VT の切りかえは 自動)
 kbdfix() { python3 -c '
 import fcntl
@@ -36,7 +38,7 @@ for req, arg in ((0x4B45, 3), (0x4B3A, 0), (0x5602, bytes(8))):
     except OSError: pass
 ' 2>/dev/null; stty sane 2>/dev/null; return 0; }
 
-[ -z "$DEV" ] && { printf '\033[?25l\033[2J\033[H'; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; sleep 0.5; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
+[ -z "$DEV" ] && { printf '\033[?25l\033[2J\033[H'; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; up; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
 
 # ゲームを起動(途中で落ちたら、2回まで やり直す)
 [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
@@ -45,7 +47,7 @@ while :; do
   hide
   MJ_KIOSK=1 "$D/native/app/mj" "$D"; rc=$?
   [ $rc -ne 0 ] && ev "game-exit rc=$rc"
-  [ $rc -ge 128 ] && [ $try -lt 2 ] && { try=$((try+1)); show "$SP/booting.png"; sleep 1; continue; }
+  [ $rc -ge 128 ] && [ $try -lt 2 ] && { try=$((try+1)); show "$SP/booting.png"; up; sleep 1; continue; }
   break
 done
 # Ctrl+Q(終了コード10)・開発用の印(DEV)のときは、更新などのために、ふつうのコマンド画面へ戻る

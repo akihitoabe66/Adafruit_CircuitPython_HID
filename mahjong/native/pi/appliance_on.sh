@@ -53,6 +53,7 @@ if [ -z "$MJ_BOOT" ]; then
   T="$(mktemp)"; printf '%s ALL=(root) NOPASSWD: /usr/bin/fbi, /usr/bin/pkill, /usr/bin/mount, /usr/bin/mkdir, /usr/bin/date, /usr/bin/systemctl poweroff\n' "$(id -un)" > "$T"
   sudo visudo -cf "$T" >/dev/null && sudo install -m 440 "$T" /etc/sudoers.d/mahjong; rm -f "$T"
   echo "5) 起動の最初に「ゲーム起動中」の絵を出す(OSが立ち上がってすぐ)"
+  # fbi は 分身を残して 元が終わるので Type=forking(simple だと、絵が すぐ消されて ログインの文字が見える)。 文字の出る1番とは 別の画面(8番)に出し、ゲームが始まる時に 1番へ もどる
   sudo tee /etc/systemd/system/mj-splash.service >/dev/null <<EOT
 [Unit]
 Description=Mahjong boot splash
@@ -61,15 +62,22 @@ After=local-fs.target
 Before=getty@tty1.service
 
 [Service]
-Type=simple
+Type=forking
 ExecStartPre=/bin/sh -c 'i=0; while [ ! -e /dev/fb0 ] && [ \$\$i -lt 100 ]; do i=\$\$((i+1)); sleep 0.1; done'
-ExecStart=/usr/bin/fbi -T 1 -d /dev/fb0 -noverbose -a $D/native/pi/splash/booting.png
+ExecStart=/usr/bin/fbi -T 8 -d /dev/fb0 -noverbose -a $D/native/pi/splash/booting.png
 StandardInput=null
 StandardOutput=null
 StandardError=null
 
 [Install]
 WantedBy=sysinit.target
+EOT
+  # 絵が出せなかった時の そなえ: 自動ログインの文字も 出さない
+  sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
+  sudo tee /etc/systemd/system/getty@tty1.service.d/mahjong.conf >/dev/null <<EOT
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin $(id -un) --skip-login --noissue --nonewline --noclear %I \$TERM
 EOT
   sudo systemctl daemon-reload; sudo systemctl enable mj-splash.service >/dev/null 2>&1 || true
   echo "6) ログインしたら、ゲームを自動で起動する"

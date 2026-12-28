@@ -8,6 +8,7 @@ echo "== 麻雀の本体の状態 =="
 cmp -s "$D/native/pi/mjpad.py" /usr/local/bin/mjpad.py; yn "コントローラーの部品が 新しい" $?
 grep -q "native/pi/kiosk.sh" "$HOME/.bash_profile" 2>/dev/null; yn "コンセントを入れると ゲームが始まる" $?
 grep -q "quiet" "$B/cmdline.txt" 2>/dev/null; yn "起動中の文字を 隠す" $?
+grep -q "Type=forking" /etc/systemd/system/mj-splash.service 2>/dev/null && [ -f /etc/systemd/system/getty@tty1.service.d/mahjong.conf ]; yn "ログインの文字を 隠す" $?
 [ -d "$B/mjdata" ] && [ -w "$B/mjdata" ]; yn "セーブの領域に 書ける" $?
 grep -q "^overlay.* / " /proc/mounts; yn "OSが 読みとり専用" $?
 [ ! -e "$B/mjdata/diag" ] && [ ! -e "$HOME/mjdata/diag" ]; yn "調査用の記録は オフ" $?
