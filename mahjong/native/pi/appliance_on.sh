@@ -44,7 +44,8 @@ $SUDO rm -f "$H/diag" "$N/diag"; echo "   調査用の記録は オフにしま�
 
 if [ -z "$MJ_BOOT" ]; then
   echo "4) 必要なもの(fbi: 絵を全画面に出す)と、ログインの文字を消す"
-  command -v fbi >/dev/null 2>&1 || sudo apt-get install -y fbi
+  # おまけの部品(印刷用など)は 入れない: 要らないものが 取れずに 止まることがある。 だめなら、部品の一覧を新しくして もう1回
+  command -v fbi >/dev/null 2>&1 || sudo apt-get install -y --no-install-recommends fbi || { sudo apt-get update; sudo apt-get install -y --no-install-recommends fbi; } || { echo "NG: fbi を入れられませんでした。 Wi-Fi を確かめて、もう一度 実行してください (fbi install failed. check Wi-Fi and run again)"; exit 1; }
   touch "$HOME/.hushlogin"
   sudo raspi-config nonint do_boot_behaviour B2          # 起動時はコンソールで自動ログイン(デスクトップなし)
   sudo usermod -aG video,render,input "$USER" || true
@@ -84,7 +85,7 @@ fi
 EOT
 fi
 echo
-echo "できました。 sudo reboot で再起動して、次を確かめてください:"
+echo "OK: できました。 sudo reboot で再起動して、次を確かめてください:"
 echo "  ・電源を入れてから、コマンドの文字が出ずに「ゲーム起動中」→ゲーム、になるか"
-echo "  ・ゲームを終了すると「終了の準備中です」→「コンセントを抜いてください」になるか"
+echo "  ・ゲームを終了すると「終了の準備中です」→「コンセントを抜いてもいいよ」になるか"
 echo "(開発用に普通の画面へ戻りたいとき: touch /boot/firmware/mjdata/DEV を作る。 なおすとき: sh native/pi/appliance_off.sh)"

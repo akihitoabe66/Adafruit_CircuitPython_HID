@@ -6,7 +6,7 @@
 set -e
 BOOT=/boot/firmware; [ -d "$BOOT" ] || BOOT=/boot
 D="$(cd "$(dirname "$0")/../.." && pwd)"
-ng() { echo "× $1"; echo "  読みとり専用には していません。"; exit 1; }
+ng() { echo "NG: $1"; echo "  読みとり専用には していません。 (read-only is NOT set)"; exit 1; }
 # 1) 成績が残らない・起動しない ことに ならないか、先に確かめる
 grep -q "native/pi/kiosk.sh" "$HOME/.bash_profile" 2>/dev/null || ng "先に  sh native/pi/appliance_on.sh  と 再起動を してください。"
 T="$BOOT/mjdata/.mjtest"; ( : > "$T" ) 2>/dev/null && rm -f "$T" || ng "セーブの領域($BOOT/mjdata)に 書けません。 appliance_on.sh のあと、再起動しましたか?"
@@ -40,5 +40,5 @@ sudo mkdir -p /etc/systemd/journald.conf.d; printf '[Journal]\nStorage=volatile\
 sudo raspi-config nonint enable_overlayfs || ng "読みとり専用の設定が うまくいきませんでした(はじめての時は Wi-Fiが 必要です)。"
 grep -q "overlayroot=tmpfs\|boot=overlay" "$BOOT/cmdline.txt" || ng "読みとり専用の設定が 入りませんでした。"
 sync
-echo "○ 設定しました。 sudo reboot で再起動すると、読みとり専用になります。"
+echo "OK: 設定しました。 sudo reboot で再起動すると、読みとり専用になります。"
 echo "  再起動のあと  sh native/pi/appliance_check.sh  で 確かめられます。"
