@@ -271,7 +271,7 @@
       const d = pick.danger, tg = d ? d.tag : '', tn = MJ.tileName(pick.t), ip = MJ.RULES.ippatsu && an.opps.some((q) => q.ippatsu), kw = /^字牌/.test(tg) ? '字牌' : /^スジ/.test(tg) ? 'スジ' : '';
       // 言い方は、牌の上の札の色(緑・青・黄・赤)に合わせる(「わりと安全」なのに赤い札、をなくす)
       const best = d && !an.evals.some((e) => e.danger && e.danger.score < d.score - 0.5);
-      const jc = d ? tagCls(d.score, tg) : '', tgJ = !d ? '' : /^現物/.test(tg) ? (an.opps.every((q) => q.discardTypes.has(pick.t)) ? '現物(相手が捨てた牌)なので 安全です' : '現物(リーチ後に通った牌)なので 安全です') : /^全見え/.test(tg) ? '全部見えているので 安全です'
+      const jc = d ? tagCls(d.score, tg) : '', tgJ = !d ? '' : /^現物/.test(tg) ? (an.opps.every((q) => q.discardTypes.has(pick.t)) ? '現物(相手が捨てた牌)なので 安全です' : an.opps.every((q) => A.safeSet(g, q).has(pick.t)) ? '現物(リーチ後に通った牌)なので 安全です' : pick.t >= 27 ? '現物か、4枚とも見えている牌なので 安全です' : '現物か、当たる形が 残っていない牌なので 安全です') : /^全見え/.test(tg) ? '全部見えているので 安全です'
         : jc === 'safe' || jc === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
           : (jc === 'warn' ? (kw ? kw + 'でも 少し注意が いる牌です' : 'すこし危ない牌です') : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
       const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
@@ -1922,7 +1922,15 @@
     resWarm = null; if (!g || g.fast || !delta || typeof gfx.dry !== 'function') return;
     const before = g.players.map((p) => p.score), r = { type: 'win', wins, delta, before, after: before.map((v, i) => v + delta[i]) };
     const W = { g, kc: g.handCount, wi: 0, n: wins.length, pics: new Set(), run(i) { drawResult(Object.assign({}, r, { wins: [wins[i]], all: wins, idx: i, total: wins.length, sel: 0, cnt: null })); if (mkCnt(wins[i])) scoreCards(r, 396, { cardP: 0 }); /* 本場・供託があるときに さいしょに出る、動く前の点数も */ } };
-    resWarm = W; const step = () => { if (resWarm !== W || W.fin || g.stopped) return; if ((S.banner && __now() - (S.banner.t0 || 0) < 450) || !resWarmStep(W)) setTimeout(step, S.ura ? 200 : 30); /* 札が 飛び出す間は 休む。 裏ドラのアニメの間は ゆっくり */ }; setTimeout(step, 60);
+    resWarmRun(W);
+  }
+  function ryuWarmStart(g, r, waits) { // 流局の結果も 同じように 先に作る(前は、1人ずつ 読み上げる画面に かわる瞬間に まとめて作り、実機で 2秒 止まって 曲と声も 途切れていた)
+    resWarm = null; if (!g || g.fast || typeof gfx.dry !== 'function') return;
+    const st = [0, 1, 2, 3, 4].map((k) => ({ shown: k, now: k - 1, sel: 4, pop: -1, reading: true, waits })).concat([{ shown: 4, now: -1, sel: 4, pop: -1, waits }, { shown: 4, now: -1, sel: 0, rowMode: true, pop: -1, waits }]); // 伏せたまま → 1人ずつ → 読み終わり → 「めくる」を選んだとき
+    resWarmRun({ g, kc: g.handCount, wi: 0, n: st.length, pics: new Set(), run(i) { drawDrawResult(Object.assign({}, r, { rd: st[i] })); } });
+  }
+  function resWarmRun(W) {
+    const g = W.g; resWarm = W; const step = () => { if (resWarm !== W || W.fin || g.stopped) return; if ((S.banner && __now() - (S.banner.t0 || 0) < 450) || (S.ryu && __now() - S.ryu.t0 < 500) || !resWarmStep(W)) setTimeout(step, S.ura ? 200 : 30); /* 札が 飛び出す間は 休む。 裏ドラのアニメの間は ゆっくり */ }; setTimeout(step, 60);
   }
   function resWarmStep(W) { // 1回ぶん。 ぜんぶ できたら true
     if (W.end) return true;
@@ -1931,7 +1939,7 @@
     W.end = true; return true;
   }
   async function resWarmFinish(g, wins, delta) { // 点数を動かす前に、のこりを 作りおえる(長くても 8秒で あきらめて、結果を出す)
-    if (g.fast) return; if (!resWarm) resWarmStart(g, wins, delta);
+    if (g.fast) return; if (!resWarm && wins) resWarmStart(g, wins, delta);
     const W = resWarm; if (!W) return; W.fin = true; const t0 = __now();
     while (resWarm === W && !g.stopped && !resWarmStep(W) && __now() - t0 < 8000) await sleep(16);
     resWarm = null;
@@ -3767,14 +3775,16 @@
     if (S.ura) { if (k === 'ok' || k === 'back') uraSkip(); dirty(); return; } // 裏ドラ確認のアニメ中
     S.dirty = true; if (S.locked) return;
     if (S.guardUntil && __now() < S.guardUntil) return; // 保存のあと、次の画面に変わった直後の押しまちがいを無視する
-    if (S.mode === 'game' && (k === 'left' || k === 'right' || k === 'up' || k === 'down')) { // 相手の番に 押していた 方向キー(連打・押しっぱなし)の 続きで、自分の番の カーソルが 勝手に 動くのを 防ぐ
-      const nw = __now(), q = S.self || S.react, gap = nw - (S.dirT || 0); S.dirT = nw;
-      if (q && !q.armed && !S.menuP && !S.side && !S.coach) { const on = q.live ? nw - q.live : -1; if (on < 150 || (gap < 300 && on < 1200)) return; q.armed = true; } // 牌が 画面に 出てから 0.15秒までと、指が 0.3秒 止まるまでは 動かさない(押し続けても、1.2秒 たったら 動かす)
+    const isDir = k === 'left' || k === 'right' || k === 'up' || k === 'down';
+    if (S.mode === 'game' && isDir && !S.mvRe) { // 相手の番に 押していた 方向キー(連打・押しっぱなし)の 続きで、自分の番の カーソルが 勝手に 動くのを 防ぐ
+      const nw = __now(), q = S.self || S.react; if (nw - (S.dirT || 0) >= 300) S.dirRun = nw; S.dirT = nw; // dirRun: いまの連打の はじまり
+      if (q && !q.armed && !S.menuP && !S.side && !S.coach) { const on = q.live ? nw - q.live : -1; if (on < 0 || (S.dirRun < q.live - 400 && on < 450)) { S.mvLost = nw; return; } q.armed = true; } // 相手の番から 続いている連打は、牌が出て 0.45秒まで 効かせない。 自分の番に合わせて 押しはじめた分(牌が出る 0.4秒前から)は、すぐ効く: 途中で 止めない
     }
-    if (S.mode === 'game' && (S.self || S.react)) { // 画面が 一瞬 止まった間に 押した分が たまり、画面に 出ないまま 一気に 動いて 隣の牌を 捨てるのを 防ぐ
-      const nw = __now(), hid = S.mvSeq === (S.drawSeq || 0); // hid: 前に 動かした カーソルが、まだ 画面に 出ていない
-      if (k === 'ok') { if (hid || nw - (S.mvShown || 0) < 120) return; } // 決定は、動かした あとの カーソルが 画面に 出てから
-      else if (k !== 'back' && k !== 'menu') { if (hid && !(S.side && (k === 'up' || k === 'down'))) return; S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 前に 動かした カーソルが 画面に 出るまで、次は 動かさない(引っかかった間の ぶんが、一度に 何枚も 動くのを 防ぐ)
+    if (S.mode === 'game' && (S.self || S.react)) { // 画面に まだ出ていない 動きがあるうちの ボタン。 押した分を 捨てると、カーソルが 1つ手前に残って ちがう牌を 捨ててしまうので、覚えておいて 1つずつ 画面に出しながら 動かす
+      const nw = __now(), hid = S.mvSeq === (S.drawSeq || 0), Q = S.mvQ && S.mvQ.q === (S.self || S.react) ? S.mvQ : (S.mvQ = { q: S.self || S.react, L: [] }); // hid: 前に 動かした カーソルが、まだ 画面に 出ていない
+      if (k === 'ok') { if (hid || Q.L.length || nw - (S.mvShown || 0) < 120 || nw - (S.mvLost || -9999) < 500) return; } // 決定は、動かした あとの カーソルが 画面に 出てから(方向キーを 捨てた直後も、カーソルの場所を 見てもらうため 0.5秒 待つ)
+      else if (isDir) { if ((hid || (Q.L.length && !S.mvRe)) && !(S.side && (k === 'up' || k === 'down'))) { if (Q.L.length < 3) Q.L.push(k); else S.mvLost = nw; return; } S.mvSeq = S.drawSeq || 0; S.mvWait = true; } // 覚えるのは 3つまで(長く止まった間の ぶんが 一気に 動くのを 防ぐ)
+      else if (k === 'back') Q.L.length = 0;
     }
     const okGap = __now() - (S.okT || -9999); if (k === 'ok') S.okT = __now(); // 前の 決定からの 間(連打かどうか)
     const early = (() => { if (S.mode !== 'game' || S.menuP || S.side || S.coach) return false; if (S.react) return keyAt() - S.react.t0 < 600; if (!S.self || k !== 'ok') return false; const on = keyAt() - (S.self.t0 || 0); return on < 250 || (on < 500 && okGap < 600); })(); // 牌や 鳴きの確認が 出た直後で、受けつけない ボタン: 音も 鳴らさない(音だけ鳴って 捨てられない のを なくす)。 自分の番の 決定は、連打でなければ 0.25秒から 受けつける
@@ -4203,16 +4213,16 @@
       try { const big = r.type === 'win' && r.wins.some((w) => { const pp = w.pay || {}, base = !w.tsumo ? (pp.ron || 0) : (w.winner.seat === g.dealer ? (pp.each || 0) * 3 : (pp.fromOther || 0) * 2 + (pp.fromDealer || 0)); return !w.winner.isHuman && base >= 8000; }); S.carrySd = iLost && big ? 'sad' : iWon ? 'cheer' : null; } catch (e) { S.carrySd = null; } // 次の局のはじめに 先生が 出る(満貫以上を 打ち込んだ → ピンチ / 上がった → おうえん)
       if (r.type !== 'win') {
         return (async () => {
-          if (!g.fast && !r.abort) { await sleep(900); if (g.stopped) return; S.bub = {}; S.sayQ = []; S.ryu = { t0: __now() }; NSND.sfx('slam'); /* 流局のテロップが出るときは、出ているセリフ・待っているセリフを、先に消す(顔だけ消える・声だけ残る、をなくす) */ setTimeout(() => { try { NSND.speak(['x:りゅうきょく']); } catch (e) { /* ignore */ } }, 450); dirty(); await sleep(1950); S.ryu = null; dirty(); if (g.stopped) return; } // 最後の牌のあと、ひと呼吸 → 「流局」が左から流れてきて止まる(Edge版と同じ)
+          const waits = r.abort || g.fast ? [] : r.hands.map((v, i) => { try { return r.tenpai[i] ? MJ.waits(MJ.toCounts(v.concealed), (v.melds || []).length) : []; } catch (e) { return []; } });
+          if (!g.fast && !r.abort) { ryuWarmStart(g, r, waits); await sleep(900); if (g.stopped) return; S.bub = {}; S.sayQ = []; S.ryu = { t0: __now() }; NSND.sfx('slam'); /* 流局のテロップが出るときは、出ているセリフ・待っているセリフを、先に消す(顔だけ消える・声だけ残る、をなくす) */ setTimeout(() => { try { NSND.speak(['x:りゅうきょく']); } catch (e) { /* ignore */ } }, 450); dirty(); await sleep(1950); S.ryu = null; dirty(); if (g.stopped) return; await resWarmFinish(g); if (g.stopped) return; } // 最後の牌のあと、ひと呼吸 → 「流局」が左から流れてきて止まる(Edge版と同じ)
           NSND.sfx('drawgame');
           let R0 = null;
           for (;;) {
           await new Promise((done) => {
             if (R0) { const q = R0.rd; q.token++; q.shown = 4; q.now = -1; q.pop = -1; q.reading = false; q.sel = 4; q.rowMode = false; R0.done = () => { NSND.stopSpeak(true); done(); }; S.result = R0; dirty(); return; } // じゅんいの画面から もどってきたとき: 読み上げは せず、結果を そのまま出す
-            const rd = r.abort || g.fast ? null : { shown: 0, now: -1, sel: 4, pop: -1, reading: true, token: 0, waits: [] };
-            if (rd) r.hands.forEach((v, i) => { try { rd.waits[i] = r.tenpai[i] ? MJ.waits(MJ.toCounts(v.concealed), (v.melds || []).length) : []; } catch (e) { rd.waits[i] = []; } });
+            const rd = r.abort || g.fast ? null : { shown: 0, now: -1, sel: 4, pop: -1, reading: true, token: 0, waits };
             if (rd && g.fast) { rd.shown = 4; rd.reading = false; }
-            S.result = R0 = Object.assign({ done }, r, { rd, done: () => { NSND.stopSpeak(true); done(); } }); dirty();
+            S.result = R0 = Object.assign({ done }, r, { rd, done: () => { NSND.stopSpeak(true); done(); } }); dirty(); if (rd) resAfterWarm(g, r); /* つぎの「じゅんい」の画面 */
             if (rd) (async () => { // 「りゅうきょく」→ 1人ずつ「テンパイ」「ノーテン」
               const tk = ++rd.token, alive = () => S.result && S.result.rd === rd && rd.token === tk && !g.stopped;
               await sleep(700); if (!alive()) return;
@@ -4358,7 +4368,7 @@
       try { return k0(k); } catch (e) { errLog('ボタン処理', e); S.dirty = true; } finally { const dt = __now() - t0; if (dt >= 200) evlog('slow-draw', dt, 'ボタン: ' + k + ' | ' + perfCtx()); const is = scrName(); if (was && was !== is) { S.swAt = S.leftAt = __now(); evlog('scene', dt, '画面を切りかえた: ' + was + '→' + (is || S.mode) + ' (ボタンの処理 ' + Math.round(dt) + 'ms)'); try { const km = gfx.mem(); evlog('scene', 0, '  空き ' + Math.round(km[1]) + 'MB 画面用 ' + (km[6] >= 0 ? Math.round(km[6]) : '?') + 'MB 絵' + km[4] + '枚'); } catch (e) { /* ignore */ } } }
     }; } // ボタンの処理に 0.2秒以上かかったら記録
   window.__frame = function (now) {
-    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; padQuickNow(); { const q = S.self || S.react; if (q && q.seen && !q.live) q.live = now; } /* live: 牌が 画面に 出て、それまでに たまっていた ボタンを 受けとり終えた時刻 */ // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
+    if (S.lastFr0 && now - S.lastFr0 >= 1500 && S.mode !== 'boot') evlog('slow-draw', now - S.lastFr0, '本体が止まった: ' + perfCtx() + ' | 前の処理: ' + (S.lastWhat || '')); S.lastFr0 = now; padQuickNow(); { const q = S.self || S.react; if (q && q.seen && !q.live) q.live = now; const Q = S.mvQ; if (Q && Q.L.length) { if (Q.q !== q || S.mode !== 'game') Q.L.length = 0; else if (S.mvSeq !== (S.drawSeq || 0)) { S.mvRe = true; try { window.__key(Q.L.shift()); } finally { S.mvRe = false; } } } /* 覚えておいた 方向キー: 前の動きが 画面に 出たら、つぎの1つ */ } /* live: 牌が 画面に 出て、それまでに たまっていた ボタンを 受けとり終えた時刻 */ // 1.5秒以上、本体の1周が回ってこなかった(JSの外で止まっていた)
     __runTimers(now);
     { const fdt = S.lastFr ? Math.min(now - S.lastFr, 200) : 0; S.lastFr = now; if (S.menuP && fdt > 0) Object.keys(S.bub || {}).forEach((k) => { S.bub[k].until += fdt; }); } // メニューが開いている間は、吹き出しの表示時間も 止める
     if (S.tlDirty && now - (S.tlLast || 0) > 4000) { S.tlLast = now; S.tlDirty = false; try { localStorage.setItem('mj_tl', S.tl.join('|')); } catch (e) { /* ignore */ } }
