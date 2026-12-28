@@ -1805,7 +1805,8 @@
     const at = (x, y, fs, s, c) => { const sz = Math.round(fs * K); text(s, Math.round(x * K), Math.round(y * K) + 6 - Math.round(sz / 2), sz, c, 1); };
     const GOLD = [246, 220, 148], DK = [58, 34, 10], CR = [255, 243, 196];
     at(355, 445, f.name.length > 2 ? 52 : 70, f.name, GOLD); at(705, 349, 40, f.name, DK);
-    if (f.next) { at(1068, 358, 28, f.next, GOLD); at(1093, 446, f.left >= 1000 ? 40 : 48, String(f.left), CR); } else if (f.tenka) { fill(562, 206, 144, 26, [66, 43, 32]); text('次は 永世名人', 634, 209, 21, GOLD, 1); fill(560, 252, 152, 36, [46, 31, 23]); text('天下分け目で 1位', 636, 262, 18, CR, 1); } // 点では なれない: 「あと ◯ 点」の行を、ことばに かえる else at(1090, 446, 34, 'いちばん上', GOLD);
+    if (f.next) { at(1068, 358, 28, f.next, GOLD); at(1093, 446, f.left >= 1000 ? 40 : 48, String(f.left), CR); } else if (f.tenka) { fill(562, 206, 144, 26, [66, 43, 32]); text('次は 永世名人', 634, 209, 21, GOLD, 1); fill(560, 252, 152, 36, [46, 31, 23]); text('天下分け目で 1位', 636, 262, 18, CR, 1); } // 点では なれない: 「あと ◯ 点」の行を、ことばに かえる
+    else { fill(562, 206, 144, 26, [66, 43, 32]); text('最高の段位', 634, 209, 21, GOLD, 1); fill(560, 252, 152, 36, [46, 31, 23]); text('いちばん上', 636, 257, 26, CR, 1); } // 永世名人: 次の段位は ない
     { // 右下の巻物: 次の昇段で行ける街(地図とつながる)。 名人から先は ゴールの江戸
       const pl = MAP_SETS[mapSetNo()].place, nd = f.next ? f.i + 1 : -1, raw = nd >= 0 ? pl[Math.min(nd, 11)] || '' : '', pm = raw.match(/\((.*)\)/), town = nd < 0 ? '江戸' : nd >= 10 ? '江戸' : pm ? pm[1] : raw.replace(/国$/, '');
       text(nd < 0 ? 'ゴール' : '次の街', 615, 322, 12, [74, 50, 22], 1); text(town, 615, 335, -20, [122, 29, 18], 1);
@@ -3491,7 +3492,7 @@
       else { fill(cx0 - 100, cy0 - 18, 200, 36, [0, 0, 0], 150); text('データを ためています', cx0, cy0 - 10, 21, WHITE, 1); }
       ax.forEach((a, i) => { const q = pt(i, 100, R + 26); text(a.name, Math.round(q[0]), Math.round(q[1]) - 11, 19, a.v == null ? [150, 165, 155] : WHITE, 1); });
       const best = have.slice().sort((x, y) => y.v - x.v)[0], worst = have.slice().sort((x, y) => x.v - y.v)[0], tip = { '攻撃力': '役づくりを 意識しましょう。', '守備力': '危ない牌を 見分けましょう。', '洞察力': '待ちや 押し引きの クイズが おすすめです。', '牌効率': '牌効率の クイズが おすすめです。', '計算力': 'クイズで 練習しましょう!', '打点力': 'ドラや 役を ねらってみましょう。' };
-      const say = have.length >= 3 ? (best.name + 'が 得意です。\nいちばん のばせるのは「' + worst.name + '」。' + tip[worst.name]) : 'まだ 記録が すくないです。麻雀を遊んだり、クイズを解くと、強さが 見えてきます。';
+      const say = have.length >= 3 ? ((best.v >= 60 ? best.name + 'が 得意です。' : 'いまは ' + best.name + 'が いちばん 良いです。') + '\nいちばん のばせるのは「' + worst.name + '」。' + tip[worst.name]) : 'まだ 記録が すくないです。麻雀を遊んだり、クイズを解くと、強さが 見えてきます。';
       tFace(sg.total == null ? 'adviceL' : sg.total >= 80 ? 'cheerL' : sg.total >= 60 ? 'okL' : 'adviceL', 'dg0' + (sg.total || 0), 716, 52, 72);
       const DEX = ['総合: 下の6つの力の平均です。\n60点で「ふつうに打てる」、80点以上で「じょうず」です。', '攻撃力: 対局で、上がれた割合です。\n上がる局が多いほど、高くなります。', '守備力: 他の人に振り込まなかった割合です。\n振り込みが少ないほど、高くなります。', '洞察力: 危ない牌を避けられたか、と、待ちや押し引きのクイズの正解率です。\n相手の手を読む力です。', '牌効率: 上がりに近づく牌を切れたか、と、何を切るかのクイズの正解率です。\n手を早く完成させる力です。', '計算力: 点数計算のクイズの正解率です。\n飜と符から、点数を出す力です。', '打点力: 上がったときの、平均の点数です。\n大きな手で上がれるほど、高くなります。'];
       const exp = FI >= 0 ? DEX[FI] + (FI >= 1 && ax[FI - 1].v == null ? '\n(まだ データが たりません)' : '') : null;
@@ -3538,7 +3539,8 @@
     }
     if (pg === 2) { // アドバイス
       const tot = sg.total; tFace(tot != null && tot >= 60 ? 'ok' : 'advice', 'dg2', 22, 56, 76);
-            const sec = (y, ttl, col, items, empty, avail) => { const f = fitRich(items.length ? items.slice(0, 3).map((t) => '・' + t).join('\n') : empty, [20, 19, 18, 17, 16], 668, avail - 54), h = f.h + 54; panel(112, y, 706, h, 12, CREAM, col, 3, 255); text(ttl, 130, y + 10, 21, col); richDraw(f.lines, 130, y + 42, f.sz, INK, 0); return h; };
+            const sec = (y, ttl, col, items, empty, avail) => { const szs = [20, 19, 18, 17, 16], fit = (a) => fitRich(a.map((t) => '・' + t).join('\n'), szs, 668, avail - 54); let use = [], f = items.length ? null : fitRich(empty, szs, 668, avail - 54); // 入りきる分だけ出す(長い文は飛ばして次へ。下のボタンに隠れないように)
+              items.slice(0, 6).forEach((t) => { if (use.length >= 3) return; const n = use.concat(t), g = fit(n); if (g.h <= avail - 54) { use = n; f = g; } }); if (!f) f = fit(items.slice().sort((a, b) => a.length - b.length).slice(0, 1)); const h = f.h + 54; panel(112, y, 706, h, 12, CREAM, col, 3, 255); text(ttl, 130, y + 10, 21, col); richDraw(f.lines, 130, y + 42, f.sz, INK, 0); return h; };
       const h1 = sec(58, '★ いいところ', [44, 90, 26], d.good, d.hands < 6 && d.quizN < 6 ? 'まだ、記録が すくないです。遊んだり、クイズを解くと、お知らせします。' : 'いまは、まだ 見つかっていません。', 118);
       sec(58 + h1 + 8, '▲ のばせるところ', [160, 82, 26], d.weak, 'いまのところ、大きな 苦手は 見つかっていません。すばらしい!', 352 - (58 + h1 + 8));
       diagTabs(2, ''); return;
