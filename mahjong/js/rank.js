@@ -18,7 +18,8 @@
   MJ.EFF_FLOOR = [1, 1, 2, 3, 3, 4, 5, 6, 6, 7, 7, 8]; // 段位ごとの「★の最低値」: 無段のキャラも、後半は★7ぐらいまで 成長して登場する
   MJ.effFloor = (dan) => MJ.EFF_FLOOR[Math.max(0, Math.min(11, dan | 0))];
   MJ.effLevel = (lv, dan) => Math.max(lv, MJ.effFloor(dan));
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  /* 「きょう」の印。 本体(ラズパイ)には時計がないので、日付でなく「電源を入れるたびに変わる印」を使う(電源を入れた時が、新しい1日) */
+  const today = () => { if (typeof __boot === 'string' && __boot) return __boot; const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const base = () => ({ hist: [], pt: 0, games: 0, ranks: [0, 0, 0, 0], opp: {}, day: '', dan: 0, maxdan: 0, v: 2, qc: 0, qday: '', qpt: 0, st: {}, ease: 0, tk: {} });
   /* 不調の目安(この段位での直近5局。修行はのぞく): 順位の合計が17以上=2(2段ぶん)、19以上=4(4段ぶん)。 4位が4連続でも4。 5局たまるまでは0 */
   const easeTarget = (s) => {
@@ -127,6 +128,7 @@
       return `<div class="rk-gain"><b>${sign}${r.delta}点</b>${r.crush ? ` (圧勝ボーナス +${r.delta - r.crushBase})` : ''} ${r.next ? `${r.next}まであと${r.left}点` : 'いちばん上の段位です'}${r.msg ? `<div class="rk-up">${r.msg}</div>` : ''}</div>`;
     },
     /* 麻雀クイズに正解したとき: 10問正解ごとに+2点(1日+6点まで) */
+    today,
     quizOk() {
       const s = R.get(); s.qc = (s.qc || 0) + 1; let note = null;
       if (s.qc >= 10) {

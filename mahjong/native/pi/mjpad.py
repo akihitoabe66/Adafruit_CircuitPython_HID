@@ -8,6 +8,7 @@
  使うのは 標準ライブラリだけ(追加の部品の インストールは いりません)。
  試験用: python3 mjpad.py --selftest  /  python3 mjpad.py --dry --fake FFFF,EFFF,FFFF   (実機・uinputなしで、読みかたの確認)"""
 import fcntl, os, struct, sys, time
+# 時間は time.monotonic() で 測る: time.time()(時計の時刻)は、起動のとき・Wi-Fi に つながったときに 大きく 進むので、「5分 たった」などと まちがえる
 
 ADDR = 0x52
 I2C_SLAVE = 0x0703
@@ -328,10 +329,10 @@ def watch(secs=20):
     bus = Bus()
     if not (bus.init() or bus.init_old()): print('no reply'); return
     print('id=%s  press and release the d-pad / A / B  (%d s). Ctrl+C = stop' % (bus.ident.hex(), secs), flush=True)
-    last = None; t0 = time.time(); start = {}; total = {}; short = {}; bad = 0; errs = 0
+    last = None; t0 = time.monotonic(); start = {}; total = {}; short = {}; bad = 0; errs = 0
     try:
-        while time.time() - t0 < secs:
-            now = time.time()
+        while time.monotonic() - t0 < secs:
+            now = time.monotonic()
             try: w = bus.read()
             except OSError as e: errs += 1; print('%6.0fms ERROR %s' % ((now - t0) * 1000, e), flush=True); time.sleep(0.05); continue
             b = decode(w)
@@ -360,9 +361,9 @@ def rawwatch(secs=20):
     bus = Bus()
     if not (bus.init() or bus.init_old()): print('no reply'); return
     print('rawwatch %d s: click UP and RIGHT quickly, many times. Every change of any of the 8 bytes is printed.' % secs, flush=True)
-    last = None; t0 = time.time(); n = 0; reads = 0; errs = 0
+    last = None; t0 = time.monotonic(); n = 0; reads = 0; errs = 0
     try:
-        while time.time() - t0 < secs:
+        while time.monotonic() - t0 < secs:
             try:
                 os.write(bus.fd, b'\x00'); time.sleep(0.0008); d = os.read(bus.fd, 8)
             except OSError: errs += 1; time.sleep(0.002); continue
@@ -370,11 +371,11 @@ def rawwatch(secs=20):
             if d != last:
                 if last is not None:
                     diff = ''.join('^^ ' if d[i] != last[i] else '   ' for i in range(min(len(d), len(last))))
-                    n += 1; print('%6.0fms %s\n         %s' % ((time.time() - t0) * 1000, d.hex(' '), diff), flush=True)
+                    n += 1; print('%6.0fms %s\n         %s' % ((time.monotonic() - t0) * 1000, d.hex(' '), diff), flush=True)
                 else: print('start    %s' % d.hex(' '), flush=True)
                 last = d
     except KeyboardInterrupt: pass
-    print('rawwatch done: changes=%d reads=%d (%.0f reads/s) errors=%d' % (n, reads, reads / max(0.1, time.time() - t0), errs), flush=True)
+    print('rawwatch done: changes=%d reads=%d (%.0f reads/s) errors=%d' % (n, reads, reads / max(0.1, time.monotonic() - t0), errs), flush=True)
 
 
 def trace(secs=30):
@@ -384,17 +385,17 @@ def trace(secs=30):
     wl, hz, dn, hd = profile_for(bus.ident); deb = Debounce(dn); pad = Pad(True); pad.send = lambda st: None
     print('profile=%s hz=%d debounce=%d reads hold=%.0fms' % ('wireless' if wl else 'wired', hz, dn, hd * 1000), flush=True)
     raw = {k: 0 for k in BIT}; sent = {'left': 0, 'right': 0, 'up': 0, 'down': 0, 'a': 0, 'b': 0}
-    prev = {k: False for k in BIT}; last_out = (0, 0, [0] * 8); diag_n = 0; t0 = time.time(); drop_diag = 0; reads = 0; bad = 0; hold = Holder(hd)
+    prev = {k: False for k in BIT}; last_out = (0, 0, [0] * 8); diag_n = 0; t0 = time.monotonic(); drop_diag = 0; reads = 0; bad = 0; hold = Holder(hd)
     print('trace %d s: press each d-pad direction 10 times, A and B too. Ctrl+C = stop' % secs, flush=True)
     try:
-        while time.time() - t0 < secs:
+        while time.monotonic() - t0 < secs:
             try: w = bus.read()
             except OSError: time.sleep(0.05); continue
             reads += 1; b = decode(w)
             if b is None: bad += 1; time.sleep(1.0 / hz); continue
             for k in BIT:
                 if b[k] and not prev[k]: raw[k] += 1
-            prev = dict(b); b = hold.apply(b, time.time())
+            prev = dict(b); b = hold.apply(b, time.monotonic())
             dg = b['left'] != b['right'] and b['up'] != b['down']; diag_n = diag_n + 1 if dg else 0
             st = to_state(b, last_out, wait_diag=diag_n <= DIAG_MS * hz / 1000.0)
             if dg and st is None: drop_diag += 1
@@ -437,8 +438,8 @@ def main():
         pad.close(); return
     try: os.nice(-5)   # ゲームより 少し 優先(ゲームが CPU を使っていても、読む間隔が くずれないように)
     except OSError: pass
-    bus = None; bad = 0; bad_t0 = 0.0; ok_once = False; was_down = False; pad_seq = 0; dseq = 0; cur_id = ''; cur_kind = 'wired'; deb = Debounce(1); diag_n = 0; hold = Holder(); t_loop = time.time(); hz = HZ
-    last_in = time.time(); sleeping = False; set_sleep(False); qchk = 0.0; ka = time.time()
+    bus = None; bad = 0; bad_t0 = 0.0; ok_once = False; was_down = False; pad_seq = 0; dseq = 0; cur_id = ''; cur_kind = 'wired'; deb = Debounce(1); diag_n = 0; hold = Holder(); t_loop = time.monotonic(); hz = HZ
+    last_in = time.monotonic(); sleeping = False; set_sleep(False); qchk = 0.0; ka = time.monotonic()
     while True:
         try:
             if bus is None:
@@ -446,24 +447,24 @@ def main():
                 if not (bus.init() or bus.init_old()): raise OSError('返事がない(コントローラーが つながっていない?)')
                 if len(set(bus.ident)) > 1: Bus.GOOD_ID = bus.ident
                 elif Bus.GOOD_ID: raise OSError('IDの読みまちがい(%s)' % bus.ident.hex())   # ぜんぶ 同じ値(ffffff…): 無線を 有線と まちがえると、ずっと 効かなくなる。 つなぎなおす
-                wl, hz, dn, hd = profile_for(bus.ident); deb = Debounce(dn); hold = Holder(hd); t_loop = time.time()
+                wl, hz, dn, hd = profile_for(bus.ident); deb = Debounce(dn); hold = Holder(hd); t_loop = time.monotonic()
                 bus.kind = 'wireless' if wl else 'wired'; bus.prefer = None if wl else (0x00, 6, 0.008)   # 有線の互換品: 番地0・6バイト・返事を8ms待つ が 実機で いちばん 安定した
                 print('mjpad: controller ready id=%s profile=%s hz=%d debounce=%d hold=%.0fms' % (bus.ident.hex(), 'wireless' if wl else 'wired', hz, dn, hd * 1000), flush=True); bad = 0; ok_once = True
                 if was_down: pad_seq += 1   # つながっていなかったのが、つながった: ブザー(mjbuzz)に 知らせて「ピッピッ」と 鳴らす(seq が かわったら 鳴る)
                 cur_id = bus.ident.hex(); cur_kind = 'wireless' if wl else 'wired'
                 try: open('/dev/shm/mj_pad.txt', 'w').write('seq=%d\ndseq=%d\nstate=up\nid=%s\nkind=%s\n' % (pad_seq, dseq, cur_id, cur_kind))   # kind: ゲームの「遊び方」で 有線/無線の絵を えらぶのに 使う。 seq: つながった合図 / dseq: ぬけた合図(mjbuzz が 鳴らす)
                 except OSError: pass
-                was_down = False; last_in = time.time()
+                was_down = False; last_in = time.monotonic()
                 if sleeping: sleeping = False; set_sleep(False)
             try: w = bus.read()
             except OSError: w = None   # 1回の読みそこないでは つなぎなおさない(受信機は ときどき 返事を 落とす。 つなぎなおすと 約1秒 止まる)
             b = decode(w) if w is not None else None
             if b is None:
-                if bad == 0: bad_t0 = time.time()
+                if bad == 0: bad_t0 = time.monotonic()
                 bad += 1
-                if time.time() - bad_t0 > 0.6: raise OSError('読みまちがいが 0.6秒つづいた')   # 回数でなく 時間で 決める(読む回数が ちがっても 同じ)
+                if time.monotonic() - bad_t0 > 0.6: raise OSError('読みまちがいが 0.6秒つづいた')   # 回数でなく 時間で 決める(読む回数が ちがっても 同じ)
             else:
-                bad = 0; nq = time.time()
+                bad = 0; nq = time.monotonic()
                 if any(b.values()): bus.pressed(); ka = nq
                 else: bus.pv_run = 0
                 if not any(b.values()) and bus.kind == 'wireless' and nq - ka >= 5: ka = nq; bus.keepalive()   # 5秒 押していないとき
@@ -471,7 +472,7 @@ def main():
                 b = hold.apply(b, nq); dg = b['left'] != b['right'] and b['up'] != b['down']   # 斜め
                 diag_n = diag_n + 1 if dg else 0
                 st = to_state(b, pad.last, wait_diag=diag_n <= DIAG_MS * hz / 1000.0)   # 斜めが 約0.12秒つづいたら、横を優先して 決める(時間で 数える)
-                nw = time.time()
+                nw = time.monotonic()
                 if any(b.values()):
                     last_in = nw
                     if sleeping: sleeping = False; set_sleep(False)   # ボタンが 押された(スタートで ふっきした)
@@ -493,9 +494,9 @@ def main():
                 bus = None
             pad.send((0, 0, [0] * 8))   # つながっていない間は、ボタンを すべて はなした ことにする
             time.sleep(0.3); continue
-        t_loop += 1.0 / hz; dt = t_loop - time.time()   # 読むのに かかった時間を ひいて、周期を そろえる
+        t_loop += 1.0 / hz; dt = t_loop - time.monotonic()   # 読むのに かかった時間を ひいて、周期を そろえる
         if dt > 0: time.sleep(dt)
-        else: t_loop = time.time()
+        else: t_loop = time.monotonic()
 
 
 if __name__ == '__main__':

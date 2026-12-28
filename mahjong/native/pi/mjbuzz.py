@@ -119,9 +119,9 @@ def main():
         try: open(flag, 'w').close()
         except OSError: pass
         play(pwm, 'poweron')
-    boot_check = up < 150 and appliance(); t_boot = time.time(); t_pad = 0; down_at = None; had_pad = False; off_done = False
+    boot_check = up < 150 and appliance(); t_boot = time.monotonic(); t_pad = 0; down_at = None; had_pad = False; off_done = False
     while True:
-        d, age = read_status(STATUS); now = time.time()
+        d, age = read_status(STATUS); now = time.monotonic()   # 時計の時刻は 起動のとき 大きく 進むので、使わない(150秒 たったと まちがえて「起動しっぱい」の音が 鳴った)
         if boot_check:   # 電源ON から 150秒たっても ゲームが 状態を 出さない = 起動しっぱい
             if d is not None and age < 6 and d.get('scene'): boot_check = False
             elif now - t_boot > 150 - up: boot_check = False; play(pwm, 'bootfail')

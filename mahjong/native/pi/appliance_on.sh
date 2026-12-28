@@ -50,7 +50,7 @@ if [ -z "$MJ_BOOT" ]; then
   sudo raspi-config nonint do_boot_behaviour B2          # 起動時はコンソールで自動ログイン(デスクトップなし)
   sudo usermod -aG video,render,input "$USER" || true
   # 終了の絵・書きこみ禁止・電源を切る を、パスワードを聞かれずに できるように(これだけに かぎる)
-  T="$(mktemp)"; printf '%s ALL=(root) NOPASSWD: /usr/bin/fbi, /usr/bin/pkill, /usr/bin/mount, /usr/bin/mkdir, /usr/bin/date, /usr/bin/systemctl poweroff\n' "$(id -un)" > "$T"
+  T="$(mktemp)"; printf '%s ALL=(root) NOPASSWD: /usr/bin/fbi, /usr/bin/pkill, /usr/bin/mount, /usr/bin/mkdir, /usr/bin/systemctl poweroff\n' "$(id -un)" > "$T"
   sudo visudo -cf "$T" >/dev/null && sudo install -m 440 "$T" /etc/sudoers.d/mahjong; rm -f "$T"
   echo "5) 起動の最初に「ゲーム起動中」の絵を出す(OSが立ち上がってすぐ)"
   # fbi は 分身を残して 元が終わるので Type=forking(simple だと、絵が すぐ消されて ログインの文字が見える)。 文字の出る1番とは 別の画面(8番)に出し、ゲームが始まる時に 1番へ もどる

@@ -18,8 +18,7 @@ if [ -n "$BOOTMNT" ]; then
   export MJ_DATA
 fi
 if [ -n "$MJ_NOAUTO" ] || [ -e "$MJ_DATA/DEV" ]; then DEV=1; fi
-# 時計: ラズパイには 電池の時計がなく、Wi-Fiが ないと 起動のたびに 昔の日付へ もどる(読みとり専用のとき)。 さいごに保存した時刻より 前なら、そこまで進める
-if [ -f "$MJ_DATA/save.json" ]; then t=$(stat -c %Y "$MJ_DATA/save.json" 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$t" ] && sudo -n date -s "@$t" >/dev/null 2>&1; fi
+# 時計は 使わない(電池の時計がなく、ネットにも つながないので、毎回 同じ時刻から 始まる)。 時計を 合わせることも しない
 # 記録: 故障のとき(異常終了)だけ。 起動・終了の印は、ゲームの「記録を取る」が オンのときだけ
 ev() { [ -n "$MJ_DATA" ] || return 0; case "$1" in boot-start|game-exit-normal) [ -e "$MJ_DATA/diag" ] || return 0;; esac; f="$MJ_DATA/events.log"; [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 65536 ] && mv -f "$f" "$f.old"; echo "up$(cut -d. -f1 /proc/uptime)s $(date '+%F %T') $*" >> "$f" 2>/dev/null; }
 ev boot-start

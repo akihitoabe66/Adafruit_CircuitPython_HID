@@ -211,6 +211,10 @@ static JSValue j_shot(JSContext *c, JSValueConst t, int n, JSValueConst *a){
   const char *p = JS_ToCString(c, a[0]); int ow, oh; SDL_GetRendererOutputSize(ren, &ow, &oh); SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
   SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch); SDL_SaveBMP(s, p); SDL_FreeSurface(s); JS_FreeCString(c, p); return JS_UNDEFINED; }
 static JSValue j_print(JSContext *c, JSValueConst t, int n, JSValueConst *a){ for (int i = 0; i < n; i++) { const char *s = JS_ToCString(c, a[i]); if (s) { printf("%s%s", i ? " " : "", s); JS_FreeCString(c, s); } } printf("\n"); fflush(stdout); return JS_UNDEFINED; }
+/* Math.random の入れかえ: もとのは 起動した時の時計だけで 牌の並びが決まる。 ネットなしだと 時計は 毎回 同じ時刻から始まるので、OSの乱数(/dev/urandom)を元にする */
+static uint64_t rnd_s = 0;
+static void rnd_seed(void){ FILE *f = fopen("/dev/urandom", "rb"); if (f) { if (fread(&rnd_s, sizeof rnd_s, 1, f) != 1) rnd_s = 0; fclose(f); } if (!rnd_s) rnd_s = (uint64_t)(nowms() * 1e6) ^ ((uint64_t)getpid() << 40) ^ 0x9E3779B97F4A7C15ull; }
+static JSValue j_random(JSContext *c, JSValueConst t, int n, JSValueConst *a){ rnd_s ^= rnd_s >> 12; rnd_s ^= rnd_s << 25; rnd_s ^= rnd_s >> 27; return JS_NewFloat64(c, (double)((rnd_s * 0x2545F4914F6CDD1Dull) >> 11) / 9007199254740992.0); }
 static JSValue j_now(JSContext *c, JSValueConst t, int n, JSValueConst *a){ return JS_NewFloat64(c, nowms()); }
 static JSValue j_quit(JSContext *c, JSValueConst t, int n, JSValueConst *a){ quitf = 1; return JS_UNDEFINED; }
 /* 保存(成績など): <root>/save.json を読み書き */
@@ -226,9 +230,9 @@ typedef struct { char key[200]; Mix_Chunk *ch; double len; } Snd;
 #define NSND 1200
 static Snd snds[NSND]; static int nsnd = 0; static Mix_Music *bgm = NULL; static int audio_ok = 0; static double mvol = 1.0; static volatile int g_vvol = 128; static volatile float g_vtgt = 1.0f, g_vcur = 1.0f, g_vstep = 0.0f; /* BGMの音量: 目標と今の値(なめらかに変える。クリックノイズを出さない) */ /* 動画の音量(0〜128)。Mix_HookMusic の音には Mix_VolumeMusic が効かないので、自分でかける */
 static Snd *getsnd(const char *path){
-  for (int i = 0; i < nsnd; i++) if (!strcmp(snds[i].key, path)) return snds[i].ch ? &snds[i] : NULL;
-  if (nsnd >= NSND) return NULL;
   char full[1400]; snprintf(full, sizeof full, "%s/%s", root, path);
+  for (int i = 0; i < nsnd; i++) if (!strcmp(snds[i].key, path)) { if (!snds[i].ch && snds[i].len > 0) { wd_note("音", path); snds[i].ch = Mix_LoadWAV(full); } return snds[i].ch ? &snds[i] : NULL; } /* 一度 捨てた音(snd.drop)は、また使うときに 読みなおす */
+  if (nsnd >= NSND) return NULL;
   Snd *e = &snds[nsnd++]; strncpy(e->key, path, 199); wd_note("音", path); e->ch = Mix_LoadWAV(full); e->len = 0;
   if (!e->ch) { fprintf(stderr, "snd? %s (%s)\n", full, Mix_GetError()); return NULL; }
   int fr, ch; Uint16 fm; Mix_QuerySpec(&fr, &fm, &ch); int bps = (fm & 0xFF) / 8; e->len = (double)e->ch->alen / (fr * ch * bps);
@@ -328,6 +332,14 @@ static JSValue j_playat(JSContext *c, JSValueConst t, int n, JSValueConst *a){
   for (int i = 0; i < NAT; i++) if (!at_q[i].used) { k = i; break; }
   if (k >= 0) { at_q[k].ch = e->ch; at_q[k].vol = (int)(v * 128); at_q[k].due = cur + (d < 1 ? 1 : d); at_q[k].gen = at_gen; at_q[k].used = 1; }
   SDL_UnlockMutex(at_mu); return JS_NewFloat64(c, e->len); }
+static JSValue j_drop(JSContext *c, JSValueConst t, int n, JSValueConst *a){ /* snd.drop(頭の文字): その名前で始まる音を メモリから捨てる(長さは おぼえておく)。 鳴っている・予約中の音は 捨てない。 まだ残っている数を返す */
+  const char *p = n > 0 ? JS_ToCString(c, a[0]) : NULL; int left = 0; if (!p || !*p) { if (p) JS_FreeCString(c, p); return JS_NewInt32(c, 0); } size_t L = strlen(p);
+  if (at_mu) SDL_LockMutex(at_mu);
+  for (int i = 0; i < nsnd; i++) if (snds[i].ch && !strncmp(snds[i].key, p, L)) { int busy = 0;
+    if (at_mu) for (int k = 0; k < NAT; k++) if (at_q[k].used && at_q[k].ch == snds[i].ch) busy = 1;
+    for (int k = Mix_AllocateChannels(-1) - 1; k >= 0 && !busy; k--) if (Mix_Playing(k) && Mix_GetChunk(k) == snds[i].ch) busy = 1;
+    if (busy) left++; else { Mix_FreeChunk(snds[i].ch); snds[i].ch = NULL; } }
+  if (at_mu) SDL_UnlockMutex(at_mu); JS_FreeCString(c, p); return JS_NewInt32(c, left); }
 static JSValue j_cancelat(JSContext *c, JSValueConst t, int n, JSValueConst *a){ at_gen++; return JS_UNDEFINED; } /* 予約を ぜんぶ やめる */
 static JSValue j_pause(JSContext *c, JSValueConst t, int n, JSValueConst *a){ if (audio_ok) Mix_Pause(-1); at_paused = 1; return JS_UNDEFINED; } /* いま鳴っている声・効果音を一時停止(メニューを開いたとき) */
 static JSValue j_resume(JSContext *c, JSValueConst t, int n, JSValueConst *a){ if (audio_ok) Mix_Resume(-1); at_paused = 0; return JS_UNDEFINED; }
@@ -415,6 +427,7 @@ static void preload(void){
   for (int i = 0; i < n; i++) {
     g_pre_t = nowms(); snprintf(g_pre_cur, sizeof g_pre_cur, "%s", list[i]);
     if (strstr(list[i], "/certface/") || strstr(list[i], "/tenbo_")) continue;
+    if (!strncmp(list[i], "audio/yk/m_", 11) || !strncmp(list[i], "audio/yk/mh_", 12)) continue; /* 地図でしか使わない声(国の名前など。 広げると 17MB)は、地図を開いたときに 読む */
     if (!getenv("MJ_EAGER")) { /* 使う場面が決まっている大きな絵は、起動のときに読まない(メモリを節約)。 場面に入る前に、JS側が 少しずつ先に読む(nui.js の 先読みの管理) */
       const char *q = list[i]; int old = (getenv("MJ_STYLE") && !strcmp(getenv("MJ_STYLE"), "old")); int youold = (getenv("MJ_YOU") && !strcmp(getenv("MJ_YOU"), "old"));
       if (strstr(q, "img/video/") || strstr(q, "img/map/") || !strcmp(q, "img/cert.webp") || !strcmp(q, "img/credits.webp")) continue;
@@ -582,11 +595,12 @@ static void wd_where(char *o, size_t cap){ /* 本体のスレッドが いま �
   snprintf(o, cap, "状態%c 待ち=%s%s", st, w, wd_btn ? "" : " 合図に答えない"); int k = 0; /* 記録の画面で 読めるように、2つごとに 行を分ける(改行) */
   for (int i = 2; i < wd_btn && k < 8; i++) { Dl_info d; char one[90]; if (!dladdr(wd_bt[i], &d) || !d.dli_fname) continue; if (k % 2 == 0) strncat(o, "\n", cap - strlen(o) - 1); const char *b = strrchr(d.dli_fname, '/'); b = b ? b + 1 : d.dli_fname;
     if (d.dli_sname) snprintf(one, sizeof one, " < %.24s:%.40s", b, d.dli_sname); else snprintf(one, sizeof one, " < %.24s+%lx", b, (unsigned long)((char *)wd_bt[i] - (char *)d.dli_fbase)); strncat(o, one, cap - strlen(o) - 1); k++; } }
-static int wd_thread(void *u){ (void)u; double seen = 0; int lv = 0; while (wd_on) { SDL_Delay(500); double b = wd_beat, d = nowms() - b; if (!wd_on || g_pre_on || !g_diag || d < 3000) continue;
+static int wd_thread(void *u){ (void)u; double seen = 0; int lv = 0; while (wd_on) { SDL_Delay(500); double b = wd_beat, d = nowms() - b; if (!wd_on || g_pre_on || d < (g_diag ? 3000 : 20000)) continue; /* 20秒以上の止まりは 故障なので、「記録を取る」が オフでも 1回 残す */
     int l = d >= 20000 ? 2 : 1; if (seen == b && lv >= l) continue; seen = b; lv = l; /* 1回の止まりで、3秒と 20秒の 2回まで */
     char w[700], m[1000]; wd_where(w, sizeof w); if (!wd_on || wd_beat != b) continue; /* 調べている間に 動き出した */
     char lt[120]; snprintf(lt, sizeof lt, "%s", wd_last); for (char *q = lt; *q; q++) if (*q == '\n' || *q == '|') *q = ' ';
-    snprintf(m, sizeof m, "%s%s中 さいご: %s\n%s", l == 2 ? "まだ止まっている: " : "", wd_ph, lt, w);
+    char mi[160]; mi[0] = 0; { FILE *f = fopen("/proc/meminfo", "r"); if (f) { char ln[120]; while (fgets(ln, sizeof ln, f)) { char k[40]; long kb; if (sscanf(ln, "%39[^:]: %ld", k, &kb) == 2 && (!strcmp(k, "MemFree") || !strcmp(k, "MemAvailable") || !strcmp(k, "SwapFree") || !strcmp(k, "CmaFree"))) { char o[40]; snprintf(o, sizeof o, " %s=%ldMB", k, kb / 1024); strncat(mi, o, sizeof mi - strlen(mi) - 1); } } fclose(f); } }
+    snprintf(m, sizeof m, "%s%s中 さいご: %s\nメモリ%s\n%s", l == 2 ? "まだ止まっている: " : "", wd_ph, lt, mi, w);
     for (char *sv = NULL, *q = strtok_r(m, "\n", &sv); q; q = strtok_r(NULL, "\n", &sv)) bgm_log("hang", d, q); { char p[1500]; snprintf(p, sizeof p, "%s/events.log", datadir); int fd = open(p, O_WRONLY); if (fd >= 0) { fsync(fd); close(fd); } } /* 電源を切られても 残るように、すぐ SDカードへ */ } return 0; }
 static void wd_start(void){ wd_main = pthread_self(); wd_tid = (pid_t)syscall(SYS_gettid); void *t[2]; backtrace(t, 2); /* 部品を 先に読んでおく(合図の中で はじめて使うと あぶない) */
   struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = wd_sig; sa.sa_flags = SA_RESTART; sigaction(SIGUSR1, &sa, NULL); wd_beat = nowms(); wd_on = 1; SDL_Thread *th = SDL_CreateThread(wd_thread, "hangwatch", NULL); if (th) SDL_DetachThread(th); }
@@ -652,7 +666,7 @@ int main(int argc, char **argv){
   reg(gfx, "dry", j_dry, 1); reg(gfx, "rrect", j_rrect, 9); reg(gfx, "fill", j_fill, 8); reg(gfx, "frame", j_frame, 8); reg(gfx, "image", j_image, 6); reg(gfx, "imageTop", j_imagetop, 5); reg(gfx, "fillTop", j_filltop, 8); reg(gfx, "imageRotTop", j_imagerottop, 7); reg(gfx, "textTop", j_texttop, 8); reg(gfx, "imageSil", j_imagesil, 6); reg(gfx, "text", j_text, 8); reg(gfx, "imageRot", j_imagerot, 7); reg(gfx, "textRot", j_textrot, 8); reg(gfx, "measure", j_measure, 2);
   reg(gfx, "health", j_health, 0); reg(gfx, "unload", j_unload, 1); reg(gfx, "ls", j_ls, 2); reg(gfx, "warm", j_warm, 2); reg(gfx, "bootWatch", j_bootwatch, 1); reg(gfx, "free", j_free, 1); reg(gfx, "clear", j_clear, 3); reg(gfx, "present", j_present, 0); reg(gfx, "keyLat", j_keylat, 0); reg(gfx, "view", j_view, 2); reg(gfx, "clip", j_clip, 4); reg(gfx, "layerBegin", j_layerbegin, 1); reg(gfx, "layerEnd", j_layerend, 0); reg(gfx, "layer", j_layer, 1); reg(gfx, "status", j_status, 1); reg(gfx, "mem", j_mem, 0); reg(gfx, "fails", j_fails, 0); reg(gfx, "preload", j_preload, 1); reg(gfx, "grab", j_grab, 1); reg(gfx, "shot", j_shot, 1); JS_SetPropertyStr(ctx, gfx, "bold", JS_TRUE); /* 太字(字の大きさをマイナスで指定)に対応している、という印。古い本体(再ビルド前)では、JSが太字を使わないようにする */ reg(gfx, "snap", j_snap, 1);
   JS_SetPropertyStr(ctx, g, "gfx", gfx);
-  JSValue snd = JS_NewObject(ctx); reg(snd, "play", j_play, 2); reg(snd, "playAt", j_playat, 3); reg(snd, "cancelAt", j_cancelat, 0); reg(snd, "len", j_len, 1); reg(snd, "stopAll", j_stopall, 0); reg(snd, "pauseAll", j_pause, 0); reg(snd, "resumeAll", j_resume, 0); reg(snd, "music", j_music, 2); reg(snd, "musicVol", j_mvol, 1); reg(snd, "musicInfo", j_musicinfo, 0);
+  JSValue snd = JS_NewObject(ctx); reg(snd, "play", j_play, 2); reg(snd, "playAt", j_playat, 3); reg(snd, "cancelAt", j_cancelat, 0); reg(snd, "drop", j_drop, 1); reg(snd, "len", j_len, 1); reg(snd, "stopAll", j_stopall, 0); reg(snd, "pauseAll", j_pause, 0); reg(snd, "resumeAll", j_resume, 0); reg(snd, "music", j_music, 2); reg(snd, "musicVol", j_mvol, 1); reg(snd, "musicInfo", j_musicinfo, 0);
   JS_SetPropertyStr(ctx, g, "snd", snd); reg(g, "__readtext", j_readtext, 1); reg(g, "__diag", j_diag, 1); reg(g, "__logclear", j_logclear, 0); reg(g, "__evlog", j_evlog, 3); reg(g, "__evscene", j_evscene, 1); reg(g, "__readdir", j_readdir, 1); reg(g, "__vopen", j_vopen, 2); reg(g, "__vsharp", j_vsharp, 1); reg(g, "__vstate", j_vstate, 0); reg(g, "__vseek", j_vseek, 1); reg(g, "__vpause", j_vpause, 1); reg(g, "__vclose", j_vclose, 0); JS_SetPropertyStr(ctx, g, "__dataDir", JS_NewString(ctx, datadir));
   { /* 動画の置き場所: ~/mjdata/video、SDカードのbootの mjdata(Windowsからも見えるところ)。それぞれ、直下も探す */
     static const char *bases[] = { "/boot/firmware/mjdata", "/boot/mjdata", NULL }; JSValue arr = JS_NewArray(ctx); int k = 0; char b[1400];
@@ -660,6 +674,10 @@ int main(int argc, char **argv){
     snprintf(b, sizeof b, "%s/video", root); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); /* git で取得する動画(リポジトリの mahjong/video)。 同じ名前が mjdata/video にあれば、そちらを先に使う */
     for (int i = 0; bases[i]; i++) { snprintf(b, sizeof b, "%s/video", bases[i]); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, b)); JS_SetPropertyUint32(ctx, arr, k++, JS_NewString(ctx, bases[i])); }
     JS_SetPropertyStr(ctx, g, "__videoDirs", arr); }
+  rnd_seed(); { JSValue mo = JS_GetPropertyStr(ctx, g, "Math"); reg(mo, "random", j_random, 0); JS_FreeValue(ctx, mo); }
+  { /* 電源を入れるたびに変わる印。 「1日○回まで」を、日付でなく これで数える(時計がないため)。 MJ_BOOTID は試験用 */
+    char id[64] = ""; const char *e = getenv("MJ_BOOTID"); if (e) snprintf(id, sizeof id, "%s", e); else { FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r"); if (f) { if (!fgets(id, sizeof id, f)) id[0] = 0; fclose(f); } }
+    id[strcspn(id, "\n")] = 0; if (id[0]) JS_SetPropertyStr(ctx, g, "__boot", JS_NewString(ctx, id)); }
   reg(g, "print", j_print, 1); reg(g, "__now", j_now, 0); reg(g, "__quit", j_quit, 0); reg(g, "__load", j_load, 1); reg(g, "__save", j_save, 2); reg(g, "__swapab", j_swapab, 1); reg(g, "__shanten", j_shanten, 2); reg(g, "__slotlist", j_slotlist, 0); reg(g, "__slotload", j_slotload, 1); reg(g, "__slotsave", j_slotsave, 2); reg(g, "__slotdel", j_slotdel, 1);
   { if (getenv("MJ_FPS")) JS_SetPropertyStr(ctx, g, "__perfEnv", JS_NewBool(ctx, 1)); if (getenv("MJ_DEV")) JS_SetPropertyStr(ctx, g, "__devCmds", JS_NewBool(ctx, 1)); } /* MJ_DEV=1 のときだけ 隠しコマンド(試験用)が 使える */
   { const char *tp = getenv("MJ_TEACHER"); if (tp) JS_SetPropertyStr(ctx, g, "__teacherEnv", JS_NewString(ctx, tp)); }

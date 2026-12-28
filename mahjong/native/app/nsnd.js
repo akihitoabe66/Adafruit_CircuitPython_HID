@@ -14,7 +14,7 @@
   let yk = null, token = 0, last = null, cur = '', duckT = 0;
   try { const t = __readtext('audio/yk/manifest.json'); yk = t ? JSON.parse(t) : {}; } catch (e) { yk = {}; }
   /* 段位・地図・雀士登場の声は、はじめて鳴らすときに読みこむと、出だしが切れる。 先に全部 読みこんでおく */
-  try { Object.keys(yk).forEach((k) => { if (/^(d|m|r|v|nm):/.test(k)) snd.len('audio/yk/' + yk[k]); }); } catch (e) { /* ignore */ }
+  try { Object.keys(yk).forEach((k) => { if (/^(d|m|r|v|nm):/.test(k) && !/^mh?_/.test(yk[k]) /* 地図の声は、地図を開いたときに */) snd.len('audio/yk/' + yk[k]); }); } catch (e) { /* ignore */ }
   const A = (window.NSND = {
     on: true,
     scale: 1, bv() { return V.bgm * A.scale; }, /* 画面ごとのBGMの大きさ(結果の画面は、はじめから少し小さく。声のたびに上げ下げしない) */

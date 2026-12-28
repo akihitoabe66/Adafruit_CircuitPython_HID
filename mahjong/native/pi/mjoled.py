@@ -281,7 +281,7 @@ _hc = {'t': 0, 'v': None, 'thr': 0, 'thr_t': 0}
 _hs = {'lowv_since': None, 'lowina_since': None}
 def throttled():
     """vcgencmd get_throttled と同じ値。 bit0=いま電圧が低い bit1=周波数を制限 bit2=いま遅くしている bit3=温度で制限 / bit16〜19=それまでに起きた"""
-    now = time.time()
+    now = time.monotonic()
     if now - _hc['thr_t'] < 3.0: return _hc['thr']
     _hc['thr_t'] = now; v = None
     for pth in ('/sys/devices/platform/soc/soc:firmware/get_throttled', '/sys/devices/platform/soc/soc:firmware/raspberrypi-hwmon/hwmon0/in0_lcrit_alarm'):
@@ -295,7 +295,7 @@ def throttled():
 
 def health():
     """{'level': 0(ふつう)/1(注意)/2(危険), 'temp': C, 'volt': V か None, 'amp': A か None, 'low': 電圧低下, 'why': 理由}。 2秒に1回だけ 読む"""
-    now = time.time()
+    now = time.monotonic()
     if _hc['v'] is not None and now - _hc['t'] < 2.0: return _hc['v']
     temp = None
     try:

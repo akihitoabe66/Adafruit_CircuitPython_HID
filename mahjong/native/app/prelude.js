@@ -12,6 +12,7 @@ var navigator = { userAgent: 'qjs', platform: '', maxTouchPoints: 0 };
 Number.prototype.toLocaleString = function () { var p = String(this).split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return p.join('.'); };
 var location = { protocol: 'file:', search: '' };
 var performance = { now: function () { return __now(); } };
+if (typeof __boot === 'string') Date.now = function () { return Math.floor(__now()); }; // 本体では 時計を読まない(間を 測るだけなので、起動してからの 経過時間で 足りる)
 var console = { log: function () { print(Array.prototype.slice.call(arguments).join(' ')); }, warn() {}, error: function () { print('E:' + Array.prototype.slice.call(arguments).join(' ')); } };
 var addEventListener = function () {}; var fetch = function () { return Promise.reject(new Error('nofetch')); };
 /* タイマー(メインループから __frame で動かす) */

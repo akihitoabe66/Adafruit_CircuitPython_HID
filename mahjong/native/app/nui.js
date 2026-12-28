@@ -2338,7 +2338,7 @@
   const pfInfo = (n) => { let name = '', next = null; PF_T.forEach((t) => { if (n >= t[0]) name = t[1]; else if (!next) next = t; }); return { name, next: next ? next[1] : '', left: next ? next[0] - n : 0 }; };
   function qlPerfect(q) { // クイズが終わったとき、全問正解なら 記録して、経験値(1日3回まで +3点)と 称号を渡す
     if (!q || !q.rank || !q.total || q.ok !== q.total || q.pf) return;
-    const D = qlLoad(), n0 = D.pf || 0, n1 = n0 + 1, dd = new Date(), day = dd.getFullYear() + '-' + (dd.getMonth() + 1) + '-' + dd.getDate();
+    const D = qlLoad(), n0 = D.pf || 0, n1 = n0 + 1, day = MJ.Rank.today();
     if (D.pd !== day) { D.pd = day; D.pn = 0; }
     const capped = (D.pn || 0) >= PF_DAY; let want = 0; if (!capped) { D.pn = (D.pn || 0) + 1; want += PF_XP; }
     const t0 = pfInfo(n0), t1 = pfInfo(n1), nt = t1.name !== t0.name ? t1.name : ''; if (nt) want += 3;
@@ -4572,6 +4572,7 @@
   /* ---------- 大きな絵の先読みと片づけ: 起動のときには読まず、使う場面の少し前(ホームで待っているとき・対局の終わり)に、1枚ずつ読む。 使い終わって20秒たったら、メモリから捨てる ---------- */
   const pfBusy = () => !!(S.rankScr || S.map || S.cert || S.reveal || S.end || S.rankP); // 段位の画面・地図・認定証・対局の終わりのあいだは、ホーム用の大きな絵(ビデオの一覧・クレジット)を 読みこまない
   const pfDrop = (ks) => { try { ks.forEach((k) => { const g = PF[k]; if (!g) return; gfx.unload(g.pre); g.done = false; g.q = null; g.used = 0; }); } catch (e) { /* ignore */ } }; // 使わない大きな絵を、すぐ メモリから捨てる(段位の画面→地図→ホームの15秒止まり対策: 絵の読みこみ・メモリの取り合いを 画面を移るあいだ しない)
+  setInterval(() => { try { if (typeof snd === 'undefined' || typeof snd.drop !== 'function') return; const now = __now(); if (S.map) { S.mapVo = now; return; } if (S.mapVo && now - S.mapVo > 8000 && !(S.cert || S.reveal)) { if (snd.drop('audio/yk/m_') + snd.drop('audio/yk/mh_') === 0) S.mapVo = 0; } } catch (e) { /* ignore */ } }, 3000); // 地図の声: 地図を閉じて 8秒たったら メモリから捨てる
   const pfEase = () => { S.mapViewed = false; pfDrop(['video', 'credits']); };
   const PF = {
     video: { pre: 'img/video/', files: () => gfx.ls('img/video', '.webp'), need: () => S.mode === 'video', soon: () => S.mode === 'menu' && !pfBusy() },
