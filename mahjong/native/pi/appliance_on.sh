@@ -64,6 +64,7 @@ Before=getty@tty1.service
 [Service]
 Type=forking
 ExecStartPre=/bin/sh -c 'i=0; while [ ! -e /dev/fb0 ] && [ \$\$i -lt 100 ]; do i=\$\$((i+1)); sleep 0.1; done'
+ExecStartPre=-/bin/sh $D/native/pi/vt_black.sh /dev/tty8
 ExecStart=/usr/bin/fbi -T 8 -d /dev/fb0 -noverbose -a $D/native/pi/splash/booting.png
 StandardInput=null
 StandardOutput=null

@@ -38,7 +38,7 @@ for req, arg in ((0x4B45, 3), (0x4B3A, 0), (0x5602, bytes(8))):
     except OSError: pass
 ' 2>/dev/null; stty sane 2>/dev/null; return 0; }
 
-[ -z "$DEV" ] && { printf '\033[?25l\033[2J\033[H'; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; up; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
+[ -z "$DEV" ] && { trap 'printf "\033]R\033[?25h"' EXIT; sh "$D/native/pi/vt_black.sh"; pgrep -x fbi >/dev/null 2>&1 || { show "$SP/booting.png"; up; }; }   # 起動の最初に出した絵(mj-splash)が 出ていれば、そのまま使う
 
 # ゲームを起動(途中で落ちたら、2回まで やり直す)
 [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
@@ -55,7 +55,7 @@ while :; do
 done
 # Ctrl+Q(終了コード10)・開発用の印(DEV)のときは、更新などのために、ふつうのコマンド画面へ戻る
 if [ -n "$DEV" ] || [ $rc -eq 10 ]; then
-  trap - INT QUIT TSTP; hide; kbdfix; printf '\033[?25h\033[2J\033[H'
+  trap - INT QUIT TSTP; hide; kbdfix; printf '\033]R\033[?25h\033[2J\033[H'
   echo "== 更新・保守用の画面です(Ctrl+Q で出てきました) =="
   echo "  ゲームを更新する:  sh $D/native/pi/update.sh      (終わると自動で再起動します)"
   echo "  そのまま遊びに戻る: sudo reboot"
