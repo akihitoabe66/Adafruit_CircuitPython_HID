@@ -632,6 +632,10 @@
       const li = [], R = A.rankInfo(game, p), sd = MJ.shantenDetail(an.c, an.f);
       li.push(`<b>なぜオリる?</b> ${an.minSh === 0 ? stance.why.replace(/安全な牌で オリましょう。$/, '') : an.minSh === 1 ? 'まだテンパイではないので、リーチ者と勝負するのは 危険です。' : `手が<b>${an.minSh}シャンテン</b>で遠く、リーチ者に勝負できません。`}${R.rank === 1 && R.leadOver2 >= 8000 ? `しかも<b>トップで${R.leadOver2.toLocaleString()}点リード</b>。放銃しなければ そのまま勝てそうです。` : R.rank === 1 ? 'しかもトップです。放銃しなければ 順位は守れます。' : ''}`);
       li.push(`<b>なぜ${tn(best.t)}?</b> ${best.danger.why}`);
+      { const op = (stance.quiet || []).filter((w) => w.calls && w.pr >= 0.3).sort((a, b) => b.pr - a.pr).slice(0, 2); // リーチしていない人にも 当たりにくいか
+        for (const w of op) { const d = A.quietDanger(game, an, w, best.t), sc = Math.round(d.score);
+          li.push(`<b>鳴いている${w.q.name}は?</b> ${w.calls}回鳴いているので、テンパイかもしれません。${tn(best.t)}は${d.how === 'own' ? `${w.q.name}も捨てているので 安全です。` : d.how === 'pass' ? 'いま ほかの人が切って 通った牌なので 安全です。' : `${d.tag}で、テンパイなら 危険は 約${sc}%。${sc >= 8 ? 'リーチした人を 先に避けます。' : '当たりにくい牌です。'}`}`); }
+        if (!op.length && stance.moved) li.push('<b>ほかの人は?</b> リーチしていなくても テンパイのことがあるので、全員に 当たりにくい牌を選びました。'); }
       const yo = an.evals.filter((e) => e !== best && MJ.isYaochu(e.t) && e.danger).sort((a, b) => a.danger.score - b.danger.score);
       const risky = yo.filter((e) => e.danger.score >= best.danger.score + 3).slice(0, 2), same = yo.filter((e) => e.danger.score < best.danger.score + 3).slice(0, 2);
       const lst = (a) => a.map((e) => `${ic(e.t)}${tn(e.t)}は${e.danger.tag}(約${Math.round(e.danger.score)}%)`).join('、');

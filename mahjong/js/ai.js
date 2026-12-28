@@ -625,8 +625,29 @@
     const pick = dn(e) > Math.min(...an.evals.map(dn)) + 1.5 ? A.stancePick('fold', an.evals) : e; // オリるなら、★は 安全な牌
     return Object.assign({}, st, { kind: 'fold', label: 'オリる', why, pick, notes: [] });
   };
+  /* リーチしていない人への警戒(オリるとき、★の牌を 選ぶため。 麻雀先生だけ)
+     テンパイしている割合: [鳴いた回数][山の残り 10枚ごと]。 自動対局 約2,000局で 数えた値。 4回鳴いた人は テンパイとみなす */
+  const QUIET_P = [[0.09, 0.06, 0.04, 0.02, 0.01, 0, 0], [0.5, 0.51, 0.45, 0.33, 0.2, 0.08, 0.02], [0.75, 0.73, 0.59, 0.49, 0.34, 0.25, 0.2], [0.75, 0.76, 0.65, 0.67, 0.48, 0.38, 0.3], [1, 1, 1, 1, 1, 1, 1]];
+  A.quietOf = function (game, p) { // → [{ q, calls: 鳴いた回数, pr: テンパイしていそうな割合, last: 最後に捨てた時の番号 }]
+    const b = Math.min(6, Math.floor((game.live ? game.live.length : 70) / 10));
+    return game.players.filter((q) => q !== p && !q.riichi).map((q) => { const calls = q.melds.filter((m) => m.kind !== 'ankan').length; return { q, calls, pr: QUIET_P[Math.min(4, calls)][b], last: q.discards.length ? q.discards[q.discards.length - 1].seq || 0 : 0 }; });
+  };
+  A.quietDanger = function (game, an, w, t) { // その人が テンパイだったとしたときの 危険(%)
+    if (w.q.discardTypes.has(t)) return { score: 0, tag: '現物', how: 'own' };
+    if (w.last && game.discardLog.some((d) => d.seq > w.last && d.tile.t === t)) return { score: 0, tag: '現物', how: 'pass' }; // その人の番のあとに ほかの人が切って、ロンされなかった牌(次に引くまでは ロンできない)
+    return A.danger1(game, an.vis, t, w.q, w.q.discardTypes, 2);
+  };
+  /* オリるときの★: まず リーチした人に いちばん安全な牌(同じくらいなら可)に しぼり、その中で 鳴いている人・ダマの人にも 当たりにくい牌を選ぶ */
+  const foldAll = (game, p, an, st) => {
+    if (st.kind !== 'fold' || !st.pick || !st.pick.danger) return st;
+    const quiet = A.quietOf(game, p), low = Math.min(...an.evals.map((e) => e.danger.score)) + 1.5;
+    const others = (e) => quiet.reduce((a, w) => a + (w.pr ? w.pr * A.quietDanger(game, an, w, e.t).score : 0), 0), cost = (e) => e.danger.score * 1.5 + others(e) + e.sh * 0.15 - e.ukeire.n * 0.005; // 手の形は、安全が ほぼ同じときだけ
+    let pick = st.pick, best = pick.danger.score <= low ? cost(pick) : Infinity;
+    for (const e of an.evals) if (e.danger.score <= low) { const v = cost(e); if (v < best - 1e-9) { pick = e; best = v; } }
+    return Object.assign({}, st, { pick, quiet, moved: pick !== st.pick && others(pick) < others(st.pick) - 0.2 });
+  };
   A.advisePush = function (game, p, an) { // リーチ者がいないときは null
-    const st = advisePush0(game, p, an); return st && fitStance(game, p, an, st);
+    const st = advisePush0(game, p, an); return st && foldAll(game, p, an, fitStance(game, p, an, st));
   };
   const advisePush0 = function (game, p, an) {
     const st = A.stance(game, p, an, p.coachType || 'balance'); if (!st) return null;

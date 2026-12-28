@@ -50,6 +50,10 @@ function look(g, p, opts) {
     if (FIGHT.test(all) || T(/目指す役|リーチのチャンス|おすすめの捨て牌/)) hit('オリるのに 戦う内容がある', o);
     if (/0シャンテン<|0シャンテンで遠|回しましょう/.test(all + h.say)) hit('オリる理由の文が おかしい', o);
     if (dn(e) > min + 1.5) hit('オリるのに ★が 安全な牌ではない', o);
+    const Q = A.quietOf(g, p), qd = (t) => Q.reduce((s, w) => s + w.pr * A.quietDanger(g, an, w, t).score, 0), my = qd(e.t), alt = an.evals.find((x) => dn(x) <= dn(e) && qd(x.t) < my - 1);
+    if (alt) hit('リーチした人に同じだけ安全で、ほかの人には もっと安全な牌が あるのに 選んでいない', Object.assign(o, { もっと安全: MJ.tileName(alt.t) }));
+    if (Q.some((w) => w.calls && w.pr >= 0.3) && !/鳴いている.*は\?/.test(all)) hit('鳴いている人が いるのに、その人への危険の説明がない', o);
+    if (/鳴いている人にも 安全です/.test(h.say) && Q.some((w) => w.calls && w.pr >= 0.3 && A.quietDanger(g, an, w, e.t).score > 0)) hit('安全ではないのに「鳴いている人にも安全」', o);
   } else {
     if (/オリましょう|オリます/.test(all + h.say)) hit('オリないのに オリの文がある', o);
     if (back && !(e.sh <= 1 && live >= 20 && nx >= 8)) hit('手を壊すのに「' + h.label + '」', o);

@@ -275,7 +275,7 @@
         : jc === 'safe' || jc === 'ok' ? (kw ? kw + 'なので わりと安全です' : 'あまり危なくない牌です')
           : (jc === 'warn' ? (kw ? kw + 'でも 少し注意が いる牌です' : 'すこし危ない牌です') : '危ない牌です') + (best ? 'が、これが いちばんマシです' : '');
       const head = ip ? '一発(リーチのすぐあと)は 危険です。' : 'リーチを受けています。', about = tgJ ? tn + 'は' + tgJ + '。' : '';
-      if (stc.kind === 'fold') say = head + about + (an.minSh === 0 ? 'テンパイですが、上がりにくいので オリましょう。' : '今回は 安全に オリましょう。');
+      if (stc.kind === 'fold') say = head + about + (an.minSh === 0 ? 'テンパイですが、上がりにくいので オリましょう。' : (() => { const w = (stc.quiet || []).filter((x) => x.calls && x.pr >= 0.3); return w.length && /安全です/.test(tgJ) && w.every((x) => A.quietDanger(g, an, x, pick.t).score === 0) ? '鳴いている人にも 安全です。オリましょう。' : '今回は 安全に オリましょう。'; })());
       else if (stc.kind === 'mid') say = head + about + (note ? 'テンパイですが、' + note : pick.sh > an.minSh ? 'いったん 手を戻して、テンパイを 作り直します。' : '危なくない牌を選んで、手を進めましょう。');
       else if (note) say = head + 'テンパイですが、' + note;
       else if (an.minSh === 0 && pick.sh > 0) say = head + '今のテンパイは上がりにくいので、崩して 作り直します。';
