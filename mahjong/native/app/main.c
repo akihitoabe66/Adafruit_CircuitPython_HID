@@ -4,6 +4,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -460,14 +461,7 @@ static char *readfile(const char *p, size_t *n){ FILE *f = fopen(p, "rb"); if (!
 
 /* ---- セーブの置き場(microSDなど): 環境変数 MJ_DATA、なければ ~/mjdata。save_<連番>.json を、最新から数件ぶん持つ。書くときは、別名で書いてから名前を変える(途中で電源が切れても、前のものは壊れない) ---- */
 static void initdata(void){ const char *d = getenv("MJ_DATA"); if (d && *d) { strncpy(datadir, d, sizeof datadir - 1); save_in_data = 1; } else { const char *h = getenv("HOME"); snprintf(datadir, sizeof datadir, "%s/mjdata", h ? h : "."); } char cmd[1300]; snprintf(cmd, sizeof cmd, "mkdir -p '%s'", datadir); if (system(cmd)) {} }
-static JSValue j_slotlist(JSContext *c, JSValueConst t, int n, JSValueConst *a){
-  JSValue arr = JS_NewArray(c); DIR *dp = opendir(datadir); if (!dp) return arr; int seqs[256], m = 0; struct dirent *de;
-  while ((de = readdir(dp)) && m < 256) { int q; char tail[8]; if (sscanf(de->d_name, "save_%d.%7s", &q, tail) == 2 && !strcmp(tail, "json")) seqs[m++] = q; }
-  closedir(dp); for (int i = 0; i < m; i++) for (int j = i + 1; j < m; j++) if (seqs[j] > seqs[i]) { int x = seqs[i]; seqs[i] = seqs[j]; seqs[j] = x; }
-  for (int i = 0; i < m; i++) JS_SetPropertyUint32(c, arr, i, JS_NewInt32(c, seqs[i])); return arr; }
-static JSValue j_slotload(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1500]; snprintf(p, sizeof p, "%s/save_%d.json", datadir, ai(c, a[0])); size_t L; char *b = readfile(p, &L); if (!b) return JS_NULL; JSValue v = JS_NewString(c, b); free(b); return v; }
 typedef struct { char p[1500], q[1520]; char *s; } SaveJob;
-static SDL_Thread *save_th = NULL;
 /* 別の名前に 書いてから、名前を 置きかえる。 専用機(セーブ先が SDカードの boot = vfat)では、いつコンセントを 抜かれても こわれないよう、
    中身を SDカードへ 送りきってから(fsync)置きかえる。 ふつうの置き場(ext4)では しない: 数秒 止まり、画像・音の読みこみまで 待たされるため。上書きの rename は、ext4 が データを先に書いてくれる */
 static void save_put(SaveJob *j, int bak){
@@ -477,9 +471,38 @@ static void save_put(SaveJob *j, int bak){
   if (ok) { if (bak && save_in_data) { char b[1520]; snprintf(b, sizeof b, "%s.bak", j->p); rename(j->p, b); } rename(j->q, j->p);
     if (save_in_data) { int dd = open(datadir, O_RDONLY | O_DIRECTORY); if (dd >= 0) { syncfs(dd); fsync(dd); close(dd); } } } /* 名前の付けかえも、すぐ SDカードへ。 FAT では 付けかえが 30秒ほど メモリに残り、その間に コンセントを抜くと 1つ前の成績に 戻っていた(クイズの点が消えた) */
   free(j->s); free(j); }
-static int save_run(void *u) { /* セーブは、別スレッドで書く(SDカードの書き込みを待たせて、画面を止めない) */
-  save_put((SaveJob *)u, 0); return 0; }
-static void save_wait(void) { if (save_th) { double w0 = nowms(); SDL_WaitThread(save_th, NULL); save_th = NULL; double w = nowms() - w0; if (w > 80) bgm_log("save-wait", w, "slot"); } }
+/* 局のセーブ(save_<連番>.json)の 書きこみ・削除は、ぜんぶ 1本の別スレッド(save_mgr)が 順番に する。 本体は 絶対に 待たない:
+   前は「前のセーブが終わるまで」本体が待ったので、SDカードが 固まると、局の結果のあとで 画面もボタンも 止まったままになった。 一覧(番号)は メモリに持ち、書きおわっていない中身は 列から読む */
+#define NSLOTSEQ 256
+typedef struct SlotJob { struct SlotJob *next; int seq; char *s; /* NULL = 消す */ } SlotJob;
+static SDL_mutex *sl_mu = NULL; static SDL_cond *sl_cv = NULL; static SlotJob *sl_head = NULL;
+static int sl_seq[NSLOTSEQ], sl_n = -1; /* いまあるセーブの番号(新しい順)。 -1 = まだ SDカードを 見ていない */
+static void slot_path(char *p, size_t n, int seq){ snprintf(p, n, "%s/save_%d.json", datadir, seq); }
+static int save_mgr(void *u){ (void)u;
+  for (;;) { SDL_LockMutex(sl_mu); while (!sl_head) SDL_CondWait(sl_cv, sl_mu); SlotJob *q = sl_head; SDL_UnlockMutex(sl_mu); /* 書いている間も 列の先頭に 残しておく(読むときに 中身を返せるように) */
+    char p[1500]; slot_path(p, sizeof p, q->seq);
+    if (!q->s) remove(p);
+    else { SaveJob *j = (SaveJob *)calloc(1, sizeof *j); if (j) { snprintf(j->p, sizeof j->p, "%s", p); snprintf(j->q, sizeof j->q, "%s.tmp", p); j->s = strdup(q->s); save_put(j, 0); } }
+    SDL_LockMutex(sl_mu); sl_head = q->next; SDL_UnlockMutex(sl_mu); free(q->s); free(q); }
+  return 0; }
+static void slot_scan(void){ /* はじめの1回だけ、SDカードの一覧を 読む */
+  if (!sl_mu) { sl_mu = SDL_CreateMutex(); sl_cv = SDL_CreateCond(); } if (sl_n >= 0) return; sl_n = 0;
+  DIR *dp = opendir(datadir); if (!dp) return; struct dirent *de;
+  while ((de = readdir(dp)) && sl_n < NSLOTSEQ) { int q; char tail[8]; if (sscanf(de->d_name, "save_%d.%7s", &q, tail) == 2 && !strcmp(tail, "json")) sl_seq[sl_n++] = q; }
+  closedir(dp); for (int i = 0; i < sl_n; i++) for (int j = i + 1; j < sl_n; j++) if (sl_seq[j] > sl_seq[i]) { int x = sl_seq[i]; sl_seq[i] = sl_seq[j]; sl_seq[j] = x; } }
+static void slot_forget(int seq){ for (int i = 0; i < sl_n; i++) if (sl_seq[i] == seq) { memmove(sl_seq + i, sl_seq + i + 1, (sl_n - i - 1) * sizeof sl_seq[0]); sl_n--; return; } }
+static int slot_post(int seq, char *s){ /* 列に 足す(すぐ戻る)。 消すときは、まだ始めていない 同じ番号の書きこみも やめる(SDカードが 固まっている間も、列に残る中身は いまある数件だけ) */
+  static SDL_Thread *th = NULL; SlotJob *n = (SlotJob *)calloc(1, sizeof *n); if (!n) { free(s); return 0; } n->seq = seq; n->s = s;
+  SDL_LockMutex(sl_mu); SlotJob **t = &sl_head; int first = 1; for (; *t; t = &(*t)->next, first = 0) if (!first && !s && (*t)->s && (*t)->seq == seq) { free((*t)->s); (*t)->s = NULL; }
+  *t = n; SDL_CondSignal(sl_cv); SDL_UnlockMutex(sl_mu);
+  if (!th) { th = SDL_CreateThread(save_mgr, "savemgr", NULL); if (!th) return 0; } return 1; }
+static void save_wait(void) { if (!sl_mu) return; for (;;) { SDL_LockMutex(sl_mu); int b = sl_head != NULL; SDL_UnlockMutex(sl_mu); if (!b) return; SDL_Delay(5); } } /* ゲームを終えるときだけ: 書きおわるまで待つ */
+static JSValue j_slotlist(JSContext *c, JSValueConst t, int n, JSValueConst *a){
+  slot_scan(); JSValue arr = JS_NewArray(c); for (int i = 0; i < sl_n; i++) JS_SetPropertyUint32(c, arr, i, JS_NewInt32(c, sl_seq[i])); return arr; }
+static JSValue j_slotload(JSContext *c, JSValueConst t, int n, JSValueConst *a){
+  slot_scan(); int seq = ai(c, a[0]); char *m = NULL; SDL_LockMutex(sl_mu); for (SlotJob *q = sl_head; q; q = q->next) if (q->seq == seq && q->s) { free(m); m = strdup(q->s); } SDL_UnlockMutex(sl_mu);
+  if (m) { JSValue v = JS_NewString(c, m); free(m); return v; } /* まだ書きおわっていない */
+  char p[1500]; slot_path(p, sizeof p, seq); size_t L; char *b = readfile(p, &L); if (!b) return JS_NULL; JSValue v = JS_NewString(c, b); free(b); return v; }
 static SDL_Thread *save2_th = NULL; /* 設定などの保存(save.json): これも別スレッド。SDカードを待たせて、画面を止めない */
 static SDL_atomic_t save2_busy;
 static int save2_run(void *u) { save_put((SaveJob *)u, 1); SDL_AtomicSet(&save2_busy, 0); return 0; }
@@ -492,12 +515,10 @@ static JSValue j_save(JSContext *c, JSValueConst t, int n, JSValueConst *a){
   save2_wait(); SDL_AtomicSet(&save2_busy, 1); save2_th = SDL_CreateThread(save2_run, "save2", j); if (!save2_th) save2_run(j);
   return JS_UNDEFINED; }
 static JSValue j_slotsave(JSContext *c, JSValueConst t, int n, JSValueConst *a){
-  SaveJob *j = (SaveJob *)calloc(1, sizeof *j); if (!j) return JS_NewBool(c, 0);
-  snprintf(j->p, sizeof j->p, "%s/save_%d.json", datadir, ai(c, a[0])); snprintf(j->q, sizeof j->q, "%s.tmp", j->p);
-  const char *s = JS_ToCString(c, a[1]); if (!s) { free(j); return JS_NewBool(c, 0); } j->s = strdup(s); JS_FreeCString(c, s);
-  save_wait(); save_th = SDL_CreateThread(save_run, "save", j); if (!save_th) { save_run(j); }
+  slot_scan(); int seq = ai(c, a[0]); const char *s = JS_ToCString(c, a[1]); if (!s) return JS_NewBool(c, 0); char *d = strdup(s); JS_FreeCString(c, s); if (!d || !slot_post(seq, d)) return JS_NewBool(c, 0);
+  slot_forget(seq); if (sl_n == NSLOTSEQ) sl_n--; int i = 0; while (i < sl_n && sl_seq[i] > seq) i++; memmove(sl_seq + i + 1, sl_seq + i, (sl_n - i) * sizeof sl_seq[0]); sl_seq[i] = seq; sl_n++;
   return JS_NewBool(c, 1); }
-static JSValue j_slotdel(JSContext *c, JSValueConst t, int n, JSValueConst *a){ char p[1500]; snprintf(p, sizeof p, "%s/save_%d.json", datadir, ai(c, a[0])); remove(p); return JS_UNDEFINED; }
+static JSValue j_slotdel(JSContext *c, JSValueConst t, int n, JSValueConst *a){ slot_scan(); int seq = ai(c, a[0]); slot_forget(seq); slot_post(seq, NULL); return JS_UNDEFINED; }
 static JSValue j_shanten(JSContext *c, JSValueConst t, int n, JSValueConst *a){ int cc[34]; for (int i = 0; i < 34; i++) { JSValue v = JS_GetPropertyUint32(c, a[0], i); int32_t x = 0; JS_ToInt32(c, &x, v); JS_FreeValue(c, v); cc[i] = x; } return JS_NewInt32(c, sh_std(cc, ai(c, a[1]))); }
 static void dump_err(JSContext *c){ JSValue e = JS_GetException(c); const char *m = JS_ToCString(c, e); JSValue st = JS_GetPropertyStr(c, e, "stack"); const char *ss = JS_ToCString(c, st); fprintf(stderr, "JS ERR: %s\n%s\n", m ? m : "?", ss ? ss : ""); { static double lt = 0; double nw = nowms(); if (nw - lt > 3000) { lt = nw; char nm[400]; const char *l1 = ss ? ss : ""; snprintf(nm, sizeof nm, "%.100s | %.200s", m ? m : "?", l1); for (char *q = nm; *q; q++) if (*q == '\n') *q = ' '; bgm_log("js-error", 0, nm); } } }
 static double lap_job = 0; /* この1周で、裏の続きの処理(async の続き)に かかった時間 */
@@ -630,6 +651,7 @@ static int say_file(const char *rel, const char *go){
   SDL_Delay(300); Mix_CloseAudio(); SDL_Quit(); return 0;
 }
 int main(int argc, char **argv){
+  mallopt(M_ARENA_MAX, 2); /* スレッドごとの メモリの置き場を 2つまでに(既定では CPUの数だけ 増えて、空きが ばらばらに 残る) */
   const char *shots = NULL, *vplay = NULL; int auto_ = 0, maxframes = 0; char *files[64]; int nf = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--shots") && i + 1 < argc) shots = argv[++i];

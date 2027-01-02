@@ -177,6 +177,7 @@ static void vid_close(void) {
   if (V.mu) SDL_DestroyMutex(V.mu);
   free(V.q); free(V.qmem); free(V.ab); free(V.tmp);
   memset(&V, 0, sizeof V);
+  malloc_trim(0); /* 使いおわった メモリを、すぐ OS に返す。 返さないと、ビデオを見るたびに 約50MB が ゲームに 残り、そのあとの 対局で メモリが 足りなくなる */
 }
 static AVCodecContext *vopen_codec(AVStream *st, const char *envname) {
   const AVCodec *dec = NULL; const char *nm = envname ? getenv(envname) : NULL;

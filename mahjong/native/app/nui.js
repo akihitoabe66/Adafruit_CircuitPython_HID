@@ -997,7 +997,9 @@
    
     { k: 'back', label: 'もどる', gap: true, back: true },
   ];
-  const sets = () => SETS.filter((s) => (s.k !== 'dbg' && s.k !== 'logs') || S.dbgOn); // 記録と デバッグは、設定の画面で スタート+セレクトを 長押ししたときだけ 出る。 覚えておかないので、リセットした後と 次に 起動したときは また 隠れる
+  const fileIs = (p) => { try { return __readtext(p) != null; } catch (e) { return false; } };
+  const noBuzz = fileIs('/etc/rpi-issue') && !fileIs('/etc/systemd/system/mjbuzz.service'); // ブザーを 入れていない Raspberry Pi(install_buzz.sh を していない・取り除いた): 設定の「本体ブザー音」は 出さない
+  const sets = () => SETS.filter((s) => ((s.k !== 'dbg' && s.k !== 'logs') || S.dbgOn) && !(s.k === 'buzz' && noBuzz)); // 記録と デバッグは、設定の画面で スタート+セレクトを 長押ししたときだけ 出る。 覚えておかないので、リセットした後と 次に 起動したときは また 隠れる
   /* 麻雀のルール(一般的な設定が、はじめの値)。変えると、次の対局から使われる */
   const RULE_ROWS = [
     { k: 'yakitori', label: '焼き鳥', vals: [[false, 'なし'], [true, 'あり']], note: '最後まで一度も上がれなかった人は、上がった人に1000点ずつ払います(あなたも)。' },
@@ -4359,7 +4361,7 @@
     if (sn && chars.length === 3) { ['dealer', 'kyoku', 'honba', 'kyotaku', 'roundWind', 'handCount'].forEach((k) => { if (sn[k] != null) g[k] = sn[k]; }); if (sn.wc) g.winCnt = sn.wc.slice(); sn.scores.forEach((sc, i) => { if (g.players[i]) g.players[i].score = sc; }); g.resumed = true; g.bgmResume = sn.bgm; if (sn.mid) g.resumeMid = sn.mid; }
     if (opt.dice) g.resumed = false; // デバッグ: 途中からの開始でも、サイコロの画面(と、その声)を出す
     if (!opt.watch) g.players[0].coachType = 'balance'; // 麻雀先生は、バランス型
-    S.game = g; tl('game-built');
+    S.game = g; tl('game-built'); pfEase(); /* ビデオの一覧などの絵(約15MB)は、対局では 使わない */
     try { if (typeof gfx.dry === 'function' && MJ.CutIn && !g.fast) { /* カットインの文字(セリフ・名前・札)の字の大きさと、カットインの絵を、対局のはじめのうちに、すこしずつ下ごしらえ(はじめて出すとき、画面が止まらないように。 CPUの番のあいだだけ進める) */
       const L = []; const WH = [[255, 255, 255], [0, 0, 0]];
       g.players.forEach((q) => { const ts = q.isHuman ? MJ.CutIn.gyakuTexts(null, true) : MJ.CutIn.allTexts(q.char).concat(MJ.CutIn.gyakuTexts(q.char)); ts.forEach((t) => L.push({ t, sz: ciSize(t), cols: WH })); L.push({ t: q.name, sz: 19, cols: [CI_COL.ron.edge, CI_COL.tsumo.edge] }); });
@@ -4370,7 +4372,7 @@
         const it = L[i]; if (it.img) { try { if (typeof gfx.preload === 'function') gfx.preload(it.img); } catch (e) { /* ignore */ } } else { gfx.dry(1); try { it.cols.forEach((c) => gfx.text(it.t, 0, 0, it.n ? it.sz : -it.sz, c[0], c[1], c[2], 0)); } catch (e) { /* ignore */ } gfx.dry(0); }
         i++; setTimeout(st, 220); }; setTimeout(st, 7000); } } catch (e) { /* ignore */ }
     try { if (typeof gfx.dry === 'function' && gfx.bold && !g.fast) { /* 「ポン」「ロン」などの大きな文字(影3枚+白ぶち+色)を、対局のはじめのうちに下ごしらえ(はじめて出すとき止まらないように) */ const Lw = []; [['リーチ', [225, 36, 28]], ['ロン', [230, 0, 18]], ['ツモ', [230, 0, 18]], ['ポン', [196, 139, 255]], ['チー', [196, 139, 255]], ['カン', [196, 139, 255]]].forEach((w) => { [[30, 56, 46], [14, 30, 24], [0, 0, 0], [255, 255, 255], w[1]].forEach((c) => Lw.push([w[0], c])); }); let j = 0; const sw = () => { if (j >= Lw.length || g.stopped || S.game !== g) return; if (S.mode !== 'game' || S.cutin || S.result || S.rankP || S.winRv || S.deal || S.dice || S.banner || S.self || S.react || S.menuP || (S.lastKeyT && __now() - S.lastKeyT < 1500)) { setTimeout(sw, 300); return; } gfx.dry(1); try { gfx.text(Lw[j][0], 0, 0, -76, Lw[j][1][0], Lw[j][1][1], Lw[j][1][2], 0); } catch (e) { /* ignore */ } gfx.dry(0); j++; setTimeout(sw, 200); }; setTimeout(sw, 9000); } } catch (e) { /* ignore */ }
-    try { await g.run(); } catch (e) { print('GAME ERR ' + (e && e.stack || e)); }
+    try { await g.run(); } catch (e) { print('GAME ERR ' + (e && e.stack || e)); errLog('対局', e); }
     memEase('ゲーム終了', 9999);
     S.game = null; S.mode = 'menu'; S.side = S.coach = null; S.menuIdx = 0; S.homeBot = false; NSND.home(); S.self = S.react = S.result = S.end = S.saveP = null; dirty();
     if (__auto) __quit();

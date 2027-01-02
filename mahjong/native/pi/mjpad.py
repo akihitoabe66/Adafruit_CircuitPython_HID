@@ -124,6 +124,7 @@ def game_quick():
     except OSError: return False
 
 
+WIRED_KA = float(os.environ.get('MJPAD_WIRED_KA', '3'))   # 有線: この秒数 ボタンが 押されていないとき、はじめの合図を 送りなおす
 SLEEP_S = float(os.environ.get('MJPAD_SLEEP_S', '300'))   # 無線コントローラーが 自動で ねむるまで(5分)
 def set_sleep(on):   # OLED(mjoled)が 読む: 1 = 無線が 切れたかもしれない。 ゲームが 動いていなくても 出せる
     try: open('/dev/shm/mj_padsleep.txt', 'w').write('1\n' if on else '0\n')
@@ -207,6 +208,12 @@ class Bus:
     def keepalive(self):
         """無線の受信機: データの形式の指定(形式3)を 送りなおす。 受信機だけが 一瞬 電源を失って 初期の形式に もどると、エラーなしで ボタンが 読めなくなるため"""
         try: self.w(0xFE, 0x03)
+        except OSError: pass
+
+    def revive(self):
+        """有線: はじめの合図を 送りなおす。 線の接触などで コントローラーの中の部品だけが 一瞬 電源を失うと、返事は 正しく来るのに
+        「だれも押していない」としか 読めなくなり、電源を入れなおすまで ずっと ボタンが 効かなくなるため(0.3秒の とぎれで 起きることを 試験で確認)"""
+        try: self.w(0xF0, 0x55); self.w(0xFB, 0x00)
         except OSError: pass
 
     kind = 'wired'; pv_at = None; pv_n = 0; pv_run = 0
@@ -468,6 +475,7 @@ def main():
                 if any(b.values()): bus.pressed(); ka = nq
                 else: bus.pv_run = 0
                 if not any(b.values()) and bus.kind == 'wireless' and nq - ka >= 5: ka = nq; bus.keepalive()   # 5秒 押していないとき
+                if not any(b.values()) and bus.kind == 'wired' and nq - ka >= WIRED_KA: ka = nq; bus.revive()   # 有線も(押している間は 送らない)
                 if nq - qchk >= 0.1: qchk = nq; hold.quick = game_quick()   # 0.1秒おきに 見る(軽い)
                 b = hold.apply(b, nq); dg = b['left'] != b['right'] and b['up'] != b['down']   # 斜め
                 diag_n = diag_n + 1 if dg else 0
